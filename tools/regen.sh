@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Regenerate a game's recompiled C from your own default.xbe. Each game
+# repository calls this from its own regen.sh with its root and GAME_ID.
+#
+#   xbe_parser    section layout            -> build/xr/analysis.json
+#   disasm        ALL code sections          (never --text-only: the XDK
+#                 sections D3D, DSOUND, XPP... need function boundaries too)
+#   func_id       library-function identification (CRT, XDK)
+#   abi_analysis  calling convention / params / return type
+#   recomp        emits C into src/recomp/gen (gitignored)
+#   d3d hooks     names the XDK Direct3D functions, hooks the renderer in
+#
+# Nothing produced here is committed: everything is rebuilt from the XBE.
+# Runs offline.
+#
+# Usage: tools/regen.sh <game repository> [--disasm]
+#
+# The game repository holds TOOLKIT_COMMIT, config/seed_functions.json,
+# src/recomp/recomp_manual.c and the renderer at common/d3d.
+#
+# Environment:
+#   GAME_ID        required: the disc's folder name under EXTRACTED_DIR
+#   EXTRACTED_DIR  unpacked discs, default <game repository>/../extracted
+#   XBOXRECOMP_DIR toolkit checkout, default <game repository>/../xboxrecomp
+#   XBSYMDB_DIR    XbSymbolDatabase, default <game repository>/../deps/XbSymbolDatabase
+#   XR_OUT         analysis output, default <game repository>/build/xr
+#   GEN_DIR        generated C, default <game repository>/src/recomp/gen
+#   PYTHON         python interpreter, default "py -3"
+#   ALLOW_TOOLKIT_MISMATCH=1  run even if the toolkit is not at TOOLKIT_COMMIT
+
+set -uo pipefail
+
+[[ -n "${1:-}" && -n "${GAME_ID:-}" ]] || { echo "usage: GAME_ID=<id> $0 <game repository> [--disasm]"; exit 2; }
+ROOT="$(cd "$1" && pwd -W 2>/dev/null || pwd)" || exit 2
+shift
+
+RECOMP="${XBOXRECOMP_DIR:-$ROOT/../xboxrecomp}"
+EXTRACTED="${EXTRACTED_DIR:-$ROOT/../extracted}"
+XBE="$EXTRACTED/$GAME_ID/default.xbe"
+OUT="${XR_OUT:-$ROOT/build/xr}"
+GEN="${GEN_DIR:-$ROOT/src/recomp/gen}"
+read -r -a PY <<< "${PYTHON:-py -3}"
+
+if [[ ! -f "$XBE" ]]; then
+    echo "missing $XBE -- unpack it from your own disc:"
+    echo "  (cd $RECOMP && ${PY[*]} -m tools.xiso unpack <your.iso> -o $EXTRACTED/$GAME_ID)"
+    exit 1
+fi
+
+pinned="$(head -n1 "$ROOT/TOOLKIT_COMMIT")"
+actual="$(git -C "$RECOMP" rev-parse HEAD 2>/dev/null || echo unknown)"
+if [[ "$pinned" != "$actual" ]]; then
+    echo "!! toolkit at $RECOMP is $actual, pinned is $pinned (TOOLKIT_COMMIT)"
+    [[ "${ALLOW_TOOLKIT_MISMATCH:-}" == 1 ]] || exit 1
+fi
+
+mkdir -p "$OUT"
+SEEDS=()
+[[ -f "$ROOT/config/seed_functions.json" ]] && \
+    SEEDS=(--seed-functions "$ROOT/config/seed_functions.json")
+
+if [[ "${1:-}" == "--disasm" || ! -f "$OUT/disasm/functions.json" ]]; then
+    echo "==> xbe_parser"
+    (cd "$RECOMP" && "${PY[@]}" -m tools.xbe_parser "$XBE" \
+        --json "$OUT/analysis.json" --quiet) || exit 1
+
+    echo "==> disasm"
+    (cd "$RECOMP" && "${PY[@]}" -m tools.disasm "$XBE" \
+        --analysis-json "$OUT/analysis.json" "${SEEDS[@]}" \
+        -o "$OUT/disasm" -v) > "$OUT/disasm.log" 2>&1 || { tail -20 "$OUT/disasm.log"; exit 1; }
+    tr '\r' '\n' < "$OUT/disasm.log" | grep -E "Total functions|Reachable|Seeded" || true
+fi
+
+echo "==> func_id"
+(cd "$RECOMP" && "${PY[@]}" -m tools.func_id "$XBE" \
+    --functions "$OUT/disasm/functions.json" \
+    --strings   "$OUT/disasm/strings.json" \
+    --xrefs     "$OUT/disasm/xrefs.json" \
+    -o "$OUT/func_id" | tail -1) || exit 1
+
+echo "==> abi_analysis"
+(cd "$RECOMP" && "${PY[@]}" -m tools.abi_analysis "$XBE" \
+    --functions  "$OUT/disasm/functions.json" \
+    --identified "$OUT/func_id/identified_functions.json" \
+    --output-dir "$OUT/abi" | tail -1) || exit 1
+
+echo "==> recomp"
+(cd "$RECOMP" && "${PY[@]}" -m tools.recomp "$XBE" --all --split 1000 \
+    --disasm-dir  "$OUT/disasm" \
+    --func-id-dir "$OUT/func_id" \
+    --abi-dir     "$OUT/abi" \
+    --exclude-manual "$ROOT/src/recomp/recomp_manual.c" \
+    --gen-dir     "$GEN" \
+    -o "$OUT/recomp"
+) > "$OUT/recomp.log" 2>&1
+st=$?
+grep -aE "unresolved|functions \(|Complete" "$OUT/recomp.log" || true
+if [ $st -ne 0 ]; then
+    echo "!! recomp failed (status $st) -- gen/ is now STALE" >&2
+    tail -25 "$OUT/recomp.log" >&2
+    exit $st
+fi
+echo "==> d3d hooks"
+# Name the XDK Direct3D functions (XbSymbolDatabase's signatures, read as
+# data) and put a hook in front of each in the generated C.
+XBSYMDB="${XBSYMDB_DIR:-$ROOT/../deps/XbSymbolDatabase}"
+if [[ ! -d "$XBSYMDB/src/OOVPADatabase" ]]; then
+    echo "!! no XbSymbolDatabase at $XBSYMDB (git clone https://github.com/Cxbx-Reloaded/XbSymbolDatabase there," \
+         "or set XBSYMDB_DIR)" >&2
+    exit 1
+fi
+D3D_LIB_VER="$("${PY[@]}" -I -c "import json,sys;print(next(l['version'].split('.')[-1] for l in json.load(open(sys.argv[1]))['libraries'] if l['name']=='D3D8'))" "$OUT/analysis.json")"
+"${PY[@]}" -I "$ROOT/common/d3d/tools/xbsym_match.py" "$XBSYMDB" "$XBE" "$OUT/analysis.json" \
+    D3D8 "$D3D_LIB_VER" D3D,D3DX,XGRPH,.text "$OUT/d3d_symbols.json" || exit 1
+"${PY[@]}" -I "$ROOT/common/d3d/tools/take_d3d.py" "$OUT/d3d_symbols.json" "$XBSYMDB" "$GEN" || exit 1
+
+echo "==> done. Now: cmake --build build --config Release"
