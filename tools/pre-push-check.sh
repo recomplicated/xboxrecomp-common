@@ -1,0 +1,50 @@
+#!/bin/sh
+# Git pre-push hook: refuse to push game data or anything generated from it.
+#
+# Install it in every repository you push (each game, Static Cling, the toolkit fork, the
+# renderer):
+#   printf '#!/bin/sh\nexec sh "<path to>/tools/pre-push-check.sh" "$@"\n' > .git/hooks/pre-push
+#
+# It checks every commit the push would add that no remote already has: each path the commit
+# adds or changes, and each file's size. Refused: disc images, executables, game asset formats,
+# generated C, the runtime folders (runs, saves, captures) and any file over 1 MB.
+# SKIP_GAME_DATA_CHECK=1 bypasses it; only do that after reading what it refused.
+
+[ "$SKIP_GAME_DATA_CHECK" = 1 ] && exit 0
+
+zero=0000000000000000000000000000000000000000
+max=1048576
+# game/ only at the top, where a project would keep its unpacked disc; a source folder of that
+# name deeper down is code.
+bad_path='(^|/)(gen|runs|saves|extracted|dumps|bin)/|^game/|\.(iso|xiso|xbe|xbx|exe|dll|pdb|bik|xmv|xwb|xsb|wma|wav|ogg|lin|utx|ukx|usx|uax|unr|u|bsp|umd|sav|xsv|bmp|png|jpg|dmp|img)$'
+report=$(mktemp) || exit 1
+trap 'rm -f "$report"' EXIT
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue          # deleting a branch
+    if [ "$remote_sha" = "$zero" ]; then
+        range="$local_sha --not --remotes"
+    else
+        range="$remote_sha..$local_sha"
+    fi
+    for c in $(git rev-list $range); do
+        # paths this commit adds or changes, with their blobs; first parent only for merges
+        git diff-tree -r --no-commit-id --root --diff-filter=AMCR -m --first-parent "$c" |
+        while read -r _ _ _ blob _ path; do
+            if printf '%s\n' "$path" | grep -qiE "$bad_path"; then
+                echo "pre-push: $(git log -1 --format=%h "$c") adds $path (blocked path or type)"
+            fi
+            size=$(git cat-file -s "$blob" 2>/dev/null || echo 0)
+            if [ "$size" -gt "$max" ]; then
+                echo "pre-push: $(git log -1 --format=%h "$c") adds $path ($size bytes, over 1 MB)"
+            fi
+        done
+    done
+done > "$report"
+
+if [ -s "$report" ]; then
+    cat "$report" >&2
+    echo "pre-push: refused. Nothing derived from the game discs may leave this computer." >&2
+    exit 1
+fi
+exit 0
