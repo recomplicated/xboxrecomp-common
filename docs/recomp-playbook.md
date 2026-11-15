@@ -251,6 +251,20 @@ with a thread-local lookup and a stack spill at every register access.
   headless batches (a save folder and an exe copy per run) and a log count
   that tells pass from fail, not by eye.
 
+- Middleware written for the console's one CPU breaks on many host cores
+  in ways no lock trace shows. CRI's ADXM lock (DOAX) raised the thread to
+  priority 15 and resumed a spinner; its wrappers gated it on global,
+  non-atomic depth counters. Here it excluded nothing: Sofdec movies came
+  out with damaged blocks, then a thread released a lock another held and
+  the attract mode deadlocked. Replace the raw pair and every counted
+  wrapper with one recursive host lock, and release-before-wait helpers
+  with this thread's depth. A depth counter that drifts far from 0 (read it
+  with `cdbX64 -pv`) is the sign.
+- Movies that stall just before their end, with the sound looping: check
+  that vblanks run (`RECOMP_VBLANK=paced`). Without them
+  BlockUntilVerticalBlank returns at once and a middleware vsync thread
+  spins about ten times too fast.
+
 ### Rendering
 
 - Black window on the software GPU: `XR_SHOTS=<seconds>` (windowed) saves
