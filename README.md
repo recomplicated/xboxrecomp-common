@@ -132,6 +132,12 @@ with `python -I`.
 | `tools/hostprof.py --name <game>.exe` | Attach to a running game and sample it: frame times, and per thread where the time goes. |
 | `tools/ue2/` | Unreal Engine 2: decompress `.lin` files (`unlin.py`), read package tables (`upk.py`), disassemble UnrealScript (`udis.py`), find per-frame steps in script (`frscan.py`). |
 
+## Tests
+
+`python -m unittest discover -s tests` runs the tools against synthetic
+data (no game files needed) and the pre-push hook against a scratch
+repository.
+
 ## Documentation
 
 [`docs/recomp-playbook.md`](docs/recomp-playbook.md): how to bring up a
