@@ -53,6 +53,8 @@ UNSTEADY = 40       # a pixel that moved more than this in the second before a p
 SETTLE = 0.3        # a match must hold this long before pressing
 RETRY = 8.0         # a press the screen ignored this long (it should have changed) is pressed once more
 MAX_DWELL = 10.0    # the longest a replay waits on a matched screen, for the recording's time on it
+MOVING_MATCH = 0.05  # the same for a screen that was moving when pressed
+COMBO = 0.6        # a press this soon after the last is replayed by time: its screen was still changing
 
 # ---- pictures --------------------------------------------------------------------------------------------------
 
@@ -188,6 +190,7 @@ class Step:
     def __init__(self, n, button, hold, gap, screen, note='', dwell=0):
         self.n, self.button, self.hold, self.gap, self.screen, self.note = n, button, hold, gap, screen, note
         self.dwell = dwell
+        self.match = MATCH   # read_route loosens it for a screen that was moving (a movie)
         self.pic = self.mask = None
 
 
@@ -216,6 +219,9 @@ def read_route(rdir):
             s.pic = read_pgm(os.path.join(rdir, s.screen))
             s.mask = read_pgm(os.path.join(rdir, s.screen.replace('.pgm', 'm.pgm')))
             s.mask = s.mask.px if s.mask else None
+            # a tenth of it moving in the second before the press: a movie, whose frame never comes back exactly
+            if s.mask and s.mask.count(0) > len(s.mask) // 10:
+                s.match = MOVING_MATCH
     return steps, end, scale
 
 
@@ -589,12 +595,15 @@ class Player:
                 d = distance(s.pic, s.mask, pic) if s.pic else (0.0 if j == 0 else 1.0)
                 if j == 0:
                     best = min(best, d)
-                ok = d <= MATCH and (j > 0 or not same_as_prev or now - prev_at >= step.gap / 1000)
+                ok = d <= s.match and (j > 0 or not same_as_prev or now - prev_at >= step.gap / 1000)
                 if not ok:
                     since.pop(j, None)
                     continue
                 since.setdefault(j, now)
-                if now - since[j] >= max(SETTLE if j == 0 else 3 * SETTLE, s.dwell / 1000):
+                # as long as the recording stood on it (a movie skipped as it began: at once); routes from before
+                # dwell times were kept, SETTLE
+                need = s.dwell / 1000 if s.dwell or s.gap else SETTLE
+                if now - since[j] >= (need if j == 0 and need >= 0.1 else 0 if j == 0 else max(need, 3 * SETTLE)):
                     return ('ok' if j == 0 else 'skip'), d, j
             # the last press ignored: the screen should have changed and still shows the one it was pressed on
             if (prev and prev.pic and not same_as_prev and not retried and not self.args.no_retry and
@@ -645,16 +654,28 @@ def play(root, cfg, name, args, extra):
     print(f'playing {cfg["game"]}/{name}: {len(steps)} presses, run in {run}')
     game = Game(root, cfg, run, env, game_args)
     player = Player(game, run, args)
-    status, prev, prev_at, t_start = 0, None, 0.0, time.time()
+    status, prev, prev_at, prev_down, t_start = 0, None, 0.0, 0.0, time.time()
     seq = steps + ([end] if end and end.pic else [])
     i = 0
     try:
         while i < len(seq):
             s = seq[i]
+            if s.n and prev and s.gap < COMBO * 1000:
+                # pressed hard on the last one (a tab, then A): its screen was caught changing and may never show
+                # again, so it goes by the recorded time instead
+                time.sleep(max(0.0, prev_down + s.gap / 1000 - time.time()))
+                print(f'  step {s.n} {s.button}: {s.gap} ms after step {prev.n}, as recorded'
+                      f'{"  # " + s.note if s.note else ""}')
+                prev_down = time.time()
+                player.press(s.button, max(s.hold, 100))
+                prev, prev_at = s, time.time()
+                i += 1
+                continue
             same = bool(prev and prev.pic and s.pic and distance(s.pic, s.mask, prev.pic) <= MATCH)
             # later screens worth skipping to: up to three on, each unlike this one and the one just pressed on
-            later = [x for x in seq[i + 1:i + 4] if x.pic and not (s.pic and distance(x.pic, x.mask, s.pic) <= MATCH)
-                     and not (prev and prev.pic and distance(x.pic, x.mask, prev.pic) <= MATCH)]
+            later = [x for x in seq[i + 1:i + 4] if x.pic and x.gap >= COMBO * 1000 and
+                     not (s.pic and distance(x.pic, x.mask, s.pic) <= MATCH) and
+                     not (prev and prev.pic and distance(x.pic, x.mask, prev.pic) <= MATCH)]
             t0 = time.time()
             what, d, j = player.wait_for(s, later, prev, prev_at, same, args.timeout)
             if what == 'skip':
@@ -676,6 +697,7 @@ def play(root, cfg, name, args, extra):
                 break
             print(f'  {label}: screen after {time.time() - t0:.1f} s ({d:.1%}){note}')
             if s.n:
+                prev_down = time.time()
                 player.press(s.button, max(s.hold, 100))   # a tap the game polled within, not one it may miss
                 prev, prev_at = s, time.time()
             i += 1
