@@ -2,8 +2,9 @@
 
 Shared tooling for original Xbox games statically recompiled with
 [xboxrecomp](https://github.com/sp00nznet/xboxrecomp): the regeneration
-script, the common CMake setup, a pre-push guard against leaking game data,
-analysis and debugging tools, and a bring-up playbook.
+script, the common CMake setup, shared crash reporting and debug hooks, a
+pre-push guard against leaking game data, analysis and debugging tools, and
+a bring-up playbook.
 
 Each game repository includes it as the submodule `common/static-cling`,
 next to the Vulkan renderer
@@ -52,9 +53,12 @@ workspace/
    include(common/static-cling/cmake/recomp-game.cmake)
    ```
    then add the executable from the generated C in `src/recomp/gen`, the
-   game's own sources and `XR_D3D_SOURCES`, with `XR_D3D_INCLUDES`, and link
-   `XR_GLSLANG_LIBS` from `XR_GLSLANG_DIR/lib`.
-4. Install `tools/pre-push-check.sh` as the pre-push hook (its header has
+   game's own sources, `XR_DEBUG_SOURCES` and `XR_D3D_SOURCES`; include
+   `XR_D3D_INCLUDES` and `XR_DEBUG_INCLUDE_DIR`; link `XR_GLSLANG_LIBS`
+   from `XR_GLSLANG_DIR/lib`.
+4. In `main()`, call `xr_debug_init()` first and `xr_debug_start()` just
+   before the XBE entry point (see Debugging below).
+5. Install `tools/pre-push-check.sh` as the pre-push hook (its header has
    the command).
 
 ### regen.sh
@@ -87,6 +91,23 @@ change. It refuses to run when the toolkit is not at `TOOLKIT_COMMIT`.
 | `XR_GLSLANG_DIR` | `<game>/../deps/glslang-msvc` | glslang install prefix |
 | `XR_COMPILE_JOBS` | half the logical cores | `/MP` jobs for the generated sources |
 | `XR_ABI_CHECK` | `OFF` | report lifted functions that break the calling convention |
+
+## Debugging
+
+`src/xr_debug.c`, compiled into each game, installs an exception handler
+that routes trapped hardware registers to the toolkit's models and turns
+any other access violation into a crash report: the faulting generated
+function, the guest registers and the guest stack. Hooks, by environment
+variable (addresses in hex):
+
+| Variable | Does |
+|---|---|
+| `XR_PEEK=va[,*va...]` | at a crash, dump 64 bytes at each address (`*` dereferences once) |
+| `XR_PEEK_AT=N` | also dump them N seconds in |
+| `XR_WATCH=va[,va...]` | hardware write watchpoints on the guest thread (up to 4): value, writer, guest stack |
+| `XR_POLL=va[,va...]` | print each change of these dwords, whichever thread writes them |
+| `XR_SAMPLE=N` | N seconds in, sample the guest thread and print its hottest generated functions |
+| `XR_SHOTS=N` | save the software GPU's frame every N seconds to `runs/shots` |
 
 ## Tools
 

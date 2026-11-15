@@ -55,7 +55,7 @@ Paths: `tools/` and `cmake/` are this repository's; `src/`, `config/`,
 | the game's own sources (`main.c`, `recomp_manual.c`) | build the game target only, about a minute |
 | a compile definition, the toolkit runtime | full rebuild |
 | seeds, `not_function`, the disassembler | `regen.sh --disasm` (minutes), then a full rebuild |
-| environment variables (`RECOMP_*`, `XD3D_*`, the game's debug hooks) | none |
+| environment variables (`RECOMP_*`, `XD3D_*`, `XR_*`) | none |
 
 Batch every change that needs a regen or a full rebuild into one cycle.
 Run regens and full builds in the background; `--parallel 2` keeps the
@@ -95,10 +95,10 @@ with a thread-local lookup and a stack spill at every register access.
 3. Start the repository from an existing game's layout (Shrapnel Prison):
    `regen.sh` with the new `GAME_ID`, `CMakeLists.txt`, the two
    submodules, seeds in `config/seed_functions.json`.
-4. Copy the debug hooks from Shrapnel Prison's `src/main.c` from day one:
-   crash handler with guest stack and symbol lookup, `SC_PEEK`,
-   `SC_SAMPLE`, `SC_WATCH`. (They are to move into this repository as a
-   shared file.)
+4. Build `XR_DEBUG_SOURCES` in from day one: call `xr_debug_init()` at
+   the top of `main()` and `xr_debug_start()` just before the entry point.
+   That gives the crash report (generated function, guest registers, guest
+   stack) and the `XR_*` hooks below; `src/xr_debug.h` lists them.
 5. Defaults in `main.c`:
    - `RECOMP_CONTIG_AVOID_IMAGE=1`.
    - `RECOMP_ETH_LINK=0`: no network link. With one, the network stack
@@ -193,10 +193,12 @@ with a thread-local lookup and a stack spill at every register access.
 - Garbled string or path: find its pieces in the XBE with
   `tools/xbefind.py`, find code referencing those addresses in
   `build/xr/disasm/asm/*.asm`, identify the table or global feeding it.
-- Wrong data at a crash: `SC_PEEK=addr,*addr` dumps it. Heap and stack
+- Wrong data at a crash: `XR_PEEK=addr,*addr` dumps it. Heap and stack
   addresses are the same across runs, so reuse them.
-- Who wrote that value: `SC_WATCH=addr[,addr...]` (hardware watchpoints,
-  up to 4) prints the writing function and the guest stack.
+- Who wrote that value: `XR_WATCH=addr[,addr...]` (hardware watchpoints,
+  up to 4, on the guest thread) prints the writing function and the guest
+  stack. `XR_POLL=addr[,addr...]` prints each change whichever thread
+  writes it, with the time.
 - Code zeroing live memory inside an allocation call: the toolkit's memory
   emulation is wrong, not the lifter.
 - One physical address used by two owners (a window block on an image
@@ -211,12 +213,12 @@ with a thread-local lookup and a stack spill at every register access.
 - Garbage or buzzing audio: `RECOMP_APU_TRACE=1 RECOMP_APU_VOICE_DUMP=all
   RECOMP_APU_VOICE_DUMP_FILE=runs/rN-audio/v`. Per-voice RMS and zero
   crossings find the bad voice; `[APU-VSTAT]` shows where its address
-  resolved (`win`/`img`/`named`). Then `SC_WATCH=8xxxxxxx` (window VA =
+  resolved (`win`/`img`/`named`). Then `XR_WATCH=8xxxxxxx` (window VA =
   0x80000000 + physical) names the writer.
 
 ### Hangs and slow spots
 
-- No crash, kernel calls nearly stop, the run idles: `SC_SAMPLE=<seconds>`
+- No crash, kernel calls nearly stop, the run idles: `XR_SAMPLE=<seconds>`
   prints the main thread's hottest generated functions; read that
   function's disassembly. A spin on a device field is a missing hardware
   hand-off (fence, frame counter), not a lifter bug.
@@ -243,9 +245,9 @@ with a thread-local lookup and a stack spill at every register access.
 
 ### Rendering
 
-- Black window on the software GPU: `SC_SHOTS=<seconds>` (windowed) saves
+- Black window on the software GPU: `XR_SHOTS=<seconds>` (windowed) saves
   numbered frames to `runs/shots`; `RECOMP_FB_VA=<va>` pins the window to
-  one buffer; `SC_PEEK_AT=<seconds>` with `SC_PEEK` dumps memory mid-run.
+  one buffer; `XR_PEEK_AT=<seconds>` with `XR_PEEK` dumps memory mid-run.
   Bink on Xbox CPU-blits into the back buffer through the 0xF0000000 alias
   (the contiguous window) and may not touch the overlay.
 - Renderer frame black: split the pipeline before theorising. A dump-path

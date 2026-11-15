@@ -1,0 +1,417 @@
+/*
+ * Debugging support every recompiled game shares; see xr_debug.h.
+ *
+ * Compiled into the game, with the toolkit's include directories (src,
+ * src/kernel) and the game's PDB, which names every generated function.
+ */
+#include <windows.h>
+#include <dbghelp.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "kernel.h"
+#include "xbox_memory_layout.h"
+#include "xr_debug.h"
+
+/* RECOMP_TLS is required: the runtime defines these thread-local, and a plain
+ * extern resolves to the image's TLS template rather than this thread's copy. */
+extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
+extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi;
+extern ptrdiff_t g_xbox_mem_offset;
+
+/* The toolkit's NV2A register model (nv2a_mmio_hook.h, declared here to keep
+ * its platform header out of a file that includes windows.h) and frame dump. */
+extern bool nv2a_hook_handle_mmio(PCONTEXT ctx, uintptr_t fault_addr,
+                                  uint32_t fault_xbox_va, int is_write);
+extern int xbox_FramebufferDumpBmp(const char *path);
+
+#define GUEST_PTR(va) ((void *)((uintptr_t)g_xbox_mem_offset + (uint32_t)(va)))
+
+/* ── Symbols and the guest stack ──────────────────────────────────────── */
+
+/* Every generated function is a real symbol, so dbghelp turns a host code
+ * address into the guest function (sub_XXXXXXXX) it belongs to. */
+void xr_print_host_symbol(void *addr)
+{
+    char buf[sizeof(SYMBOL_INFO) + 256];
+    SYMBOL_INFO *sym = (SYMBOL_INFO *)buf;
+    DWORD64 disp = 0;
+    IMAGEHLP_LINE64 line;
+    DWORD ldisp = 0;
+
+    memset(buf, 0, sizeof(buf));
+    sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+    sym->MaxNameLen = 255;
+    if (SymFromAddr(GetCurrentProcess(), (DWORD64)(uintptr_t)addr, &disp, sym))
+        fprintf(stderr, "  in %s+0x%llX", sym->Name, (unsigned long long)disp);
+    memset(&line, 0, sizeof(line));
+    line.SizeOfStruct = sizeof(line);
+    if (SymGetLineFromAddr64(GetCurrentProcess(), (DWORD64)(uintptr_t)addr,
+                             &ldisp, &line))
+        fprintf(stderr, " (%s:%lu)", line.FileName, line.LineNumber);
+    fprintf(stderr, "\n");
+}
+
+int xr_guest_readable(uint32_t va, uint32_t len)
+{
+    return (va >= 0x00010000u && va + len < 0x04000000u)
+        || (va >= 0x80000000u && va + len < 0x84000000u);
+}
+
+/* Return addresses on the guest stack that land in code: a cheap guest
+ * backtrace, since the host stack only shows generated C frames. */
+void xr_print_guest_stack_at(uint32_t esp)
+{
+    const uint32_t *sp;
+    int i, shown = 0;
+
+    if (!g_xbox_mem_offset || !esp || esp >= 0x10000000u)
+        return;
+    sp = (const uint32_t *)GUEST_PTR(esp);
+    fprintf(stderr, "  guest stack @%08X:", esp);
+    for (i = 0; i < 16; i++)
+        fprintf(stderr, "%s%08X", (i % 8) ? " " : "\n    ", sp[i]);
+    fprintf(stderr, "\n  guest return candidates:");
+    for (i = 0; i < 256 && shown < 12; i++) {
+        uint32_t v = sp[i];
+        if (v > g_xbox_code_lo && v < g_xbox_code_hi) {
+            fprintf(stderr, " %08X", v);
+            shown++;
+        }
+    }
+    if (!shown)
+        fprintf(stderr, " (none in range)");
+    fprintf(stderr, "\n");
+}
+
+/* Another thread's copy of a thread-local (g_esp is one): its TEB's TLS
+ * array, at this module's index, plus the variable's offset in our block. */
+typedef struct {
+    LONG ExitStatus; PVOID TebBaseAddress; PVOID ClientId[2];
+    ULONG_PTR AffinityMask; LONG Priority, BasePriority;
+} XR_THREAD_BASIC_INFORMATION;
+extern ULONG _tls_index;
+
+static uint32_t other_thread_tls_u32(HANDLE th, const uint32_t *mine)
+{
+    typedef LONG (NTAPI *query_fn)(HANDLE, int, PVOID, ULONG, PULONG);
+    static query_fn query;
+    XR_THREAD_BASIC_INFORMATION tbi;
+    char **mine_tls = *(char ***)((char *)NtCurrentTeb() + 0x58);
+    char **its_tls;
+
+    if (!query)
+        query = (query_fn)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"),
+                                                 "NtQueryInformationThread");
+    if (!query || query(th, 0, &tbi, sizeof tbi, NULL) != 0)
+        return 0;
+    its_tls = *(char ***)((char *)tbi.TebBaseAddress + 0x58);
+    return *(const uint32_t *)(its_tls[_tls_index]
+                               + ((const char *)mine - mine_tls[_tls_index]));
+}
+
+/* ── XR_PEEK, XR_PEEK_AT ──────────────────────────────────────────────── */
+
+static void dump_peeks(void)
+{
+    const char *spec = getenv("XR_PEEK");
+    char buf[512], *tok, *ctx = NULL;
+
+    if (!spec || !g_xbox_mem_offset)
+        return;
+    strncpy(buf, spec, sizeof buf - 1);
+    buf[sizeof buf - 1] = 0;
+    for (tok = strtok_s(buf, ",", &ctx); tok; tok = strtok_s(NULL, ",", &ctx)) {
+        int deref = (*tok == '*');
+        uint32_t va = (uint32_t)strtoul(tok + deref, NULL, 16), i;
+        const uint8_t *p;
+
+        if (deref) {
+            if (!xr_guest_readable(va, 4)) {
+                fprintf(stderr, "  peek *%08X: address out of range\n", va);
+                continue;
+            }
+            fprintf(stderr, "  peek *%08X -> ", va);
+            va = *(const uint32_t *)GUEST_PTR(va);
+        } else
+            fprintf(stderr, "  peek ");
+        if (!xr_guest_readable(va, 64)) {
+            fprintf(stderr, "%08X: out of range\n", va);
+            continue;
+        }
+        p = (const uint8_t *)GUEST_PTR(va);
+        fprintf(stderr, "%08X:", va);
+        for (i = 0; i < 64; i++)
+            fprintf(stderr, "%s%02X", (i % 16) ? " " : "\n    ", p[i]);
+        fprintf(stderr, "\n");
+    }
+}
+
+static DWORD WINAPI peek_at(LPVOID arg)
+{
+    Sleep((DWORD)(uintptr_t)arg * 1000u);
+    fprintf(stderr, "[PEEK] at %u s:\n", (unsigned)(uintptr_t)arg);
+    dump_peeks();
+    return 0;
+}
+
+/* ── XR_WATCH ─────────────────────────────────────────────────────────── */
+
+static uint32_t s_watch_va[4];
+static int s_watch_n;
+static unsigned s_watch_hits;
+
+/* Debug registers can only be set on a suspended thread, so a helper thread
+ * arms them on the guest thread. */
+static DWORD WINAPI watch_arm(LPVOID arg)
+{
+    HANDLE th = (HANDLE)arg;
+    CONTEXT c;
+    int i;
+
+    SuspendThread(th);
+    memset(&c, 0, sizeof c);
+    c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+    GetThreadContext(th, &c);
+    for (i = 0; i < s_watch_n; i++) {
+        (&c.Dr0)[i] = (DWORD64)(uintptr_t)GUEST_PTR(s_watch_va[i]);
+        c.Dr7 |= 1ull << (i * 2);               /* local enable */
+        c.Dr7 |= 1ull << (16 + i * 4);          /* R/W = 01: write */
+        c.Dr7 |= 3ull << (18 + i * 4);          /* LEN = 11: 4 bytes */
+    }
+    SetThreadContext(th, &c);
+    ResumeThread(th);
+    return 0;
+}
+
+static void watch_start(void)
+{
+    const char *spec = getenv("XR_WATCH");
+    char buf[256], *tok, *ctx = NULL;
+    HANDLE self, helper;
+
+    if (!spec)
+        return;
+    strncpy(buf, spec, sizeof buf - 1);
+    buf[sizeof buf - 1] = 0;
+    for (tok = strtok_s(buf, ",", &ctx); tok && s_watch_n < 4;
+         tok = strtok_s(NULL, ",", &ctx))
+        s_watch_va[s_watch_n++] = (uint32_t)strtoul(tok, NULL, 16) & ~3u;
+    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(),
+                    &self, 0, FALSE, DUPLICATE_SAME_ACCESS);
+    helper = CreateThread(NULL, 0, watch_arm, self, 0, NULL);
+    WaitForSingleObject(helper, INFINITE);
+    CloseHandle(helper);
+    CloseHandle(self);
+    fprintf(stderr, "[WATCH] %d write watchpoint(s) armed\n", s_watch_n);
+}
+
+static int watch_hit(PEXCEPTION_POINTERS ep)
+{
+    DWORD64 dr6 = ep->ContextRecord->Dr6;
+    int i;
+
+    for (i = 0; i < s_watch_n; i++) {
+        if (!(dr6 & (1ull << i)))
+            continue;
+        if (++s_watch_hits <= 200) {
+            fprintf(stderr, "[WATCH] write %08X = %08X (eax=%08X ecx=%08X esi=%08X edi=%08X esp=%08X)\n",
+                    s_watch_va[i], *(uint32_t *)GUEST_PTR(s_watch_va[i]),
+                    g_eax, g_ecx, g_esi, g_edi, g_esp);
+            xr_print_host_symbol((void *)ep->ContextRecord->Rip);
+            xr_print_guest_stack_at(g_esp);
+        }
+    }
+    ep->ContextRecord->Dr6 = 0;
+    return 1;
+}
+
+/* ── XR_POLL ──────────────────────────────────────────────────────────── */
+
+static DWORD WINAPI poll_thread(LPVOID arg)
+{
+    char buf[256], *tok, *ctx = NULL;
+    uint32_t va[16], last[16];
+    int n = 0, i;
+    ULONGLONG t0 = GetTickCount64();
+
+    (void)arg;
+    strncpy(buf, getenv("XR_POLL"), sizeof buf - 1);
+    buf[sizeof buf - 1] = 0;
+    for (tok = strtok_s(buf, ",", &ctx); tok && n < 16; tok = strtok_s(NULL, ",", &ctx))
+        if (xr_guest_readable(va[n] = (uint32_t)strtoul(tok, NULL, 16) & ~3u, 4))
+            last[n++] = 0xDEADBEEFu;
+    for (;;) {
+        for (i = 0; i < n; i++) {
+            uint32_t v = *(volatile const uint32_t *)GUEST_PTR(va[i]);
+            if (v != last[i]) {
+                fprintf(stderr, "[POLL] t=%.2fs %08X = %08X (%d)\n",
+                        (double)(GetTickCount64() - t0) / 1000.0, va[i], v, (int)v);
+                last[i] = v;
+            }
+        }
+        Sleep(20);
+    }
+}
+
+/* ── XR_SAMPLE ────────────────────────────────────────────────────────── */
+
+#define SAMPLE_MAX 64
+static HANDLE s_main_thread;
+
+/* 300 samples of the guest thread's host RIP (~5 s at Sleep granularity),
+ * reported by function: names where a busy-wait spins without calling the
+ * kernel, which no log shows. Every 100th sample also prints the guest stack. */
+static DWORD WINAPI sampler(LPVOID arg)
+{
+    struct { DWORD64 base; char name[64]; unsigned n; } hot[SAMPLE_MAX];
+    int nhot = 0, i, j, total = 0;
+    char buf[sizeof(SYMBOL_INFO) + 256];
+    SYMBOL_INFO *sym = (SYMBOL_INFO *)buf;
+
+    Sleep((DWORD)(uintptr_t)arg * 1000u);
+    for (i = 0; i < 300; i++, Sleep(2)) {
+        CONTEXT c;
+        DWORD64 disp = 0;
+        uint32_t esp;
+
+        memset(&c, 0, sizeof c);
+        c.ContextFlags = CONTEXT_CONTROL;
+        if (SuspendThread(s_main_thread) == (DWORD)-1)
+            break;
+        GetThreadContext(s_main_thread, &c);
+        /* Read while suspended, print after: the guest may hold stderr. */
+        esp = (i % 100 == 50) ? other_thread_tls_u32(s_main_thread, &g_esp) : 0;
+        ResumeThread(s_main_thread);
+        if (esp) {
+            fprintf(stderr, "[SAMPLE] #%d rip 0x%llX\n", i, (unsigned long long)c.Rip);
+            xr_print_guest_stack_at(esp);
+        }
+        memset(buf, 0, sizeof buf);
+        sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+        sym->MaxNameLen = 255;
+        if (!SymFromAddr(GetCurrentProcess(), c.Rip, &disp, sym)) {
+            /* No symbol: keep the raw address, bucketed by 64 bytes so one
+             * loop lands in one row. */
+            snprintf(sym->Name, 64, "rip 0x%llX", (unsigned long long)(c.Rip & ~63ull));
+            sym->Address = c.Rip & ~63ull;
+        }
+        total++;
+        for (j = 0; j < nhot && hot[j].base != sym->Address; j++)
+            ;
+        if (j == nhot) {
+            if (nhot == SAMPLE_MAX)
+                continue;
+            hot[nhot].base = sym->Address;
+            strncpy(hot[nhot].name, sym->Name, 63);
+            hot[nhot].name[63] = 0;
+            hot[nhot++].n = 0;
+        }
+        hot[j].n++;
+    }
+    fprintf(stderr, "[SAMPLE] %d samples of the main thread:\n", total);
+    for (i = 0; i < 15 && i < nhot; i++) {
+        int best = i;
+        for (j = i + 1; j < nhot; j++)
+            if (hot[j].n > hot[best].n)
+                best = j;
+        if (best != i) {
+            char tmp[sizeof hot[0]];
+            memcpy(tmp, &hot[i], sizeof tmp);
+            memcpy(&hot[i], &hot[best], sizeof tmp);
+            memcpy(&hot[best], tmp, sizeof tmp);
+        }
+        fprintf(stderr, "  %5.1f%%  %s\n", 100.0 * hot[i].n / total, hot[i].name);
+    }
+    return 0;
+}
+
+/* ── XR_SHOTS ─────────────────────────────────────────────────────────── */
+
+/* Saved frames are game data: runs/ is ignored by git; never distribute them. */
+static DWORD WINAPI shots(LPVOID arg)
+{
+    unsigned period = (unsigned)(uintptr_t)arg, n;
+    char path[64];
+
+    CreateDirectoryA("runs", NULL);
+    CreateDirectoryA("runs\\shots", NULL);
+    for (n = 0;; n++) {
+        Sleep(period * 1000u);
+        snprintf(path, sizeof path, "runs\\shots\\f%03u.bmp", n);
+        if (xbox_FramebufferDumpBmp(path) != 0)
+            fprintf(stderr, "[SHOT] %s: no framebuffer yet\n", path);
+    }
+}
+
+/* ── The exception handler ────────────────────────────────────────────── */
+
+static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
+{
+    DWORD code = ep->ExceptionRecord->ExceptionCode;
+
+    if (code == EXCEPTION_SINGLE_STEP && s_watch_n && watch_hit(ep))
+        return EXCEPTION_CONTINUE_EXECUTION;
+    if (code == EXCEPTION_ACCESS_VIOLATION) {
+        uintptr_t fault = ep->ExceptionRecord->ExceptionInformation[1];
+        uint32_t va = (uint32_t)(fault - (uintptr_t)g_xbox_mem_offset);
+
+        /* NV2A registers: only the video overlay (PVIDEO) page is trapped,
+         * and only after nv2a_hook_init(). */
+        if (va >= 0xFD000000u && va < 0xFE000000u
+                && nv2a_hook_handle_mmio(ep->ContextRecord, fault, va,
+                       ep->ExceptionRecord->ExceptionInformation[0] != 0))
+            return EXCEPTION_CONTINUE_EXECUTION;
+        /* Other trapped hardware registers (APU, USB OHCI) -> their models. */
+        if (xbox_VehMmioFault(ep))
+            return EXCEPTION_CONTINUE_EXECUTION;
+
+        fprintf(stderr, "[CRASH] access violation (%s) at RIP=0x%llX, "
+                        "host addr 0x%llX, guest VA 0x%08X\n",
+                ep->ExceptionRecord->ExceptionInformation[0] ? "write" : "read",
+                (unsigned long long)ep->ContextRecord->Rip,
+                (unsigned long long)fault, va);
+        fprintf(stderr, "  eax=%08X ecx=%08X edx=%08X ebx=%08X\n"
+                        "  esi=%08X edi=%08X esp=%08X\n",
+                g_eax, g_ecx, g_edx, g_ebx, g_esi, g_edi, g_esp);
+        xr_print_host_symbol((void *)ep->ContextRecord->Rip);
+        xr_print_guest_stack_at(g_esp);
+        dump_peeks();
+        fflush(stderr);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* ── Entry points ─────────────────────────────────────────────────────── */
+
+void xr_debug_init(void)
+{
+    SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME | SYMOPT_LOAD_LINES);
+    SymInitialize(GetCurrentProcess(), NULL, TRUE);
+    AddVectoredExceptionHandler(1, veh_handler);
+}
+
+static void start_thread(LPTHREAD_START_ROUTINE fn, unsigned arg)
+{
+    CloseHandle(CreateThread(NULL, 0, fn, (LPVOID)(uintptr_t)arg, 0, NULL));
+}
+
+void xr_debug_start(void)
+{
+    const char *v;
+
+    watch_start();
+    if ((v = getenv("XR_SAMPLE")) != NULL) {
+        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(),
+                        &s_main_thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
+        start_thread(sampler, (unsigned)strtoul(v, NULL, 10));
+    }
+    if (getenv("XR_POLL") && g_xbox_mem_offset)
+        start_thread(poll_thread, 0);
+    if ((v = getenv("XR_PEEK_AT")) != NULL && atoi(v) > 0)
+        start_thread(peek_at, (unsigned)atoi(v));
+    if ((v = getenv("XR_SHOTS")) != NULL && atoi(v) > 0)
+        start_thread(shots, (unsigned)atoi(v));
+}

@@ -1,7 +1,8 @@
-# The build setup every game shares: the pinned xboxrecomp toolkit and the
-# Direct3D-level Vulkan renderer. A game's CMakeLists.txt includes this after
-# project(), then adds its executable with XR_D3D_SOURCES and XR_D3D_INCLUDES
-# and links XR_GLSLANG_LIBS from XR_GLSLANG_DIR/lib.
+# The build setup every game shares: the pinned xboxrecomp toolkit, the
+# Direct3D-level Vulkan renderer and the shared debugging support. A game's
+# CMakeLists.txt includes this after project(), then adds its executable with
+# XR_D3D_SOURCES and XR_DEBUG_SOURCES, includes XR_D3D_INCLUDES and
+# XR_DEBUG_INCLUDE_DIR, and links XR_GLSLANG_LIBS from XR_GLSLANG_DIR/lib.
 #
 # The game repository (XR_GAME_ROOT, default CMAKE_SOURCE_DIR) holds
 # TOOLKIT_COMMIT and the renderer as the submodule common/d3d. The toolkit,
@@ -96,3 +97,9 @@ set(XR_GLSLANG_LIBS glslang MachineIndependent GenericCodeGen OSDependent SPIRV 
 include(${XR_D3D_DIR}/xd3d.cmake)
 set(XR_D3D_SOURCES ${XD3D_SOURCES})
 set(XR_D3D_INCLUDES ${XD3D_INCLUDES} ${XR_VULKAN_INCLUDE_DIR} ${XR_GLSLANG_DIR}/include)
+
+# ── Shared debugging support (src/xr_debug.c, see xr_debug.h) ───────
+# Compiled into the game, which supplies the toolkit's include directories.
+get_filename_component(_xr_static_cling "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(XR_DEBUG_SOURCES "${_xr_static_cling}/src/xr_debug.c")
+set(XR_DEBUG_INCLUDE_DIR "${_xr_static_cling}/src")
