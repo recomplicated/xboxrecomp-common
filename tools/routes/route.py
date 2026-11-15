@@ -23,7 +23,8 @@ Run from a game repository's root, which has config/route.cfg:
 
 A route lives in <workspace>/routes/<game>/<name>, outside every repository: it holds the save it starts from and
 pictures of the game's screens, which are game data and stay on this machine. route.txt is readable; a "# ..." after
-a step is a note (what the screen is), kept by the tools.
+a step is a note (what the screen is), kept by the tools. match=<percent> on a step sets its own limit (default 1):
+for a box over a scene that moves more than the recording learned.
 
 config/route.cfg (in the game repository):
   game sc1                      the routes' folder name
@@ -200,7 +201,7 @@ def read_route(rdir):
     path = os.path.join(rdir, 'route.txt')
     if not os.path.exists(path):
         sys.exit(f'no route at {rdir}')
-    steps, end, scale = [], None, None
+    steps, end, scale, limits = [], None, None, {}
     with open(path) as f:
         for line in f:
             body, _, note = line.partition('#')
@@ -213,6 +214,8 @@ def read_route(rdir):
             elif words[0] == 'step':
                 steps.append(Step(int(words[1]), words[2], int(kv.get('hold', 150)), int(kv.get('gap', 0)),
                                   kv.get('screen'), note.strip(), int(kv.get('dwell', 0))))
+                if 'match' in kv:
+                    limits[int(words[1])] = float(kv['match'])
             elif words[0] == 'end':
                 end = Step(0, 'end', 0, 0, kv.get('screen'), note.strip())
     steps.sort(key=lambda s: s.n)
@@ -224,6 +227,10 @@ def read_route(rdir):
             # a tenth of it moving in the second before the press: a movie, whose frame never comes back exactly
             if s.mask and s.mask.count(0) > len(s.mask) // 10:
                 s.match = MOVING_MATCH
+    # match=<percent> on a step: its own limit (a screen over a scene that moves more than the mask learned)
+    for s in steps + ([end] if end else []):
+        if s.n in limits:
+            s.match = limits[s.n] / 100
     return steps, end, scale
 
 
