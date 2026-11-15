@@ -54,8 +54,9 @@ workspace/
    ```
    then add the executable from the generated C in `src/recomp/gen`, the
    game's own sources, `XR_DEBUG_SOURCES` and `XR_D3D_SOURCES`; include
-   `XR_D3D_INCLUDES` and `XR_DEBUG_INCLUDE_DIR`; link `XR_GLSLANG_LIBS`
-   from `XR_GLSLANG_DIR/lib`.
+   `XR_D3D_INCLUDES` and `XR_DEBUG_INCLUDE_DIR`; pass the generated sources
+   to `xr_generated_sources()`; link `XR_GLSLANG_LIBS` from
+   `XR_GLSLANG_DIR/lib`.
 4. In `main()`, call `xr_debug_init()` first and `xr_debug_start()` just
    before the XBE entry point (see Debugging below).
 5. Install `tools/pre-push-check.sh` as the pre-push hook (its header has
@@ -91,6 +92,11 @@ change. It refuses to run when the toolkit is not at `TOOLKIT_COMMIT`.
 | `XR_GLSLANG_DIR` | `<game>/../deps/glslang-msvc` | glslang install prefix |
 | `XR_COMPILE_JOBS` | half the logical cores | `/MP` jobs for the generated sources |
 | `XR_ABI_CHECK` | `OFF` | report lifted functions that break the calling convention |
+| `XR_OPTIMIZE_HUGE` | `OFF` | optimize the generated code's huge functions too (MSVC; about 3x the build time) |
+
+`xr_generated_sources(<files>)` gives the generated sources their compile
+options: no warnings, and `/d2OptimizeHugeFunctions` with
+`XR_OPTIMIZE_HUGE`.
 
 ## Debugging
 

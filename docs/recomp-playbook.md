@@ -75,10 +75,10 @@ instruction into several C statements, so an engine's largest functions
 (skinning, scene walks) compile literally: 50 to 90 times the guest size,
 with a thread-local lookup and a stack spill at every register access.
 
-- `/d2OptimizeHugeFunctions` on the generated sources optimizes them
-  (Shrapnel Prison's `SC1_OPTIMIZE_HUGE`). In Splinter Cell they shrank 4
-  to 5 times, the exe by a fifth and the worst frame at a test spot from 51
-  to 28 ms.
+- `-DXR_OPTIMIZE_HUGE=ON` adds `/d2OptimizeHugeFunctions` to the sources
+  passed to `xr_generated_sources()`. In Splinter Cell those functions
+  shrank 4 to 5 times, the exe by a fifth and the worst frame at a test
+  spot from 51 to 28 ms.
 - It roughly triples a full build, so keep it off during bring-up and bug
   fixing; turn it on for release builds and performance work. Toggling it
   recompiles every generated file.

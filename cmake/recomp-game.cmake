@@ -2,7 +2,8 @@
 # Direct3D-level Vulkan renderer and the shared debugging support. A game's
 # CMakeLists.txt includes this after project(), then adds its executable with
 # XR_D3D_SOURCES and XR_DEBUG_SOURCES, includes XR_D3D_INCLUDES and
-# XR_DEBUG_INCLUDE_DIR, and links XR_GLSLANG_LIBS from XR_GLSLANG_DIR/lib.
+# XR_DEBUG_INCLUDE_DIR, links XR_GLSLANG_LIBS from XR_GLSLANG_DIR/lib, and
+# passes its generated sources to xr_generated_sources().
 #
 # The game repository (XR_GAME_ROOT, default CMAKE_SOURCE_DIR) holds
 # TOOLKIT_COMMIT and the renderer as the submodule common/d3d. The toolkit,
@@ -32,6 +33,26 @@ option(XR_ABI_CHECK "Report lifted functions that clobber callee-saved registers
 if(XR_ABI_CHECK)
     add_compile_definitions(RECOMP_ABI_CHECK)
 endif()
+
+# MSVC skips optimizing any function past a size limit (C4883, hidden by /w),
+# and an engine's largest lifted functions are past it.
+option(XR_OPTIMIZE_HUGE
+       "Optimize the generated code's huge functions too (MSVC; a full build takes about 3x as long)" OFF)
+
+# Compile options for a game's generated sources: no warnings (the
+# translator's C trips many), plus /d2OptimizeHugeFunctions with
+# XR_OPTIMIZE_HUGE.
+function(xr_generated_sources)
+    if(MSVC)
+        set(_opts /w)
+        if(XR_OPTIMIZE_HUGE)
+            list(APPEND _opts /d2OptimizeHugeFunctions)
+        endif()
+    else()
+        set(_opts -w)
+    endif()
+    set_source_files_properties(${ARGN} PROPERTIES COMPILE_OPTIONS "${_opts}")
+endfunction()
 
 # Where the unpacked discs live (outside every repository on purpose).
 set(XR_EXTRACTED_DIR "${XR_GAME_ROOT}/../extracted" CACHE PATH
