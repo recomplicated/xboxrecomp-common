@@ -37,13 +37,15 @@ mapped as the toolkit maps it (LB Black, RB White, sticks past half way as direc
 """
 import ctypes
 import os
+import queue
 import re
 import shutil
+import struct
 import subprocess
 import sys
+import threading
 import time
 import zlib
-import struct
 
 DIFF = 20           # a 2x2 block differs when its pixels' mean moves more than this
 MATCH = 0.01        # a screen matches when at most this fraction of its steady blocks differ
@@ -242,9 +244,25 @@ def make_env(cfg, run, extra):
 
 
 def image_pids(image):
-    out = subprocess.run(['tasklist', '/FI', f'IMAGENAME eq {image}', '/FO', 'CSV', '/NH'], capture_output=True,
-                         text=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
-    return {int(m.group(1)) for m in re.finditer(r'^"[^"]*","(\d+)"', out, re.M)}
+    """The processes running an executable of that name (asked of Windows directly: tasklist takes most of a
+    second, long enough to miss a press)."""
+    k32, psapi = ctypes.windll.kernel32, ctypes.windll.psapi
+    k32.OpenProcess.restype = ctypes.c_void_p
+    pids = (ctypes.c_uint32 * 4096)()
+    got = ctypes.c_uint32()
+    if not psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(got)):
+        return set()
+    out, buf = set(), ctypes.create_unicode_buffer(1024)
+    for pid in pids[:got.value // 4]:
+        h = k32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            continue
+        size = ctypes.c_uint32(len(buf))
+        if k32.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, buf, ctypes.byref(size)):
+            if os.path.basename(buf.value).lower() == image.lower():
+                out.add(pid)
+        k32.CloseHandle(ctypes.c_void_p(h))
+    return out
 
 
 class Game:
@@ -331,10 +349,43 @@ def pad_held(get_state):
 # ---- record ----------------------------------------------------------------------------------------------------
 
 
+class PadReader(threading.Thread):
+    """The pad read 200 times a second on a thread of its own, so a short press is never missed while the recorder
+    reads screens or checks on the game. events(): (time, button, pressed) since the last call."""
+
+    def __init__(self, get_state):
+        super().__init__(daemon=True)
+        self.get_state, self.queue = get_state, queue.Queue()
+        try:
+            ctypes.windll.winmm.timeBeginPeriod(1)   # 5 ms sleeps, not Windows's default 15.6
+        except (OSError, AttributeError):
+            pass
+        self.start()
+
+    def run(self):
+        held = set()
+        while True:
+            cur = pad_held(self.get_state) or set()
+            now = time.time()
+            for b in cur - held:
+                self.queue.put((now, b, True))
+            for b in held - cur:
+                self.queue.put((now, b, False))
+            held = cur
+            time.sleep(0.005)
+
+    def events(self):
+        out = []
+        while not self.queue.empty():
+            out.append(self.queue.get_nowait())
+        return out
+
+
 def screen_at_press(recent, now):
     """The screen a press was made on, its mask (what moved in the second before is not compared) and how long it
     had been showing, in ms: the replay waits as long, since a screen can look ready before it takes input (a load
     behind a still title)."""
+    recent = [(t, p) for t, p in recent if t <= now]
     if not recent:
         return None, None, 0
     pic = recent[-1][1]
@@ -412,7 +463,8 @@ def record(root, cfg, name, args, extra):
           f' (run log in {run})')
     thumb_path = env['XD3D_VK_THUMB']
     recent, last_mtime, last_read = [], 0, 0.0
-    held, down, n, last_down, scale = set(), {}, 0, None, None
+    down, n, last_down, scale = {}, 0, None, None
+    pad = PadReader(get_state) if get_state else None
     t_first, done_at = None, None
     while game.alive():
         if script is not None:   # the timeline, from the first frame; then --after seconds, then the game is closed
@@ -448,17 +500,16 @@ def record(root, cfg, name, args, extra):
         if script is not None:
             time.sleep(0.02)
             continue
-        cur = pad_held(get_state) or set()
-        for b in cur - held:   # pressed: the screen it was pressed on
-            n += 1
-            gap = int((now - last_down) * 1000) if last_down else 0
-            last_down = now
-            down[b] = (n, now, gap) + screen_at_press(recent, now)
-        for b in held - cur:   # released: the step is written now
-            n_, t0, gap, pic, mask, dwell = down.pop(b)
-            scale = write_step(rdir, txt, n_, b, max(50, int((now - t0) * 1000)), gap, dwell, pic, mask, scale)
-        held = cur
-        time.sleep(0.005)
+        for t, b, is_down in pad.events():
+            if is_down:   # pressed: the screen it was pressed on
+                n += 1
+                gap = int((t - last_down) * 1000) if last_down else 0
+                last_down = t
+                down[b] = (n, t, gap) + screen_at_press(recent, t)
+            elif b in down:   # released: the step is written now
+                n_, t0, gap, pic, mask, dwell = down.pop(b)
+                scale = write_step(rdir, txt, n_, b, max(20, int((t - t0) * 1000)), gap, dwell, pic, mask, scale)
+        time.sleep(0.01)
     if recent:   # where it ended (a crash's last screen)
         t_end, pic = recent[-1]
         write_pgm(os.path.join(rdir, 'end.pgm'), pic)
@@ -625,7 +676,7 @@ def play(root, cfg, name, args, extra):
                 break
             print(f'  {label}: screen after {time.time() - t0:.1f} s ({d:.1%}){note}')
             if s.n:
-                player.press(s.button, s.hold)
+                player.press(s.button, max(s.hold, 100))   # a tap the game polled within, not one it may miss
                 prev, prev_at = s, time.time()
             i += 1
         if status == 0:
