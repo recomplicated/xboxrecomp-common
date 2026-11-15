@@ -1,0 +1,98 @@
+# The build setup every game shares: the pinned xboxrecomp toolkit and the
+# Direct3D-level Vulkan renderer. A game's CMakeLists.txt includes this after
+# project(), then adds its executable with XR_D3D_SOURCES and XR_D3D_INCLUDES
+# and links XR_GLSLANG_LIBS from XR_GLSLANG_DIR/lib.
+#
+# The game repository (XR_GAME_ROOT, default CMAKE_SOURCE_DIR) holds
+# TOOLKIT_COMMIT and the renderer as the submodule common/d3d. The toolkit,
+# deps/ (Vulkan headers, glslang) and extracted/ (unpacked discs) sit next to
+# it; the cache variables below move them.
+
+if(NOT DEFINED XR_GAME_ROOT)
+    set(XR_GAME_ROOT "${CMAKE_SOURCE_DIR}")
+endif()
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
+
+# Half the cores for /MP: each cl.exe holds a whole generated chunk at /O2.
+cmake_host_system_information(RESULT _xr_cores QUERY NUMBER_OF_LOGICAL_CORES)
+math(EXPR _xr_default_jobs "${_xr_cores} / 2")
+if(_xr_default_jobs LESS 1)
+    set(_xr_default_jobs 1)
+endif()
+set(XR_COMPILE_JOBS "${_xr_default_jobs}" CACHE STRING
+    "Parallel cl.exe processes for the recompiled sources (/MP<n>)")
+
+# Diagnostics. Project-wide: the runtime libraries define the loggers only
+# when built with the same definition.
+option(XR_ABI_CHECK "Report lifted functions that clobber callee-saved registers" OFF)
+if(XR_ABI_CHECK)
+    add_compile_definitions(RECOMP_ABI_CHECK)
+endif()
+
+# Where the unpacked discs live (outside every repository on purpose).
+set(XR_EXTRACTED_DIR "${XR_GAME_ROOT}/../extracted" CACHE PATH
+    "Folder holding the unpacked discs (<game id>/default.xbe)")
+
+# ── xboxrecomp toolkit, pinned ─────────────────────────────────
+set(XBOXRECOMP_DIR "${XR_GAME_ROOT}/../xboxrecomp" CACHE PATH
+    "Path to the xboxrecomp toolkit")
+
+file(STRINGS "${XR_GAME_ROOT}/TOOLKIT_COMMIT" _xr_pinned LIMIT_COUNT 1)
+find_package(Git QUIET)
+if(GIT_FOUND)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${XBOXRECOMP_DIR}" rev-parse HEAD
+                    OUTPUT_VARIABLE _xr_actual OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET)
+    if(NOT _xr_actual STREQUAL _xr_pinned)
+        message(WARNING "xboxrecomp at ${XBOXRECOMP_DIR} is '${_xr_actual}', "
+                        "this project is pinned to '${_xr_pinned}' (TOOLKIT_COMMIT). "
+                        "Regenerate and rebuild after changing the toolkit.")
+    endif()
+endif()
+
+# Clang/GCC: no fused multiply-add the guest's x87/SSE code never did.
+if(NOT MSVC)
+    add_compile_options(-ffp-contract=off)
+endif()
+
+add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
+
+# Debug info inside the objects of the runtime libraries most often on a crash
+# stack, so stacks and profiles name their source lines.
+if(MSVC)
+    foreach(_lib xbox_apu xbox_usb xbox_kernel)
+        if(TARGET ${_lib})
+            target_compile_options(${_lib} PRIVATE /Z7)
+        endif()
+    endforeach()
+endif()
+
+# ── The renderer (common/d3d, its own repository: xbox-d3d-vulkan) ──
+set(XR_D3D_DIR "${XR_GAME_ROOT}/common/d3d")
+if(NOT EXISTS "${XR_D3D_DIR}/vk_backend.cpp")
+    message(FATAL_ERROR "common/d3d is empty: run git submodule update --init")
+endif()
+# Vulkan headers only: the loader (vulkan-1.dll) comes with the GPU driver and
+# is opened at run time.
+set(XR_VULKAN_INCLUDE_DIR "${XR_GAME_ROOT}/../deps/vulkan/include" CACHE PATH
+    "Vulkan-Headers include directory")
+if(NOT EXISTS "${XR_VULKAN_INCLUDE_DIR}/vulkan/vulkan.h")
+    message(FATAL_ERROR "No Vulkan headers at ${XR_VULKAN_INCLUDE_DIR}: "
+                        "clone https://github.com/KhronosGroup/Vulkan-Headers and set XR_VULKAN_INCLUDE_DIR")
+endif()
+# glslang (HLSL -> SPIR-V at run time), built static with MSVC from source by
+# common/d3d/tools/build-glslang.ps1.
+set(XR_GLSLANG_DIR "${XR_GAME_ROOT}/../deps/glslang-msvc" CACHE PATH
+    "glslang install prefix (include/, lib/)")
+if(NOT EXISTS "${XR_GLSLANG_DIR}/include/glslang/Include/glslang_c_interface.h")
+    message(FATAL_ERROR "No glslang at ${XR_GLSLANG_DIR}: run common/d3d/tools/build-glslang.ps1")
+endif()
+set(XR_GLSLANG_LIBS glslang MachineIndependent GenericCodeGen OSDependent SPIRV glslang-default-resource-limits)
+# The renderer's sources, compiled into the game (state.cpp reads the game's
+# d3d_funcs.h); xd3d.cmake also fetches the renderer's third-party submodules.
+include(${XR_D3D_DIR}/xd3d.cmake)
+set(XR_D3D_SOURCES ${XD3D_SOURCES})
+set(XR_D3D_INCLUDES ${XD3D_INCLUDES} ${XR_VULKAN_INCLUDE_DIR} ${XR_GLSLANG_DIR}/include)
