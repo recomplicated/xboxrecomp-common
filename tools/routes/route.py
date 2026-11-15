@@ -535,7 +535,7 @@ class Player:
         self.thumb = os.path.join(run, 'thumb.pgm')
         self.pad = os.path.join(run, 'pad.txt')
         open(self.pad, 'w').close()
-        self.last_mtime, self.pic, self.trail = 0, None, None
+        self.last_mtime, self.pic, self.trail, self.trail_n, self.t0 = 0, None, None, 0, time.time()
 
     def look(self):
         """The newest screen (None before the first)."""
@@ -547,9 +547,14 @@ class Player:
             pic = read_pgm(self.thumb)
             if pic:
                 self.pic, self.last_mtime = pic, m
-                # the trail: each new screen, for seeing where a replay went
+                # the trail: each new screen, for seeing where a replay went (all of them in <run>/trail)
                 if self.trail is None or distance(self.trail[-1], None, pic) > 2 * MATCH:
                     self.trail = (self.trail or [])[-15:] + [pic]
+                    self.trail_n += 1
+                    os.makedirs(os.path.join(self.run, 'trail'), exist_ok=True)
+                    write_pgm(os.path.join(self.run, 'trail', f'{self.trail_n:04d}-{time.time() - self.t0:06.1f}s-'
+                                                               f'p{pic.info.get("pid", 0)}-{pic.info.get("present", 0)}.pgm'),
+                              pic)
         return self.pic
 
     def press(self, button, hold):
@@ -601,8 +606,8 @@ class Player:
                     continue
                 since.setdefault(j, now)
                 # as long as the recording stood on it (a movie skipped as it began: at once); routes from before
-                # dwell times were kept, SETTLE
-                need = s.dwell / 1000 if s.dwell or s.gap else SETTLE
+                # dwell times were kept, SETTLE. A moving screen (a movie) never holds a match: the first one counts
+                need = 0.0 if s.match > MATCH else s.dwell / 1000 if s.dwell or s.gap else SETTLE
                 if now - since[j] >= (need if j == 0 and need >= 0.1 else 0 if j == 0 else max(need, 3 * SETTLE)):
                     return ('ok' if j == 0 else 'skip'), d, j
             # the last press ignored: the screen should have changed and still shows the one it was pressed on
@@ -710,8 +715,8 @@ def play(root, cfg, name, args, extra):
                 print('  the game exited after the route')
                 status = 3
     finally:
-        if args.keep and status == 0:
-            print('the game keeps running')
+        if args.keep and status in (0, 2):   # stuck too: left for a debugger
+            print('the game keeps running' + (' (stuck: attach to it, then close it)' if status == 2 else ''))
         else:
             game.end()
     tail = game.log_since(max(0, os.path.getsize(game.err_path) - 4000)) if os.path.exists(game.err_path) else b''
@@ -758,7 +763,7 @@ def main(argv):
     ap.add_argument('--from', dest='src', help='record: the save folder to start from')
     ap.add_argument('--script', help='record: a pad timeline pressed for you (ms:button[:hold],...), not the pad')
     ap.add_argument('--window', action='store_true', help='in a window, not headless (play, record --script)')
-    ap.add_argument('--keep', action='store_true', help='play: leave the game running after the route')
+    ap.add_argument('--keep', action='store_true', help='play: leave the game running after the route, or stuck')
     ap.add_argument('--after', type=float, default=10, help='play: seconds to run after the last press')
     ap.add_argument('--timeout', type=float, default=60, help='play: seconds to wait for each screen')
     ap.add_argument('--sound', action='store_true', help='play: not muted')
