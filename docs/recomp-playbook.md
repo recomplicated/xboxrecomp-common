@@ -237,6 +237,10 @@ with a thread-local lookup and a stack spill at every register access.
   so `dd` reads guest memory. Sample a few times. Some screens wait for a
   button with frames stopped (Splinter Cell's Training-complete screen):
   they look frozen and are not.
+- Use `-pvr` for reads in a script: `-pv` suspends every thread until
+  `q`, and a `-c` string stops at its first error and skips the `q`. Killed
+  by a timeout, cdb then leaves the game frozen, which looks like a new hang.
+  Undo it with `cdbX64 -pv -p <pid> -c "~*m; q"`.
 - Frame rate drops: `tools/hostprof.py --name <game>.exe --seconds 10
   --out runs/prof-<name>` while the game sits at the spot. It attaches
   without admin rights to the newest such process and reports frame times
