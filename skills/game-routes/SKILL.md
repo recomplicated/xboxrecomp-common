@@ -51,6 +51,8 @@ workspace's Python (`-I`). The game needs `config/route.cfg` (its `--help` shows
   ```
   - `--from <save folder>` starts from another save. The default is a copy of the game's own.
   - Their pad is read through XInput, so the keyboard is not recorded.
+  - Tell them to wait 1-2 s on each screen before pressing, including the first frame of a movie they skip:
+    the replay matches what stood still that long. Fast presses replay by time and are less reliable.
   - Each press is saved as it is released, so a crash keeps the route up to it.
 - **You record.** For short menu routes, use
   `route.py record <name> --script "8000:start,12000:a"`. It runs headless; the clock starts at the first frame,

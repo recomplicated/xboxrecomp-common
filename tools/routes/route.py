@@ -55,6 +55,8 @@ RETRY = 8.0         # a press the screen ignored this long (it should have chang
 MAX_DWELL = 10.0    # the longest a replay waits on a matched screen, for the recording's time on it
 MOVING_MATCH = 0.05  # the same for a screen that was moving when pressed
 COMBO = 0.6        # a press this soon after the last is replayed by time: its screen was still changing
+DRIFT_HELD = 0.2   # a match held this long, then lost by at most DRIFT times its limit, was a moving shot passing
+DRIFT = 3
 
 # ---- pictures --------------------------------------------------------------------------------------------------
 
@@ -602,6 +604,9 @@ class Player:
                     best = min(best, d)
                 ok = d <= s.match and (j > 0 or not same_as_prev or now - prev_at >= step.gap / 1000)
                 if not ok:
+                    # a slow movie shot drifts off its frame before the dwell is up: press as it leaves
+                    if j == 0 and 0 in since and now - since[0] >= DRIFT_HELD and d <= DRIFT * s.match:
+                        return 'ok', d, 0
                     since.pop(j, None)
                     continue
                 since.setdefault(j, now)
