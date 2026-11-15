@@ -130,6 +130,7 @@ with `python -I`.
 | `tools/xbefind.py <xbe> <analysis> <text>...` | Where a string is (UTF-16LE and ASCII), as virtual addresses. |
 | `tools/xbewstr.py <xbe> <analysis> [-a] <va>...` | The string at a virtual address. |
 | `tools/hostprof.py --name <game>.exe` | Attach to a running game and sample it: frame times, and per thread where the time goes. |
+| `tools/routes/route.py` | Record a path through a game's menus from a real pad (or a timeline), replay it by screen: each press waits for the screen it was made on. The game repository's `config/route.cfg` says how to run it; routes stay outside every repository. `skills/game-routes` is the Claude Code skill for it (`tools/routes/install-skill.sh`). |
 | `tools/ue2/` | Unreal Engine 2: decompress `.lin` files (`unlin.py`), read package tables (`upk.py`), disassemble UnrealScript (`udis.py`), find per-frame steps in script (`frscan.py`). |
 
 ## Tests

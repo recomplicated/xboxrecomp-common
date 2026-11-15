@@ -137,6 +137,11 @@ with a thread-local lookup and a stack spill at every register access.
   save on disk changes where a scripted menu run lands (Splinter Cell:
   Start/A opens Load Checkpoint). Look at the frames before trusting a
   script; keep a copy of a useful save outside the repository.
+- Getting through menus: replay a route (`tools/routes/route.py`, the
+  `game-routes` skill). It waits for each recorded screen before pressing,
+  starts from its own save copy and stops with the frame when the game goes
+  elsewhere. Timed scripts press blindly and fail silently: a save on disk
+  or a slow load moves every later press.
 - Scripted input: `RECOMP_PAD_SCRIPT=8000:start,12000:a` (milliseconds,
   button). Its clock restarts in a relaunched process, so menu presses
   fire again in the level: use `RECOMP_PAD_SCRIPT=@file` and rewrite the
