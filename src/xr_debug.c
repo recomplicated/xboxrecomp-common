@@ -376,6 +376,13 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
         fprintf(stderr, "  eax=%08X ecx=%08X edx=%08X ebx=%08X\n"
                         "  esi=%08X edi=%08X esp=%08X\n",
                 g_eax, g_ecx, g_edx, g_ebx, g_esi, g_edi, g_esp);
+        {   /* the page as Windows has it: missing, or protected (a guest call may have changed it) */
+            MEMORY_BASIC_INFORMATION mbi;
+            if (VirtualQuery((void *)fault, &mbi, sizeof mbi))
+                fprintf(stderr, "  page: state 0x%lX protect 0x%lX type 0x%lX, region %p + 0x%llX\n",
+                        mbi.State, mbi.Protect, mbi.Type, mbi.BaseAddress,
+                        (unsigned long long)mbi.RegionSize);
+        }
         xr_print_host_symbol((void *)ep->ContextRecord->Rip);
         xr_print_guest_stack_at(g_esp);
         dump_peeks();
