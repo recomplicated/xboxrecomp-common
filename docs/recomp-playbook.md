@@ -184,7 +184,9 @@ with a thread-local lookup and a stack spill at every register access.
   once the log stops reporting unresolved targets.
 - `[ICALL] Failed to resolve VA x`: check that the bytes at x decode as a
   prologue and add a seed; find why the sweep missed it (usually data
-  before it). Never write one off as noise. Splinter Cell's 0x1B5C8C
+  before it). Never write one off as noise. A start inside the nop padding
+  before x (`imm_ref_target`, first bytes `90`) swallows x, so x gets no
+  dispatch entry; `missed_prologues.py` only finds `push ebp` prologues. Splinter Cell's 0x1B5C8C
   (130,000 a run) was a CRT x87 math stub reached by `jmp [table]` after a
   `ret`; missing it made the first level ignore the controller. Find the
   whole table (dwords pointing into the range that are not function
