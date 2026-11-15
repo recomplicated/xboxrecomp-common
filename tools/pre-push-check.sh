@@ -27,7 +27,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     else
         range="$remote_sha..$local_sha"
     fi
-    for c in $(git rev-list $range); do
+    # A range git cannot list (the remote's commit was never fetched) refuses
+    # the push rather than checking nothing.
+    commits=$(git rev-list $range) || { echo "pre-push: cannot list the commits in $range (git fetch first)"; continue; }
+    for c in $commits; do
         # paths this commit adds or changes, with their blobs; first parent only for merges
         git diff-tree -r --no-commit-id --root --diff-filter=AMCR -m --first-parent "$c" |
         while read -r _ _ _ blob _ path; do
