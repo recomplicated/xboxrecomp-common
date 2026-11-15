@@ -169,6 +169,14 @@ with a thread-local lookup and a stack spill at every register access.
   a call: "epilogue never ran" means a function truncated by a false
   function start. Look for a start that lands mid-instruction and add it
   as `"not_function": true` in the seed file.
+- Unresolved call targets after a regen (`recomp_stubs_unresolved.c`) are
+  jumps out of a function cut short, often by an `imm_ref_target` start
+  inside it. Search the whole XBE for the start's address as a dword: in
+  DOAX the only matches were unaligned bytes in other code (D3D, WMADEC),
+  so the starts were false. A `gap_prologue` start on `mov edi, edi`
+  followed by junk (`salc`, `aad` UNIMPLs) is a switch table. Mark both
+  `not_function`. The translator never deletes an old stub file: remove it
+  once the log stops reporting unresolved targets.
 - `[ICALL] Failed to resolve VA x`: check that the bytes at x decode as a
   prologue and add a seed; find why the sweep missed it (usually data
   before it). Never write one off as noise. Splinter Cell's 0x1B5C8C
