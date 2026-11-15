@@ -433,6 +433,55 @@ def parse_script(spec):
     return sorted(out)
 
 
+CHUNK = 1 << 20
+
+
+def copy_sparse(src, dst):
+    """shutil's copy, but zero megabytes are left as holes: the toolkit's partition images are sparse files of
+    gigabytes, nearly all zero, and a plain copy writes every byte of them for each run."""
+    size = os.path.getsize(src)
+    if size < CHUNK:
+        return shutil.copy2(src, dst)
+    holes = []
+    with open(src, 'rb') as fi, open(dst, 'wb') as fo:
+        while True:
+            at = fi.tell()
+            b = fi.read(CHUNK)
+            if not b:
+                break
+            if b.count(0) == len(b):
+                fo.seek(len(b), os.SEEK_CUR)
+                if holes and holes[-1][1] == at:
+                    holes[-1][1] = at + len(b)
+                else:
+                    holes.append([at, at + len(b)])
+            else:
+                fo.write(b)
+        fo.truncate(size)
+        fo.flush()
+        if os.name == 'nt' and holes:
+            # NTFS keeps a seek past the end allocated, sparse or not: mark the file sparse (FSCTL_SET_SPARSE),
+            # then give back each zero run (FSCTL_SET_ZERO_DATA)
+            import ctypes
+            import msvcrt
+            from ctypes import wintypes
+            k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+            k32.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                            ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                                            ctypes.c_void_p]
+            h, ret = msvcrt.get_osfhandle(fo.fileno()), wintypes.DWORD()
+            if k32.DeviceIoControl(h, 0x900C4, None, 0, None, 0, ctypes.byref(ret), None):
+                for a, b in holes:
+                    rng = (ctypes.c_longlong * 2)(a, b)
+                    k32.DeviceIoControl(h, 0x980C8, rng, 16, None, 0, ctypes.byref(ret), None)
+    shutil.copystat(src, dst)
+    return dst
+
+
+def copy_save(src, dst):
+    shutil.copytree(src, dst, copy_function=copy_sparse)
+
+
 def record(root, cfg, name, args, extra):
     """From the pad (a window someone plays), or with --script from a timeline that is pressed for them (headless
     unless --window; the clock starts at the first frame drawn): a route made without anyone at the pad."""
@@ -447,9 +496,9 @@ def record(root, cfg, name, args, extra):
     if get_state and pad_held(get_state) is None:
         print('no pad connected yet: plug one in (presses are read from the first one connected)')
     os.makedirs(rdir)
-    shutil.copytree(src, os.path.join(rdir, 'save'))
+    copy_save(src, os.path.join(rdir, 'save'))
     run = new_run_dir(root, f'route-{name}-rec')
-    shutil.copytree(src, os.path.join(run, 'save'))
+    copy_save(src, os.path.join(run, 'save'))
     ini = os.path.join(root, os.path.dirname(cfg['exe']), 'xd3d.ini')
     env = make_env(cfg, run, extra)
     if os.path.exists(ini):   # the renderer's settings shape the picture: the replay uses the same
@@ -647,7 +696,7 @@ def play(root, cfg, name, args, extra):
     rdir = os.path.join(routes_dir(root, cfg), name)
     steps, end, scale = read_route(rdir)
     run = new_run_dir(root, f'route-{name}')
-    shutil.copytree(os.path.join(rdir, 'save'), os.path.join(run, 'save'))
+    copy_save(os.path.join(rdir, 'save'), os.path.join(run, 'save'))
     env = make_env(cfg, run, [])
     env['RECOMP_PAD_LIVE'] = os.path.join(run, 'pad.txt')
     if not args.sound:
