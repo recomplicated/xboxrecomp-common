@@ -265,6 +265,10 @@ with a thread-local lookup and a stack spill at every register access.
   its script ends it quits still attached, which kills the game. Read
   with `-pvr` or profile with `hostprof.py`. Use breakpoints only on runs
   you start, with `sxi av` first and `qd` on every path.
+- Use `-pvr` for reads in a script: `-pv` suspends every thread until
+  `q`, and a `-c` string stops at its first error and skips the `q`. Killed
+  by a timeout, cdb then leaves the game frozen, which looks like a new hang.
+  Undo it with `cdbX64 -pv -p <pid> -c "~*m; q"`.
 - Frame rate drops: `tools/hostprof.py --name <game>.exe --seconds 10
   --out runs/prof-<name>` while the game sits at the spot. It attaches
   without admin rights to the newest such process and reports frame times
@@ -299,6 +303,20 @@ with a thread-local lookup and a stack spill at every register access.
   stalled 1 run in 8 without it, 0 in 24 with it. Measure with parallel
   headless batches (a save folder and an exe copy per run) and a log count
   that tells pass from fail, not by eye.
+
+- Middleware written for the console's one CPU breaks on many host cores
+  in ways no lock trace shows. CRI's ADXM lock (DOAX) raised the thread to
+  priority 15 and resumed a spinner; its wrappers gated it on global,
+  non-atomic depth counters. Here it excluded nothing: Sofdec movies came
+  out with damaged blocks, then a thread released a lock another held and
+  the attract mode deadlocked. Replace the raw pair and every counted
+  wrapper with one recursive host lock, and release-before-wait helpers
+  with this thread's depth. A depth counter that drifts far from 0 (read it
+  with `cdbX64 -pv`) is the sign.
+- Movies that stall just before their end, with the sound looping: check
+  that vblanks run (`RECOMP_VBLANK=paced`). Without them
+  BlockUntilVerticalBlank returns at once and a middleware vsync thread
+  spins about ten times too fast.
 
 ### Rendering
 
