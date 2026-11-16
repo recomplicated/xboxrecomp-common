@@ -1,0 +1,5 @@
+# LF in the repository and on disk, whatever core.autocrlf says: a CRLF
+# checkout once turned a whole-file edit into a CRLF commit.
+* text=auto eol=lf
+# The licence text as published, byte for byte.
+LICENSE -text
