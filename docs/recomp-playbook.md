@@ -317,6 +317,11 @@ with a thread-local lookup and a stack spill at every register access.
   that vblanks run (`RECOMP_VBLANK=paced`). Without them
   BlockUntilVerticalBlank returns at once and a middleware vsync thread
   spins about ten times too fast.
+- The first Present never returns on an early XDK (Halo, XDK 3925): there
+  the flip is a software method (NO_OPERATION 0x300/0x304) that the GPU
+  traps to D3D's interrupt handler, which queues it for the vblank DPC.
+  Set `RECOMP_PGRAPH_TRAP=1` and `RECOMP_VBLANK=paced`. Such an XDK has no
+  `D3DDevice_Swap`; the renderer ends frames at Present instead.
 
 ### Rendering
 
