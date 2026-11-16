@@ -355,6 +355,12 @@ with a thread-local lookup and a stack spill at every register access.
   stage 0 reading "address 4/1/2" was ColorOp, ColorArg0, ColorArg1. Read
   the layout from `SetRenderStateNotInline` (its two bounds and its table
   of setters) before trusting any state the renderer reports.
+- A draw whose generated pixel shader has nothing to do with what it
+  draws (Halo's menu text ran a seven-stage effect shader, as opaque black
+  bars): trace `XD3D_TRACE=PixelShader,RenderState,SetTexture,Draw` for
+  one frame. A title can write combiner words through `SetRenderState`
+  (methods 0x260, 0xA60-0xADC, 0x1E20-0x1E78) over the last
+  `SetPixelShader`, with no shader call of its own.
 - A pass that should show and doesn't: force its tests one at a time
   (`XD3D_VK_DBGPS`/`XD3D_VK_DBGMODE`, `XD3D_VK_SHADOWCMP`) before
   theorising about its inputs. A projected light: depth ALWAYS showed it;
