@@ -111,7 +111,12 @@ with a thread-local lookup and a stack spill at every register access.
    3): offsets `0x2C, 0x30`. Mirror only with `RECOMP_PB_EXEC=0`. With the
    software GPU on, hand the fence word (`[[g_pDevice]+get_ptr]`, once the
    device exists) to `nv2a_pb_set_semaphore_target`: the instant mirror
-   lets the CPU race the GPU (flashing, partial frames).
+   lets the CPU race the GPU (flashing, partial frames). Also hand
+   `nv2a_pb_set_wake_event` the KEVENT D3D's far fence wait sleeps on
+   (`D3D_BlockOnTime`, once the GPU is 0x2000 or more behind: it patches
+   software method 5 into the pushbuffer and waits on the miniport's
+   event at miniport + 0x1A4). Without it that wait never ends: a hang
+   under load. MechAssault (XDK 5849): device + 0x2564.
 7. Call `nv2a_hook_init(offset)` and route faults at
    0xFD000000-0xFDFFFFFF to `nv2a_hook_handle_mmio` in the exception
    handler: the video overlay (PVIDEO) needs it.
@@ -152,6 +157,11 @@ with a thread-local lookup and a stack spill at every register access.
 - Logs contain binary bytes: read them with `grep -a`, dedupe repeated
   lines with `awk '!s[$0]++'`. PowerShell 5.1's `>` writes UTF-16; convert
   with `iconv -f UTF-16LE -t UTF-8` before grepping.
+- Give the user `cmd /c "bin\<game>.exe 2> runs\playN.log"` for a logged
+  run from PowerShell 5.1. PowerShell's own `2>` is a pipe it drains
+  slowly, and every line a thread writes waits on it: MechAssault's audio
+  thread spent 57% of its time in `WriteFile` under a trace switch, and
+  the sound broke up.
 - Frame dumps are BMP; convert to PNG to view them (PowerShell:
   `[System.Drawing.Image]::FromFile(...).Save(..., [System.Drawing.Imaging.ImageFormat]::Png)`).
   They are game data: keep them out of every repository.
@@ -230,6 +240,12 @@ with a thread-local lookup and a stack spill at every register access.
   crossings find the bad voice; `[APU-VSTAT]` shows where its address
   resolved (`win`/`img`/`named`). Then `XR_WATCH=8xxxxxxx` (window VA =
   0x80000000 + physical) names the writer.
+- A diagnostic switch must not change what it watches. Lines from an
+  interrupt or a device thread go into a buffer a logger thread writes
+  (`apu_trace`), not straight to stderr. A trace never reads a device
+  register again just to print it, since reads can have side effects.
+  A trace of every register access gets its own switch
+  (`RECOMP_APU_TRACE_REGS`), off under the general one.
 
 ### Hangs and slow spots
 
@@ -244,12 +260,38 @@ with a thread-local lookup and a stack spill at every register access.
   so `dd` reads guest memory. Sample a few times. Some screens wait for a
   button with frames stopped (Splinter Cell's Training-complete screen):
   they look frozen and are not.
+- Never set a breakpoint in the user's running game. The runtime raises
+  access violations on purpose, so cdb stops at the first one, and when
+  its script ends it quits still attached, which kills the game. Read
+  with `-pvr` or profile with `hostprof.py`. Use breakpoints only on runs
+  you start, with `sxi av` first and `qd` on every path.
 - Frame rate drops: `tools/hostprof.py --name <game>.exe --seconds 10
   --out runs/prof-<name>` while the game sits at the spot. It attaches
   without admin rights to the newest such process and reports frame times
   and, per thread, where the time goes (game code, renderer, driver,
   waiting), with stacks. The main guest thread is the one under
   `xbe_entry_point`.
+- The main thread waiting under `RtlEnterCriticalSection` at a drop:
+  find the holder in the same profile. MechAssault's sound thread held the
+  sound lock across a synchronous music read opened without buffering; the
+  toolkit now reads read-only opens through the host cache.
+- A guest function whose self time is a spin on a device bit spins as
+  long as the thread that clears the bit takes to get there. Time both
+  sides before changing either. Put `__rdtsc()` at the spin's start and
+  end in the generated C, and at the moment the other thread clears the
+  bit. Back the file up first and copy it back afterwards. D3D's KickOff
+  spun about 25 us per call, 29 calls a frame, because the GPU thread
+  cleared the PFB flush only after walking a whole segment. Answering an
+  announced kickoff between commands (`RECOMP_KICK_SPIN_US`) cut that to
+  about 1 us: 80 to 91 fps at MechAssault's busiest spot. Clearing it at
+  the top of the GPU thread's loop alone changed nothing, and only the
+  timing showed why.
+- Measure a speed change as an A/B on a quiet machine. Keep a switch that
+  turns the change off, replay a route to the spot, and profile once it
+  arrives (run `route.py` with `python -u`, or its "arrived" line is
+  buffered until it exits). Alternate off and on for at least two pairs.
+  While builds ran, one pair showed a 15% gain that the quiet pairs did
+  not.
 - Intermittent hang that survives a level reload but not a relaunch (a
   scripted scene waiting, a sound that never ends): suspect host
   parallelism. Try `RECOMP_DISPATCH_GATE=1`, which serialises DPCs and
