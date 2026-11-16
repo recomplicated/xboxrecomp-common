@@ -321,7 +321,10 @@ with a thread-local lookup and a stack spill at every register access.
   the flip is a software method (NO_OPERATION 0x300/0x304) that the GPU
   traps to D3D's interrupt handler, which queues it for the vblank DPC.
   Set `RECOMP_PGRAPH_TRAP=1` and `RECOMP_VBLANK=paced`. Such an XDK has no
-  `D3DDevice_Swap`; the renderer ends frames at Present instead.
+  `D3DDevice_Swap`; the renderer ends frames at Present instead. The
+  handler closes NV_PGRAPH_FIFO (0x400720) while it works and reads
+  registers after acknowledging the interrupt, so the pushbuffer stays
+  held until the FIFO opens again, not just until the acknowledgement.
 
 ### Rendering
 
@@ -336,6 +339,16 @@ with a thread-local lookup and a stack spill at every register access.
   state (`XD3D_VK_LOGDRAWS`). Three different bugs once hid behind "all
   black" (a constant vertex colour, clears missing from guest memory, the
   Xbox transform numbering); each showed in one of those steps.
+- Every frame black on an XDK the renderer has not seen: compare the
+  functions the title calls (`XD3D_STATS=600`) with the ones the renderer
+  handles, and the draw log's constants and stage states with their
+  defaults. Halo (XDK 3925) set vertex shader constants through
+  `SetVertexShaderConstant`, a function there and inlined later, so every
+  vertex program ran on zeros. Its state tables are numbered differently
+  too (22 fewer render states, texture stage states with ColorOp first):
+  stage 0 reading "address 4/1/2" was ColorOp, ColorArg0, ColorArg1. Read
+  the layout from `SetRenderStateNotInline` (its two bounds and its table
+  of setters) before trusting any state the renderer reports.
 - A pass that should show and doesn't: force its tests one at a time
   (`XD3D_VK_DBGPS`/`XD3D_VK_DBGMODE`, `XD3D_VK_SHADOWCMP`) before
   theorising about its inputs. A projected light: depth ALWAYS showed it;
