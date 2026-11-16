@@ -240,6 +240,12 @@ with a thread-local lookup and a stack spill at every register access.
   crossings find the bad voice; `[APU-VSTAT]` shows where its address
   resolved (`win`/`img`/`named`). Then `XR_WATCH=8xxxxxxx` (window VA =
   0x80000000 + physical) names the writer.
+- A crash in the pushbuffer walker (`pb_walk_segment`) on an unmapped
+  address: find out what it was walking before guarding the read. Print
+  the segment's bounds and the words around the CALL or JUMP it followed.
+  Halo's were map tag names: at each ring wrap the walker restarted at
+  the lowest PUT ever seen, the freed pushbuffer of the title's first
+  device, and a float 1.0 (`3F800000`) there reads as a JUMP.
 - A diagnostic switch must not change what it watches. Lines from an
   interrupt or a device thread go into a buffer a logger thread writes
   (`apu_trace`), not straight to stderr. A trace never reads a device
