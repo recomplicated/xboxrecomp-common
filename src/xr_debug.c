@@ -54,10 +54,30 @@ void xr_print_host_symbol(void *addr)
     fprintf(stderr, "\n");
 }
 
+/* RAM below 64 MB and the contiguous window are always there. Where the heap
+ * and the stacks are depends on the toolkit (in RAM, or in an arena above
+ * it), and so does whether anything is mapped above RAM at all, so any other
+ * address is asked of the host: committed and not protected. */
 int xr_guest_readable(uint32_t va, uint32_t len)
 {
-    return (va >= 0x00010000u && va + len < 0x04000000u)
-        || (va >= 0x80000000u && va + len < 0x84000000u);
+    uint64_t end = (uint64_t)va + len;
+    uintptr_t p, stop;
+
+    if ((va >= 0x00010000u && end < 0x04000000u)
+            || (va >= 0x80000000u && end < 0x84000000u))
+        return 1;
+    if (va < 0x00010000u || end > 0x100000000ull)
+        return 0;
+    p = (uintptr_t)GUEST_PTR(va);
+    stop = p + len;
+    do {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (!VirtualQuery((void *)p, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT
+                || !mbi.Protect || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+            return 0;
+        p = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+    } while (p < stop);
+    return 1;
 }
 
 /* Return addresses on the guest stack that land in code: a cheap guest
@@ -65,16 +85,24 @@ int xr_guest_readable(uint32_t va, uint32_t len)
 void xr_print_guest_stack_at(uint32_t esp)
 {
     const uint32_t *sp;
-    int i, shown = 0;
+    int i, shown = 0, words;
 
-    if (!g_xbox_mem_offset || !esp || esp >= 0x10000000u)
+    /* As much as is readable: a stack pointer gone wrong must not fault the
+     * report that is about to say so. */
+    words = !g_xbox_mem_offset || !esp ? 0
+          : xr_guest_readable(esp, 256 * 4) ? 256
+          : xr_guest_readable(esp, 16 * 4) ? 16 : 0;
+    if (!words) {
+        if (esp)
+            fprintf(stderr, "  guest stack @%08X: not readable\n", esp);
         return;
+    }
     sp = (const uint32_t *)GUEST_PTR(esp);
     fprintf(stderr, "  guest stack @%08X:", esp);
     for (i = 0; i < 16; i++)
         fprintf(stderr, "%s%08X", (i % 8) ? " " : "\n    ", sp[i]);
     fprintf(stderr, "\n  guest return candidates:");
-    for (i = 0; i < 256 && shown < 12; i++) {
+    for (i = 0; i < words && shown < 12; i++) {
         uint32_t v = sp[i];
         if (v > g_xbox_code_lo && v < g_xbox_code_hi) {
             fprintf(stderr, " %08X", v);

@@ -36,7 +36,9 @@
 void xr_debug_init(void);
 void xr_debug_start(void);
 
-/* Whether [va, va+len) is guest RAM or the contiguous window. */
+/* Whether [va, va+len) is guest memory that can be read: RAM, the contiguous
+ * window, or wherever else the toolkit has mapped guest memory (the heap and
+ * the stacks, when they are above RAM). */
 int xr_guest_readable(uint32_t va, uint32_t len);
 
 /* "  in sub_XXXXXXXX+0x.. (file:line)" for a host code address, on stderr. */
