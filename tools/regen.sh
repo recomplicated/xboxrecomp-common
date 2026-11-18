@@ -109,9 +109,11 @@ if [[ ! -d "$XBSYMDB/src/OOVPADatabase" ]]; then
          "or set XBSYMDB_DIR)" >&2
     exit 1
 fi
-D3D_LIB_VER="$("${PY[@]}" -I -c "import json,sys;print(next(l['version'].split('.')[-1] for l in json.load(open(sys.argv[1]))['libraries'] if l['name']=='D3D8'))" "$OUT/analysis.json")"
+# D3D8, or D3D8LTCG in titles linked with the LTCG build (Burnout 3).
+read -r D3D_LIB D3D_LIB_VER < <("${PY[@]}" -I -c "import json,sys;l=next((l for l in json.load(open(sys.argv[1]))['libraries'] if l['name'].startswith('D3D8')),None);print(l['name'],l['version'].split('.')[-1]) if l else None" "$OUT/analysis.json")
+[[ -n "${D3D_LIB:-}" ]] || { echo "!! no D3D8 library in $OUT/analysis.json" >&2; exit 1; }
 "${PY[@]}" -I "$ROOT/common/d3d/tools/xbsym_match.py" "$XBSYMDB" "$XBE" "$OUT/analysis.json" \
-    D3D8 "$D3D_LIB_VER" D3D,D3DX,XGRPH,.text "$OUT/d3d_symbols.json" || exit 1
+    "$D3D_LIB" "$D3D_LIB_VER" D3D,D3DX,XGRPH,.text "$OUT/d3d_symbols.json" || exit 1
 "${PY[@]}" -I "$ROOT/common/d3d/tools/take_d3d.py" "$OUT/d3d_symbols.json" "$XBSYMDB" "$GEN" || exit 1
 
 echo "==> done. Now: cmake --build build --config Release"
