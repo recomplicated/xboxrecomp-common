@@ -58,6 +58,13 @@ MOVING_MATCH = 0.05  # the same for a screen that was moving when pressed
 COMBO = 0.6        # a press this soon after the last is replayed by time: its screen was still changing
 DRIFT_HELD = 0.2   # a match held this long, then lost by at most DRIFT times its limit, was a moving shot passing
 DRIFT = 3
+LIVE_WINDOW = 2.0  # a menu over a moving scene: what moved on the live screen in this long is left out too,
+LIVE_UNSTEADY = 16  # by more than this, while at least LIVE_KEEP of the step's telling blocks (steady, and not
+LIVE_KEEP = 0.1     # the same on every screen of the route: letterbox bars) and LIVE_MIN of them stay compared;
+LIVE_MIN = 150
+SAME_SCENE = 0.5   # a step whose recorded screen differs from the last step's in at most this much of it (a
+SAME_CHANGE = 0.2  # menu over a paused game) is also known by the change: this much of the smaller change shared
+LIVE_SETTLE = 1.0  # such a match holds this long before the press (the recorded dwell saw the scene, not the menu)
 
 # ---- pictures --------------------------------------------------------------------------------------------------
 
@@ -159,6 +166,15 @@ def distance(want, mask, got):
             if abs(a[i] + a[i + 1] + a[i + w] + a[i + w + 1] - b[i] - b[i + 1] - b[i + w] - b[i + w + 1]) > 4 * DIFF:
                 differ += 1
     return differ / total if total else 0.0
+
+
+def changed(a, b):
+    """The 2x2 blocks that differ between two screens (None for different sizes)."""
+    if a is None or b is None or (a.w, a.h) != (b.w, b.h):
+        return None
+    w, p, q = a.w, a.px, b.px
+    return {i for y in range(0, a.h - 1, 2) for i in range(y * w, y * w + w - 1, 2)
+            if abs(p[i] + p[i + 1] + p[i + w] + p[i + w + 1] - q[i] - q[i + 1] - q[i + w] - q[i + w + 1]) > 4 * DIFF}
 
 
 # ---- configuration and routes ----------------------------------------------------------------------------------
@@ -594,6 +610,20 @@ class Player:
         self.pad = os.path.join(run, 'pad.txt')
         open(self.pad, 'w').close()
         self.last_mtime, self.pic, self.trail, self.trail_n, self.t0 = 0, None, None, 0, time.time()
+        self.recent, self.live = [], None   # the last LIVE_WINDOW of screens, and what stood still in them
+        self.common = None                  # where every screen of the route is the same: tells nothing
+        self.pressed_on = None              # the screen the last press was made on
+
+    def know(self, steps):
+        """What the route's screens all share (letterbox bars), from its steps."""
+        pics = [x.pic for x in steps if x.pic]
+        if len(pics) < 2 or any((q.w, q.h) != (pics[0].w, pics[0].h) for q in pics):
+            return
+        lo, hi = bytearray(pics[0].px), bytearray(pics[0].px)
+        for q in pics[1:]:
+            lo = bytearray(map(min, lo, q.px))
+            hi = bytearray(map(max, hi, q.px))
+        self.common = bytes(255 if h - l <= DIFF else 0 for l, h in zip(lo, hi))
 
     def look(self):
         """The newest screen (None before the first)."""
@@ -605,6 +635,16 @@ class Player:
             pic = read_pgm(self.thumb)
             if pic:
                 self.pic, self.last_mtime = pic, m
+                now = time.time()
+                self.recent = [(t, q) for t, q in self.recent
+                               if now - t <= LIVE_WINDOW and (q.w, q.h) == (pic.w, pic.h)] + [(now, pic)]
+                self.live = None
+                if len(self.recent) >= 6 and now - self.recent[0][0] >= LIVE_WINDOW / 2:
+                    lo, hi = bytearray(pic.px), bytearray(pic.px)
+                    for _, q in self.recent[:-1]:
+                        lo = bytearray(map(min, lo, q.px))
+                        hi = bytearray(map(max, hi, q.px))
+                    self.live = bytes(255 if h - l <= LIVE_UNSTEADY else 0 for l, h in zip(lo, hi))
                 # the trail: each new screen, for seeing where a replay went (all of them in <run>/trail)
                 if self.trail is None or distance(self.trail[-1], None, pic) > 2 * MATCH:
                     self.trail = (self.trail or [])[-15:] + [pic]
@@ -615,10 +655,46 @@ class Player:
                               pic)
         return self.pic
 
+    def live_distance(self, s, pic):
+        """distance() over what also stands still on the live screen: a menu over a scene that moves (a video
+        behind it) never comes back as recorded, but its own pixels do. None when too little is left to tell."""
+        if not self.live or not self.common or not s.mask or len(self.live) != len(s.mask):
+            return None
+        w = s.pic.w
+        blocks = lambda m: sum(1 for y in range(0, s.pic.h - 1, 2) for i in range(y * w, y * w + w - 1, 2)
+                               if m[i] and m[i + 1] and m[i + w] and m[i + w + 1])
+        if not hasattr(s, 'telling'):
+            s.telling = bytes(a & ~c & 255 for a, c in zip(s.mask, self.common))
+            s.tells = blocks(s.telling)
+        if blocks(bytes(a & b for a, b in zip(s.telling, self.live))) < max(LIVE_KEEP * s.tells, LIVE_MIN):
+            return None
+        return distance(s.pic, bytes(a & b for a, b in zip(s.mask, self.live)), pic)
+
+    def by_change(self, s, prev, pic):
+        """A screen that cannot come back as recorded, known by what the last press did. A game paused by the
+        press: the recording went from moving to still, and so did this run. A menu over that still scene: the
+        same blocks changed since the press as between the two recorded screens."""
+        if not prev or not prev.pic or not s.mask or not self.live or s.mask.count(0) > len(s.mask) // 10:
+            return False
+        if self.live.count(0) > len(self.live) // 10:
+            return False
+        if prev.match > MATCH:
+            return True
+        want, got = changed(prev.pic, s.pic), changed(self.pressed_on, pic)
+        limit = SAME_SCENE * (s.pic.w // 2) * (s.pic.h // 2)
+        if want is None or got is None or len(want) > limit or len(got) > limit:
+            return False
+        # a menu's highlight is caught mid-move in both: the changes overlap, they are not the same blocks
+        if not want or not got:   # a press that changed nothing, but for the highlight's own animation
+            return not want and len(got) < LIVE_MIN
+        return len(want & got) >= SAME_CHANGE * min(len(want), len(got))
+
     def press(self, button, hold):
         """Appends the press to the live pad file, waits for the game to take it, then blanks the file in place:
         a relaunched copy reads it from the start and must not press it again."""
         line = f'{button}:{hold}'
+        self.recent, self.live = [], None   # what this press changes is the next screen, not something moving
+        self.pressed_on = self.pic
         # not before the game reads its pad (again after each relaunch): a press it cannot see yet would land
         # whenever it starts reading, on whatever screen that is
         deadline = time.time() + 30
@@ -656,9 +732,20 @@ class Player:
             now = time.time()
             for j, s in enumerate([step] + later):
                 d = distance(s.pic, s.mask, pic) if s.pic else (0.0 if j == 0 else 1.0)
+                live = False
+                if j == 0 and s.pic and d > s.match:
+                    d2 = self.live_distance(s, pic)
+                    if d2 is not None and d2 < d:
+                        d, live = d2, d2 <= MATCH
+                    if not live and self.by_change(s, prev, pic) and now - prev_at >= min(s.gap / 1000, MAX_DWELL):
+                        live = True
                 if j == 0:
                     best = min(best, d)
-                ok = d <= s.match and (j > 0 or not same_as_prev or now - prev_at >= step.gap / 1000)
+                ok = (d <= s.match or live) and (j > 0 or not same_as_prev or now - prev_at >= step.gap / 1000)
+                # a moving screen gives no dwell to wait out: not sooner after the last press than the recording
+                # (a title screen ignores a Start pressed as it fades in)
+                if ok and j == 0 and s.match > MATCH and now - prev_at < min(step.gap / 1000, MAX_DWELL):
+                    ok = False
                 if not ok:
                     # a slow movie shot drifts off its frame before the dwell is up: press as it leaves
                     if j == 0 and 0 in since and now - since[0] >= DRIFT_HELD and d <= DRIFT * s.match:
@@ -669,6 +756,8 @@ class Player:
                 # as long as the recording stood on it (a movie skipped as it began: at once); routes from before
                 # dwell times were kept, SETTLE. A moving screen (a movie) never holds a match: the first one counts
                 need = 0.0 if s.match > MATCH else s.dwell / 1000 if s.dwell or s.gap else SETTLE
+                if live:
+                    need = max(s.dwell / 1000, LIVE_SETTLE)
                 if now - since[j] >= (need if j == 0 and need >= 0.1 else 0 if j == 0 else max(need, 3 * SETTLE)):
                     return ('ok' if j == 0 else 'skip'), d, j
             # the last press ignored: the screen should have changed and still shows the one it was pressed on
@@ -720,6 +809,7 @@ def play(root, cfg, name, args, extra):
     print(f'playing {cfg["game"]}/{name}: {len(steps)} presses, run in {run}')
     game = Game(root, cfg, run, env, game_args)
     player = Player(game, run, args)
+    player.know(steps)
     status, prev, prev_at, prev_down, t_start = 0, None, 0.0, 0.0, time.time()
     seq = steps + ([end] if end and end.pic else [])
     i = 0
