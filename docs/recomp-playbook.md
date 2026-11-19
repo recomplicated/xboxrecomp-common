@@ -184,6 +184,11 @@ with a thread-local lookup and a stack spill at every register access.
   a call: "epilogue never ran" means a function truncated by a false
   function start. Look for a start that lands mid-instruction and add it
   as `"not_function": true` in the seed file.
+- Some CRT helpers break the ABI on purpose, and their reports are
+  expected: `_SEH_prolog` (`push <handler>; mov eax, fs:[0]`, returns
+  with `esp` moved), `_SEH_epilog` (pops the caller's `ebx esi edi`),
+  `_alloca_probe` (`xchg esp, eax`) and `_aulldvrm` (remainder in
+  `ebx:ecx`). Burnout 3's first boot reported only these four.
 - Unresolved call targets after a regen (`recomp_stubs_unresolved.c`) are
   jumps out of a function cut short, often by an `imm_ref_target` start
   inside it. Search the whole XBE for the start's address as a dword: in
