@@ -46,6 +46,11 @@ Part of the [recompilation playbook](README.md).
   value left from an earlier draw, not the mesh's (a fully lit character:
   a white v3 read as emissive colour). Check what the runtime makes of
   that state in the D3D disassembly before tuning shader maths.
+- Judge an image-quality change by switching it at the same spot (the F1
+  menu, the F-keys), not by headless metrics: generated mips with a Kaiser
+  filter measured fine headless and looked worse in play. A new renderer
+  option gets a key, an `XD3D_VK_*` variable for its start state and a row
+  in the menu.
 
 ## Glitches and capturing
 

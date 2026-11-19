@@ -66,6 +66,7 @@ before the work it covers.
 | Wrong data at a crash; who wrote a value | [debug-memory-devices.md](debug-memory-devices.md) |
 | Input works in menus but not in a level | [debug-memory-devices.md](debug-memory-devices.md) |
 | Garbage or buzzing audio | [debug-memory-devices.md](debug-memory-devices.md) |
+| Holes, crackle or a steady tone in the sound | [debug-memory-devices.md](debug-memory-devices.md) |
 | Crash in `pb_walk_segment` | [debug-memory-devices.md](debug-memory-devices.md) |
 | The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |
 | A live session looks hung | [debug-hangs.md](debug-hangs.md) |
@@ -75,6 +76,7 @@ before the work it covers.
 | Movies stall before their end, sound looping | [debug-hangs.md](debug-hangs.md) |
 | The first Present never returns (early XDK) | [debug-hangs.md](debug-hangs.md) |
 | Frame rate drops at a spot | [debug-performance.md](debug-performance.md) |
+| Slow GPU frames right after a movie or menu | [debug-performance.md](debug-performance.md) |
 | Main thread waiting in `RtlEnterCriticalSection` | [debug-performance.md](debug-performance.md) |
 | A guest function spins on a device bit | [debug-performance.md](debug-performance.md) |
 | Black window on the software GPU | [debug-rendering.md](debug-rendering.md) |

@@ -18,6 +18,20 @@ Part of the [recompilation playbook](README.md).
   slowly, and every line a thread writes waits on it: MechAssault's audio
   thread spent 57% of its time in `WriteFile` under a trace switch, and
   the sound broke up.
+- One run per command, in the background, measuring about 15 s at the
+  spot. Read its log while it runs and end it once the answer is clear,
+  good or bad. Chained runs report nothing for minutes after the result
+  was plain in the first 30 seconds. Run a regression set only once the
+  single check passes, still one run at a time.
+- Mute scripted and headless runs: `RECOMP_AUDIO_MUTE=1` sets the master
+  volume to 0 on the same XAudio2 clock, so timing does not change.
+- Scripted runs use `XD3D_VK_INI=0`, so renderer settings saved from play
+  (`bin/xd3d.ini`) do not leak in.
+- Run scripted tests from a renamed exe copy (`bin/<game>-t.exe`), so a
+  `taskkill //IM` by image name cannot end a game someone is playing.
+- Clean up after each scripted or route run: delete its save copy, BMP
+  dumps and scratch folders once read. Route runs once copied 5 GB of save
+  partitions each and filled the disk.
 - glslang is built once, by `common/d3d/tools/build-glslang.ps1`.
 
 ## Saves and input
@@ -47,3 +61,7 @@ Part of the [recompilation playbook](README.md).
 - Frame dumps are BMP; convert to PNG to view them (PowerShell:
   `[System.Drawing.Image]::FromFile(...).Save(..., [System.Drawing.Imaging.ImageFormat]::Png)`).
   They are game data: keep them out of every repository.
+- A dump (`XD3D_VK_DUMP_SHOWN`, `XD3D_VK_DUMP_*`) stalls the frame it is
+  taken on. When timing matters, capture with `XD3D_VK_CAPTURE` and
+  `XD3D_VK_SNAP=1`: the copy is recorded in the frame's own commands and a
+  thread writes the file.

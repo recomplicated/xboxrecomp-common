@@ -34,6 +34,21 @@ pushbuffer).
   crossings find the bad voice; `[APU-VSTAT]` shows where its address
   resolved (`win`/`img`/`named`). Then `XR_WATCH=8xxxxxxx` (window VA =
   0x80000000 + physical) names the writer.
+- Holes or crackle in the sound: record a headless run with
+  `RECOMP_AUDIO_WAV` and find the holes and jumps with a script, then
+  `RECOMP_APU_TRACE_REGS` around one, then read the DirectSound
+  disassembly. Halo (XDK 3911) re-ran its whole APU set-up, with a 10 ms
+  stall, on each sample-limit interrupt (ISTS bit 3, which later XDKs
+  need): 23 times a second, each leaving a silent gap.
+  `RECOMP_APU_SSL_TICK=0` (toolkit e641c9e, not pinned yet) turns that
+  interrupt off; a headless WAV went from 579 holes to none.
+- A loud steady tone: DirectSound's silence buffers are image data, and a
+  title can put its own window blocks on the same physical page numbers,
+  so the APU read the window instead. `MmGetPhysicalAddress` on an image
+  page now names it RAM (toolkit d0d502b, not pinned yet).
+- Read a device model's state in a live game with `cdbX64 -pvr` and a
+  script file (`-cf`). When a global's name is shared by two models (the
+  APU's and the GPU's `g_state`), cast its address to the type instead.
 - A crash in the pushbuffer walker (`pb_walk_segment`) on an unmapped
   address: find out what it was walking before guarding the read. Print
   the segment's bounds and the words around the CALL or JUMP it followed.

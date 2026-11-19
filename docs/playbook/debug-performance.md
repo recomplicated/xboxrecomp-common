@@ -25,6 +25,20 @@ Part of the [recompilation playbook](README.md). For build-side speed
   about 1 us: 80 to 91 fps at MechAssault's busiest spot. Clearing it at
   the top of the GPU thread's loop alone changed nothing, and only the
   timing showed why.
+- A flat run of slow GPU frames right after a light stretch (a movie, a
+  menu), same draws, ending abruptly: the card clocking up from a low
+  power state, not the renderer. In DOAX about 13 island frames took
+  18-20 ms of GPU time instead of 3 after the intro movie. Check with
+  `nvidia-smi --query-gpu=timestamp,pstate,clocks.gr,clocks.mem,utilization.gpu
+  --format=csv -lms 50` beside the run. NVIDIA's per-program "Prefer
+  maximum performance" power mode removes it.
+- Frame pacing against the display needs a design agreed before code. A
+  tried and dropped design paced to a display clock: flat at a fixed
+  120 Hz, but its period average drifted under G-Sync, its placement
+  assumed a fixed refresh grid, and at a fixed 144 Hz a 30 fps title can
+  only show 5-5-5-5-4. Under G-Sync, the timer clock without placement
+  felt right at 120 and 144 Hz. What stays: `RECOMP_VBLANK=paced` with the
+  flip hold.
 - Measure a speed change as an A/B on a quiet machine. Keep a switch that
   turns the change off, replay a route to the spot, and profile once it
   arrives (run `route.py` with `python -u`, or its "arrived" line is

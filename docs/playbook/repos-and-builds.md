@@ -41,6 +41,9 @@ machine usable.
   build, check `bin/<game>.exe` is newer than `src/recomp/gen`.
 - Titles that relaunch themselves keep the exe locked (LNK1104) while the
   child runs. End it before building.
+- One concern per commit, so a fix cherry-picks onto an upstream branch on
+  its own. Comments say what and why in one to three lines; toolkit
+  comments carry no game-specific details (addresses, figures).
 
 ## Huge functions run unoptimized
 
