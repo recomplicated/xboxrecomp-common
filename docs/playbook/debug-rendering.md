@@ -18,6 +18,13 @@ Part of the [recompilation playbook](README.md).
   state (`XD3D_VK_LOGDRAWS`). Three different bugs once hid behind "all
   black" (a constant vertex colour, clears missing from guest memory, the
   Xbox transform numbering); each showed in one of those steps.
+- The picture black at one spot or view angle, the HUD fine: dump the
+  frame at the threshold, then skip passes (`XD3D_VK_SKIPPS`) from the
+  last one back until it lights up, and read the clears between them.
+  Xbox `Clear` takes one bit per channel (`D3DCLEAR_TARGET_R/G/B/A`,
+  0x10-0x80); Halo cleared alpha alone before its ground-fog layers,
+  which a whole-target clear turned into black. `vkCmdClearAttachments`
+  cannot mask channels: draw such a clear with a write mask.
 - Every frame black on an XDK the renderer has not seen: compare the
   functions the title calls (`XD3D_STATS=600`) with the ones the renderer
   handles, and the draw log's constants and stage states with their

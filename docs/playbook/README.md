@@ -81,6 +81,7 @@ before the work it covers.
 | A guest function spins on a device bit | [debug-performance.md](debug-performance.md) |
 | Black window on the software GPU | [debug-rendering.md](debug-rendering.md) |
 | Renderer frames black | [debug-rendering.md](debug-rendering.md) |
+| Picture black at one spot or view angle | [debug-rendering.md](debug-rendering.md) |
 | A draw runs an unrelated pixel shader | [debug-rendering.md](debug-rendering.md) |
 | A pass, object or light is missing or wrong | [debug-rendering.md](debug-rendering.md) |
 | A one-frame glitch | [debug-rendering.md](debug-rendering.md) |
