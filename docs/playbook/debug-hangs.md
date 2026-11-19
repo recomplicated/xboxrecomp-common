@@ -1,0 +1,60 @@
+# Debugging: hangs and stalls
+
+Part of the [recompilation playbook](README.md).
+
+## Finding where it waits
+
+- No crash, kernel calls nearly stop, the run idles: `XR_SAMPLE=<seconds>`
+  prints the main thread's hottest generated functions; read that
+  function's disassembly. A spin on a device field is a missing hardware
+  hand-off (fence, frame counter), not a lifter bug.
+- A live session looks hung: attach before theorising. `cdbX64 -pv -p
+  <pid> -y <bin dir>` (WinDbg's console debugger); `~*kn` names the
+  generated functions per thread, `x <game>!g_esp` shows the current
+  thread's guest registers, and guest VA x is host `g_xbox_mem_offset` + x,
+  so `dd` reads guest memory. Sample a few times. Some screens wait for a
+  button with frames stopped (Splinter Cell's Training-complete screen):
+  they look frozen and are not.
+- Never set a breakpoint in the user's running game. The runtime raises
+  access violations on purpose, so cdb stops at the first one, and when
+  its script ends it quits still attached, which kills the game. Read
+  with `-pvr` or profile with `hostprof.py`. Use breakpoints only on runs
+  you start, with `sxi av` first and `qd` on every path.
+- Use `-pvr` for reads in a script: `-pv` suspends every thread until
+  `q`, and a `-c` string stops at its first error and skips the `q`. Killed
+  by a timeout, cdb then leaves the game frozen, which looks like a new hang.
+  Undo it with `cdbX64 -pv -p <pid> -c "~*m; q"`.
+
+## Host parallelism
+
+- Intermittent hang that survives a level reload but not a relaunch (a
+  scripted scene waiting, a sound that never ends): suspect host
+  parallelism. Try `RECOMP_DISPATCH_GATE=1`, which serialises DPCs and
+  raised-IRQL code as on the one-CPU console. Splinter Cell's briefings
+  stalled 1 run in 8 without it, 0 in 24 with it. Measure with parallel
+  headless batches (a save folder and an exe copy per run) and a log count
+  that tells pass from fail, not by eye.
+- Middleware written for the console's one CPU breaks on many host cores
+  in ways no lock trace shows. CRI's ADXM lock (DOAX) raised the thread to
+  priority 15 and resumed a spinner; its wrappers gated it on global,
+  non-atomic depth counters. Here it excluded nothing: Sofdec movies came
+  out with damaged blocks, then a thread released a lock another held and
+  the attract mode deadlocked. Replace the raw pair and every counted
+  wrapper with one recursive host lock, and release-before-wait helpers
+  with this thread's depth. A depth counter that drifts far from 0 (read it
+  with `cdbX64 -pv`) is the sign.
+
+## Vblanks and flips
+
+- Movies that stall just before their end, with the sound looping: check
+  that vblanks run (`RECOMP_VBLANK=paced`). Without them
+  BlockUntilVerticalBlank returns at once and a middleware vsync thread
+  spins about ten times too fast.
+- The first Present never returns on an early XDK (Halo, XDK 3925): there
+  the flip is a software method (NO_OPERATION 0x300/0x304) that the GPU
+  traps to D3D's interrupt handler, which queues it for the vblank DPC.
+  Set `RECOMP_PGRAPH_TRAP=1` and `RECOMP_VBLANK=paced`. Such an XDK has no
+  `D3DDevice_Swap`; the renderer ends frames at Present instead. The
+  handler closes NV_PGRAPH_FIFO (0x400720) while it works and reads
+  registers after acknowledging the interrupt, so the pushbuffer stays
+  held until the FIFO opens again, not just until the acknowledgement.

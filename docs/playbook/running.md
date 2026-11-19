@@ -1,0 +1,49 @@
+# Running a game
+
+Part of the [recompilation playbook](README.md).
+
+## Runs
+
+- Headless boot trace: `RECOMP_PB_EXEC=0 bin/<game>.exe --headless
+  --seconds 60 > runs/rN-stdout.log 2> runs/rN-stderr.log`. Number runs;
+  never overwrite one. `RECOMP_PB_EXEC=0` skips the software GPU; leave it
+  out when testing rendering.
+- `RECOMP_WATCHDOG_SECS=N` ends the run at N seconds whatever happens (a
+  deadline, not a hang detector); set it a little above `--seconds`.
+- Titles relaunch themselves to load levels. The child outlives the
+  watchdog: wait for it to exit (or a deadline) before ending it, or the
+  kill lands as the parent exits and the level never loads.
+- Give the user `cmd /c "bin\<game>.exe 2> runs\playN.log"` for a logged
+  run from PowerShell 5.1. PowerShell's own `2>` is a pipe it drains
+  slowly, and every line a thread writes waits on it: MechAssault's audio
+  thread spent 57% of its time in `WriteFile` under a trace switch, and
+  the sound broke up.
+- glslang is built once, by `common/d3d/tools/build-glslang.ps1`.
+
+## Saves and input
+
+- Saves live in `saves/<game>/`, an emulated hard disk ignored by git. A
+  save on disk changes where a scripted menu run lands (Splinter Cell:
+  Start/A opens Load Checkpoint). Look at the frames before trusting a
+  script; keep a copy of a useful save outside the repository.
+- Getting through menus: replay a route (`tools/routes/route.py`, the
+  `game-routes` skill). It waits for each recorded screen before pressing,
+  starts from its own save copy and stops with the frame when the game goes
+  elsewhere. Timed scripts press blindly and fail silently: a save on disk
+  or a slow load moves every later press.
+- Scripted input: `RECOMP_PAD_SCRIPT=8000:start,12000:a` (milliseconds,
+  button). Its clock restarts in a relaunched process, so menu presses
+  fire again in the level: use `RECOMP_PAD_SCRIPT=@file` and rewrite the
+  file once stderr shows `relaunching the title`. Live input from another
+  process: `RECOMP_PAD_LIVE=<file>`, append lines like `start:200` while
+  it runs. Presses take a hold time and a stick fraction (`rright:600`,
+  `rright@40`).
+
+## Logs and frames
+
+- Logs contain binary bytes: read them with `grep -a`, dedupe repeated
+  lines with `awk '!s[$0]++'`. PowerShell 5.1's `>` writes UTF-16; convert
+  with `iconv -f UTF-16LE -t UTF-8` before grepping.
+- Frame dumps are BMP; convert to PNG to view them (PowerShell:
+  `[System.Drawing.Image]::FromFile(...).Save(..., [System.Drawing.Imaging.ImageFormat]::Png)`).
+  They are game data: keep them out of every repository.

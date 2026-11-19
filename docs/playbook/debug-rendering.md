@@ -1,0 +1,67 @@
+# Debugging: rendering
+
+Part of the [recompilation playbook](README.md).
+
+## Software GPU
+
+- Black window on the software GPU: `XR_SHOTS=<seconds>` (windowed) saves
+  numbered frames to `runs/shots`; `RECOMP_FB_VA=<va>` pins the window to
+  one buffer; `XR_PEEK_AT=<seconds>` with `XR_PEEK` dumps memory mid-run.
+  Bink on Xbox CPU-blits into the back buffer through the 0xF0000000 alias
+  (the contiguous window) and may not touch the overlay.
+
+## Vulkan renderer
+
+- Renderer frame black: split the pipeline before theorising. A dump-path
+  test (`XD3D_VK_FILLTEST`), then the upload's own pixel count, then the
+  call order (`XD3D_TRACE=Clear,LockRect,Swap,Draw`), then one draw's full
+  state (`XD3D_VK_LOGDRAWS`). Three different bugs once hid behind "all
+  black" (a constant vertex colour, clears missing from guest memory, the
+  Xbox transform numbering); each showed in one of those steps.
+- Every frame black on an XDK the renderer has not seen: compare the
+  functions the title calls (`XD3D_STATS=600`) with the ones the renderer
+  handles, and the draw log's constants and stage states with their
+  defaults. Halo (XDK 3925) set vertex shader constants through
+  `SetVertexShaderConstant`, a function there and inlined later, so every
+  vertex program ran on zeros. Its state tables are numbered differently
+  too (22 fewer render states, texture stage states with ColorOp first):
+  stage 0 reading "address 4/1/2" was ColorOp, ColorArg0, ColorArg1. Read
+  the layout from `SetRenderStateNotInline` (its two bounds and its table
+  of setters) before trusting any state the renderer reports.
+- A draw whose generated pixel shader has nothing to do with what it
+  draws (Halo's menu text ran a seven-stage effect shader, as opaque black
+  bars): trace `XD3D_TRACE=PixelShader,RenderState,SetTexture,Draw` for
+  one frame. A title can write combiner words through `SetRenderState`
+  (methods 0x260, 0xA60-0xADC, 0x1E20-0x1E78) over the last
+  `SetPixelShader`, with no shader call of its own.
+- A pass that should show and doesn't: force its tests one at a time
+  (`XD3D_VK_DBGPS`/`XD3D_VK_DBGMODE`, `XD3D_VK_SHADOWCMP`) before
+  theorising about its inputs. A projected light: depth ALWAYS showed it;
+  LESSEQUAL lit walls and not floors, GREATEREQUAL the reverse: a sideways
+  sub-pixel shift (the runtime's 0.53125 screen offset), not a depth error.
+- Code borrowed from another title's port: check every enum it indexes by
+  against the Xbox XDK numbering (D3DTS differs from PC).
+- A wrong object: find its draws with `XD3D_VK_SKIPPS=<ps key>`, then read
+  the draw log's vertex lines. A `stride 0` register is a `SetVertexData`
+  value left from an earlier draw, not the mesh's (a fully lit character:
+  a white v3 read as emissive colour). Check what the runtime makes of
+  that state in the D3D disassembly before tuning shader maths.
+
+## Glitches and capturing
+
+- A one-frame glitch: dump every frame over the motion
+  (`XD3D_VK_DUMP_EVERY=1`, `XD3D_VK_DUMP_FROM`/`TO`) and score each frame
+  by pixels that change and change back (the smaller of the two neighbour
+  differences, minus the neighbours' own); a whole-image score misses a
+  small patch.
+- A glitch that comes and goes and never shows while capturing: suspect
+  frame rate. Capturing slows the game, which hides anything it advances
+  per frame. Log the element every frame without dumps (`XD3D_VK_WATCH`),
+  then compare at the console's rate: read the title's presentation
+  interval (render state 127; `80000002` is 30 fps) and hold to it with
+  `RECOMP_VBLANK=paced RECOMP_FLIP_PACING=1`. Flip pacing alone does
+  nothing without guest vblanks; check `[GPU] flip hold: holds` is
+  non-zero.
+- What the window shows (gamma ramp, flicker filter): dump it headless with
+  `XD3D_VK_DUMP_SHOWN=1`. Screenshots of the desktop are unreliable: the
+  game window may not be in front.

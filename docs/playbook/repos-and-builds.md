@@ -1,0 +1,61 @@
+# Repositories, pinning and builds
+
+Part of the [recompilation playbook](README.md).
+
+## Repositories and pinning
+
+- Each game is its own repository with two submodules: `common/d3d` (the
+  renderer) and `common/static-cling` (this one). Commit inside a
+  submodule first, then the new pointer in the game; push the submodule
+  first.
+- `TOOLKIT_COMMIT` pins the toolkit; `regen.sh` refuses another commit and
+  CMake warns. Toolkit fixes go on a branch of a toolkit fork, based on the
+  pinned release. Order: commit the toolkit fix, write its hash to
+  `TOOLKIT_COMMIT`, regenerate and build, commit the game. Push the toolkit
+  branch before the game commit that pins it, or a clone cannot find the
+  pinned commit.
+- Runtime definitions a toolkit library must also see (`RECOMP_ABI_CHECK`)
+  go in `cmake/recomp-game.cmake` with `add_compile_definitions`, before
+  `add_subdirectory`.
+- Toolkit fixes are upstream candidates: keep them separate and general.
+- Rewriting a repository's history changes every hash: update
+  `TOOLKIT_COMMIT`, submodule pointers and hashes quoted in docs and
+  messages in the same pass (`git filter-repo --replace-text
+  --replace-message`).
+
+## Build costs
+
+| Change | Cost |
+|---|---|
+| the game's own sources (`main.c`, `recomp_manual.c`) | build the game target only, about a minute |
+| a compile definition, the toolkit runtime | full rebuild |
+| seeds, `not_function`, the disassembler | `regen.sh --disasm` (minutes), then a full rebuild |
+| environment variables (`RECOMP_*`, `XD3D_*`, `XR_*`) | none |
+
+Batch every change that needs a regen or a full rebuild into one cycle.
+Run regens and full builds in the background; `--parallel 2` keeps the
+machine usable.
+
+- Never pipe a build through `grep` or `tail` and trust the exit code: a
+  failed build can pass and the next run uses the old exe. After each
+  build, check `bin/<game>.exe` is newer than `src/recomp/gen`.
+- Titles that relaunch themselves keep the exe locked (LNK1104) while the
+  child runs. End it before building.
+
+## Huge functions run unoptimized
+
+MSVC skips optimizing any function past a size limit (warning C4883,
+hidden by `/w` on the generated sources). The translator turns each guest
+instruction into several C statements, so an engine's largest functions
+(skinning, scene walks) compile literally: 50 to 90 times the guest size,
+with a thread-local lookup and a stack spill at every register access.
+
+- `-DXR_OPTIMIZE_HUGE=ON` adds `/d2OptimizeHugeFunctions` to the sources
+  passed to `xr_generated_sources()`. In Splinter Cell those functions
+  shrank 4 to 5 times, the exe by a fifth and the worst frame at a test
+  spot from 51 to 28 ms.
+- It roughly triples a full build, so keep it off during bring-up and bug
+  fixing; turn it on for release builds and performance work. Toggling it
+  recompiles every generated file.
+- To see which functions it affects, compile one generated file by hand
+  with `/W1 /w14883` instead of `/w`.

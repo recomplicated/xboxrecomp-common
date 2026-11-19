@@ -141,8 +141,9 @@ repository.
 
 ## Documentation
 
-[`docs/recomp-playbook.md`](docs/recomp-playbook.md): how to bring up a
-title, the build and run loop, and debugging methods that worked.
+[`docs/playbook/`](docs/playbook/README.md): how to bring up a title, the
+build and run loop, and debugging methods that worked, one file per topic
+with a symptom index on the first page.
 
 ## License
 

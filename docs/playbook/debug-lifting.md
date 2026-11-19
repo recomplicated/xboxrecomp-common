@@ -1,0 +1,46 @@
+# Debugging: lifting
+
+Part of the [recompilation playbook](README.md). Seeds, function starts and
+what the translator reports.
+
+- A new seed can be dropped silently: read `disasm.log` for "Rejected ...
+  seed" and grep `recomp_dispatch.c` for the address. A seed inside an
+  instruction the sweep decoded needs `"observed": true` (the game called
+  it).
+- `[ABI]` report, a pointer below `esp`, or a register that changes across
+  a call: "epilogue never ran" means a function truncated by a false
+  function start. Look for a start that lands mid-instruction and add it
+  as `"not_function": true` in the seed file.
+- Some CRT helpers break the ABI on purpose, and their reports are
+  expected: `_SEH_prolog` (`push <handler>; mov eax, fs:[0]`, returns
+  with `esp` moved), `_SEH_epilog` (pops the caller's `ebx esi edi`),
+  `_alloca_probe` (`xchg esp, eax`) and `_aulldvrm` (remainder in
+  `ebx:ecx`). Burnout 3's first boot reported only these four.
+- Unresolved call targets after a regen (`recomp_stubs_unresolved.c`) are
+  jumps out of a function cut short, often by an `imm_ref_target` start
+  inside it. Search the whole XBE for the start's address as a dword: in
+  DOAX the only matches were unaligned bytes in other code (D3D, WMADEC),
+  so the starts were false. A `gap_prologue` start on `mov edi, edi`
+  followed by junk (`salc`, `aad` UNIMPLs) is a switch table. Mark both
+  `not_function`. The translator never deletes an old stub file: remove it
+  once the log stops reporting unresolved targets.
+- `[ICALL] Failed to resolve VA x`: check that the bytes at x decode as a
+  prologue and add a seed; find why the sweep missed it (usually data
+  before it). Never write one off as noise. A start inside the nop padding
+  before x (`imm_ref_target`, first bytes `90`) swallows x, so x gets no
+  dispatch entry; `missed_prologues.py` only finds `push ebp` prologues. Splinter Cell's 0x1B5C8C
+  (130,000 a run) was a CRT x87 math stub reached by `jmp [table]` after a
+  `ret`; missing it made the first level ignore the controller. Find the
+  whole table (dwords pointing into the range that are not function
+  starts) and seed every entry in one regen.
+- XDK sections (XPP, XNET, BINK...) often start with data tables: expect
+  missed or misaligned functions right after them.
+- C++ exceptions: `[KERNEL] RtlRaiseException ... code=0xE06D7363` then a
+  crash is a C++ throw. The toolkit fork dispatches them: the translator
+  arms a native `jmp_buf` in every function that installs a C++ EH frame
+  and labels its catch continuations; `recomp_cxx_throw` walks fs:[0],
+  runs unwind funclets, calls the catch funclet and longjmps back.
+  `RECOMP_CXX_EH_TRACE=1` logs each catch. Run `tools/cxx_eh.py` on a new
+  title: every catch handler and unwind action must be a function start
+  (seed it), and every continuation must be in the parent's range or a
+  split-off function right after the funclet.

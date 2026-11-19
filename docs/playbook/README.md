@@ -1,0 +1,85 @@
+# Recompilation playbook
+
+How to bring up an original Xbox title with xboxrecomp and this repository,
+and debugging methods that have worked. Entries are short and imperative;
+add one when a mistake costs time, in the file for its topic, and add its
+symptom to the index below. Examples come from Splinter Cell (Shrapnel
+Prison, the first game built on this), Burnout 3, Dead or Alive Xtreme
+Beach Volleyball, MechAssault and Halo.
+
+Paths: `tools/` and `cmake/` are this repository's; `src/`, `config/`,
+`build/` and `bin/` are the game repository's.
+
+Read this page in full before working on a title, and the topic file
+before the work it covers.
+
+## Project rules
+
+- Never distribute game data: no disc images, XBEs, extracted files,
+  generated C, decompressed archives, saves, captured frames or dumps in
+  git, uploads or releases. Unpack discs outside every repository
+  (`../extracted/<game id>`). Check `git status --short` path by path
+  before each commit; the pre-push hook is the last line of defence.
+- Never use leaked XDK SDKs. To learn what the runtime sends the hardware,
+  read its code in the game's own disassembly.
+- The toolkit, the renderer and this repository stay game-neutral: no title
+  addresses, paths or sizes. Find library tables by signature or contents
+  at regen time (into the game's generated header). A rule seen in one game
+  needs a hardware reference (xemu) or a second game before it is written
+  as general. Game-specific code lives in the game's repository.
+- Licences: the toolkit is MIT, so toolkit patches stay small and free of
+  GPL code. Games, the renderer and this repository are GPL-3.0 and may
+  borrow from GPL ports; keep each borrowed file's copyright header and note
+  its source.
+
+## Topics
+
+| File | Read before |
+|---|---|
+| [repos-and-builds.md](repos-and-builds.md) | committing, pinning the toolkit, building |
+| [new-title.md](new-title.md) | starting a new title |
+| [running.md](running.md) | running a game, scripted or live |
+| [debug-method.md](debug-method.md) | any debugging |
+| [debug-lifting.md](debug-lifting.md) | seeds, regen reports, crashes in generated code |
+| [debug-memory-devices.md](debug-memory-devices.md) | wrong data, device models, audio |
+| [debug-hangs.md](debug-hangs.md) | hangs, stalls, attaching a debugger |
+| [debug-performance.md](debug-performance.md) | frame rate and speed changes |
+| [debug-rendering.md](debug-rendering.md) | anything on screen |
+| [engines.md](engines.md) | engine-specific work (Unreal Engine 2, XNet) |
+
+## Symptom index
+
+| Symptom | File |
+|---|---|
+| A failed build seems to pass; the run uses the old exe | [repos-and-builds.md](repos-and-builds.md) |
+| LNK1104: the exe is locked | [repos-and-builds.md](repos-and-builds.md) |
+| A level never loads after a scripted run | [running.md](running.md) |
+| A scripted menu run lands somewhere else | [running.md](running.md) |
+| Sound breaks up while logging from PowerShell | [running.md](running.md) |
+| Logs unreadable (binary bytes, UTF-16) | [running.md](running.md) |
+| A new seed has no effect | [debug-lifting.md](debug-lifting.md) |
+| `[ABI]` report, a register changes across a call | [debug-lifting.md](debug-lifting.md) |
+| Unresolved call targets after a regen | [debug-lifting.md](debug-lifting.md) |
+| `[ICALL] Failed to resolve VA` | [debug-lifting.md](debug-lifting.md) |
+| `RtlRaiseException ... code=0xE06D7363`, then a crash | [debug-lifting.md](debug-lifting.md) |
+| Garbled string or path | [debug-memory-devices.md](debug-memory-devices.md) |
+| Wrong data at a crash; who wrote a value | [debug-memory-devices.md](debug-memory-devices.md) |
+| Input works in menus but not in a level | [debug-memory-devices.md](debug-memory-devices.md) |
+| Garbage or buzzing audio | [debug-memory-devices.md](debug-memory-devices.md) |
+| Crash in `pb_walk_segment` | [debug-memory-devices.md](debug-memory-devices.md) |
+| The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |
+| A live session looks hung | [debug-hangs.md](debug-hangs.md) |
+| A game frozen after a debugger script | [debug-hangs.md](debug-hangs.md) |
+| Hang 1 run in N, survives a level reload | [debug-hangs.md](debug-hangs.md) |
+| Middleware deadlock, damaged movie blocks | [debug-hangs.md](debug-hangs.md) |
+| Movies stall before their end, sound looping | [debug-hangs.md](debug-hangs.md) |
+| The first Present never returns (early XDK) | [debug-hangs.md](debug-hangs.md) |
+| Frame rate drops at a spot | [debug-performance.md](debug-performance.md) |
+| Main thread waiting in `RtlEnterCriticalSection` | [debug-performance.md](debug-performance.md) |
+| A guest function spins on a device bit | [debug-performance.md](debug-performance.md) |
+| Black window on the software GPU | [debug-rendering.md](debug-rendering.md) |
+| Renderer frames black | [debug-rendering.md](debug-rendering.md) |
+| A draw runs an unrelated pixel shader | [debug-rendering.md](debug-rendering.md) |
+| A pass, object or light is missing or wrong | [debug-rendering.md](debug-rendering.md) |
+| A one-frame glitch | [debug-rendering.md](debug-rendering.md) |
+| A glitch that never shows while capturing | [debug-rendering.md](debug-rendering.md) |
