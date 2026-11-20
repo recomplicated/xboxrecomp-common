@@ -264,7 +264,8 @@ class Sampler:
         threads = {}
         gone = []          # threads that exited during the window, with what they did until then
         frames = []        # (time, frame counter) per round
-        t_end = time.perf_counter() + seconds
+        t_next = time.perf_counter()
+        t_end = t_next + seconds
         t_refresh = 0
         rounds = 0
         while time.perf_counter() < t_end:
@@ -295,9 +296,12 @@ class Sampler:
             rounds += 1
             if self.frame_va:
                 frames.append((time.perf_counter(), self.read_u32(self.frame_va)))
-            rest = period - (time.perf_counter() - now)
+            t_next += period        # a fixed timetable: a sleep that runs long shortens the next one
+            rest = t_next - time.perf_counter()
             if rest > 0:
                 time.sleep(rest)
+            else:
+                t_next -= rest      # a round that overran: start again from now, no burst to catch up
         for t in threads.values():
             t.cpu_last = t.cpu()
         return list(threads.values()) + gone, rounds, frames
