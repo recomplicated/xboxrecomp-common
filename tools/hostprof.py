@@ -368,7 +368,7 @@ def report(s, threads, rounds, frames, seconds, out):
         for n, st in named:
             folded.append(f'{t.tid}{"-" + t.name if t.name else ""};' + ';'.join(reversed(st)) + f' {n}')
         if cpu < 2 and len(lines) > 3:
-            w(f'\nthread {t.tid} {t.name}: CPU {cpu:.0f}%, top: {named[0][1][0] if named else "?"}')
+            w(f'\nthread {t.tid} {t.name}: CPU {cpu:.0f}%, top: {max(named, key=lambda x: x[0])[1][0] if named else "?"}')
             continue
         self_c, incl, mods = collections.Counter(), collections.Counter(), collections.Counter()
         for n, st in named:
