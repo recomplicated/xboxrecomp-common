@@ -25,10 +25,12 @@ import time
 
 k32 = ctypes.WinDLL('kernel32', use_last_error=True)
 dbg = ctypes.WinDLL('dbghelp', use_last_error=True)
+ntdll = ctypes.WinDLL('ntdll')
 
 PROCESS_QUERY_INFORMATION, PROCESS_VM_READ = 0x400, 0x10
 THREAD_SUSPEND_RESUME, THREAD_GET_CONTEXT, THREAD_QUERY_INFORMATION = 0x2, 0x8, 0x40
-TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD = 0x2, 0x4
+THREAD_QUERY_LIMITED_INFORMATION = 0x800
+TH32CS_SNAPPROCESS = 0x2
 CONTEXT_AMD64_CONTROL_INTEGER = 0x100003
 IMAGE_FILE_MACHINE_AMD64 = 0x8664
 SYMOPT_UNDNAME, SYMOPT_DEFERRED_LOADS, SYMOPT_FAIL_CRITICAL_ERRORS = 0x2, 0x4, 0x200
@@ -42,12 +44,6 @@ class PROCESSENTRY32W(ctypes.Structure):
                 ('th32DefaultHeapID', ctypes.c_size_t), ('th32ModuleID', wt.DWORD), ('cntThreads', wt.DWORD),
                 ('th32ParentProcessID', wt.DWORD), ('pcPriClassBase', ctypes.c_long), ('dwFlags', wt.DWORD),
                 ('szExeFile', ctypes.c_wchar * 260)]
-
-
-class THREADENTRY32(ctypes.Structure):
-    _fields_ = [('dwSize', wt.DWORD), ('cntUsage', wt.DWORD), ('th32ThreadID', wt.DWORD),
-                ('th32OwnerProcessID', wt.DWORD), ('tpBasePri', ctypes.c_long), ('tpDeltaPri', ctypes.c_long),
-                ('dwFlags', wt.DWORD)]
 
 
 class ADDRESS64(ctypes.Structure):
@@ -90,7 +86,9 @@ k32.ReadProcessMemory.argtypes = [wt.HANDLE, ctypes.c_uint64, ctypes.c_void_p, c
                                   ctypes.POINTER(ctypes.c_size_t)]
 k32.SuspendThread.argtypes = k32.ResumeThread.argtypes = k32.CloseHandle.argtypes = [wt.HANDLE]
 k32.SuspendThread.restype = wt.DWORD    # the default, a signed int, hides the 0xFFFFFFFF of a failure
-k32.GetThreadContext.argtypes = [wt.HANDLE, ctypes.c_void_p]
+k32.GetThreadId.argtypes = [wt.HANDLE]
+ntdll.NtGetNextThread.argtypes = [wt.HANDLE, wt.HANDLE, wt.DWORD, wt.ULONG, wt.ULONG, ctypes.POINTER(wt.HANDLE)]
+k32.GetThreadContext.argtypes =[wt.HANDLE, ctypes.c_void_p]
 k32.GetThreadTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
 k32.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
 k32.GetThreadDescription.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)]
@@ -133,9 +131,21 @@ def find_pid(name):
     return best and best[1]
 
 
-def thread_ids(pid):
-    return [e.th32ThreadID for e in snapshot(TH32CS_SNAPTHREAD, THREADENTRY32, k32.Thread32First, k32.Thread32Next)
-            if e.th32OwnerProcessID == pid]
+def thread_ids(hp):
+    """The process's threads, by walking its own list: a toolhelp snapshot lists every thread on the
+    machine, tens of milliseconds in which nothing is sampled."""
+    ids, h = [], None
+    while True:
+        nxt = wt.HANDLE()
+        if ntdll.NtGetNextThread(hp, h, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, ctypes.byref(nxt)):
+            break       # STATUS_NO_MORE_ENTRIES, or the process is gone
+        if h:
+            k32.CloseHandle(h)
+        h = nxt.value
+        ids.append(k32.GetThreadId(h))
+    if h:
+        k32.CloseHandle(h)
+    return ids
 
 
 class Thread:
@@ -272,7 +282,7 @@ class Sampler:
             now = time.perf_counter()
             if now >= t_refresh:            # threads come and go: re-list them every half second
                 dbg.SymRefreshModuleList(self.hp)
-                live = set(thread_ids(self.pid))
+                live = set(thread_ids(self.hp))
                 if not live:
                     break
                 for tid in threads.keys() - live:
