@@ -33,6 +33,7 @@ CONTEXT_AMD64_CONTROL_INTEGER = 0x100003
 IMAGE_FILE_MACHINE_AMD64 = 0x8664
 SYMOPT_UNDNAME, SYMOPT_DEFERRED_LOADS, SYMOPT_FAIL_CRITICAL_ERRORS = 0x2, 0x4, 0x200
 STACK_COPY = 128 * 1024
+KEY_BYTES = 512
 MAX_FRAMES = 96
 
 
@@ -148,7 +149,7 @@ class Thread:
             self.name = p.value
         self.cpu0 = self.cpu()
         self.cycles = None
-        self.key = None        # (rip, rsp) of the last walk, reused while the thread sits still
+        self.key = None        # capture()'s key at the last walk: the stack is reused while it matches
         self.stack = None
         self.stacks = collections.Counter()
         self.samples = 0
@@ -206,7 +207,9 @@ class Sampler:
         return True
 
     def capture(self, t):
-        """Registers and the top of the stack, taken while the thread is stopped."""
+        """Registers and the top of the stack, taken while the thread is stopped. Returns what tells
+        this stop from another: rip, rsp and the nearest frames' bytes (two callers blocked in the
+        same call at the same depth differ only in their return addresses)."""
         ctypes.memset(self.ctx, 0, 1232)
         ctypes.c_uint32.from_address(self.ctx + 0x30).value = CONTEXT_AMD64_CONTROL_INTEGER
         if k32.SuspendThread(t.h) == 0xFFFFFFFF:
@@ -226,7 +229,8 @@ class Sampler:
         finally:
             k32.ResumeThread(t.h)
         self.stack_lo, self.stack_hi = rsp, rsp + got.value
-        return rsp
+        rip = ctypes.c_uint64.from_address(self.ctx + 0xF8).value
+        return rip, rsp, ctypes.string_at(self.stack_buf, min(got.value, KEY_BYTES))
 
     def walk(self, t):
         rip = ctypes.c_uint64.from_address(self.ctx + 0xF8).value
@@ -294,10 +298,10 @@ class Sampler:
                     t.samples += 1
                     continue
                 t.cycles = cyc
-                if self.capture(t) is None:
+                key = self.capture(t)
+                if key is None:
                     t.stack = None      # exited: its cycle count stops, which must not read as sitting still
                     continue
-                key = (ctypes.c_uint64.from_address(self.ctx + 0xF8).value, self.stack_lo)
                 if key != t.key or not t.stack:
                     t.stack, t.key = self.walk(t), key
                 t.stacks[t.stack] += 1
