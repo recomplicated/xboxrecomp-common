@@ -345,7 +345,9 @@ def frame_rate(frames):
     return out
 
 
-WAITS = ('ZwWait', 'NtWait', 'ZwDelayExecution', 'NtDelayExecution', 'ZwRemoveIoCompletion', 'NtRemoveIoCompletion')
+WAITS = ('ZwWait', 'NtWait', 'ZwDelayExecution', 'NtDelayExecution', 'ZwRemoveIoCompletion', 'NtRemoveIoCompletion',
+         # win32u's: a message loop and a vblank wait block there, and the module alone would read as driver
+         'NtUserMsgWait', 'NtUserGetMessage', 'NtUserWaitMessage', 'NtGdiDdDDIWaitFor')
 RENDERER = ('gpu::', 'd3d_hook', 'd3d_state', 'd3d_orig')
 DRIVER = ('nvoglv64', 'nvgpucomp64', 'amdvlk64', 'igvk64', 'vulkan-1', 'win32u', 'gdi32', 'dxgi', 'nvwgf2umx')
 
