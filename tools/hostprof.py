@@ -93,7 +93,6 @@ k32.SuspendThread.restype = wt.DWORD    # the default, a signed int, hides the 0
 k32.GetThreadContext.argtypes = [wt.HANDLE, ctypes.c_void_p]
 k32.GetThreadTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
 k32.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
-k32.QueryThreadCycleTime.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_uint64)]
 k32.GetThreadDescription.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)]
 dbg.SymInitializeW.argtypes = [wt.HANDLE, wt.LPCWSTR, wt.BOOL]
 dbg.SymRefreshModuleList.argtypes = [wt.HANDLE]
@@ -148,15 +147,10 @@ class Thread:
         if self.h and k32.GetThreadDescription(self.h, ctypes.byref(p)) >= 0 and p.value:
             self.name = p.value
         self.cpu0 = self.cpu()
-        self.cycles = None
         self.key = None        # capture()'s key at the last walk: the stack is reused while it matches
         self.stack = None
         self.stacks = collections.Counter()
         self.samples = 0
-
-    def cycle_time(self):
-        c = ctypes.c_uint64()
-        return c.value if k32.QueryThreadCycleTime(self.h, ctypes.byref(c)) else None
 
     def cpu(self):
         c, x, kt, ut = (ctypes.c_uint64() for _ in range(4))
@@ -290,17 +284,8 @@ class Sampler:
                         threads[tid] = t
                 t_refresh = now + 0.5
             for t in threads.values():
-                cyc = t.cycle_time()
-                if cyc is None:
-                    continue
-                if cyc == t.cycles and t.stack:    # has not run since the last sample: still where it was
-                    t.stacks[t.stack] += 1
-                    t.samples += 1
-                    continue
-                t.cycles = cyc
                 key = self.capture(t)
-                if key is None:
-                    t.stack = None      # exited: its cycle count stops, which must not read as sitting still
+                if key is None:         # exited
                     continue
                 if key != t.key or not t.stack:
                     t.stack, t.key = self.walk(t), key
