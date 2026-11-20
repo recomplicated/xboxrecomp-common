@@ -25,14 +25,17 @@ import time
 
 k32 = ctypes.WinDLL('kernel32', use_last_error=True)
 dbg = ctypes.WinDLL('dbghelp', use_last_error=True)
+ntdll = ctypes.WinDLL('ntdll')
 
 PROCESS_QUERY_INFORMATION, PROCESS_VM_READ = 0x400, 0x10
 THREAD_SUSPEND_RESUME, THREAD_GET_CONTEXT, THREAD_QUERY_INFORMATION = 0x2, 0x8, 0x40
-TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD = 0x2, 0x4
+THREAD_QUERY_LIMITED_INFORMATION = 0x800
+TH32CS_SNAPPROCESS = 0x2
 CONTEXT_AMD64_CONTROL_INTEGER = 0x100003
 IMAGE_FILE_MACHINE_AMD64 = 0x8664
 SYMOPT_UNDNAME, SYMOPT_DEFERRED_LOADS, SYMOPT_FAIL_CRITICAL_ERRORS = 0x2, 0x4, 0x200
 STACK_COPY = 128 * 1024
+KEY_BYTES = 512
 MAX_FRAMES = 96
 
 
@@ -41,12 +44,6 @@ class PROCESSENTRY32W(ctypes.Structure):
                 ('th32DefaultHeapID', ctypes.c_size_t), ('th32ModuleID', wt.DWORD), ('cntThreads', wt.DWORD),
                 ('th32ParentProcessID', wt.DWORD), ('pcPriClassBase', ctypes.c_long), ('dwFlags', wt.DWORD),
                 ('szExeFile', ctypes.c_wchar * 260)]
-
-
-class THREADENTRY32(ctypes.Structure):
-    _fields_ = [('dwSize', wt.DWORD), ('cntUsage', wt.DWORD), ('th32ThreadID', wt.DWORD),
-                ('th32OwnerProcessID', wt.DWORD), ('tpBasePri', ctypes.c_long), ('tpDeltaPri', ctypes.c_long),
-                ('dwFlags', wt.DWORD)]
 
 
 class ADDRESS64(ctypes.Structure):
@@ -87,11 +84,13 @@ k32.OpenThread.restype = wt.HANDLE
 k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
 k32.ReadProcessMemory.argtypes = [wt.HANDLE, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_size_t,
                                   ctypes.POINTER(ctypes.c_size_t)]
-k32.SuspendThread.argtypes = k32.ResumeThread.argtypes = [wt.HANDLE]
-k32.GetThreadContext.argtypes = [wt.HANDLE, ctypes.c_void_p]
+k32.SuspendThread.argtypes = k32.ResumeThread.argtypes = k32.CloseHandle.argtypes = [wt.HANDLE]
+k32.SuspendThread.restype = wt.DWORD    # the default, a signed int, hides the 0xFFFFFFFF of a failure
+k32.GetThreadId.argtypes = [wt.HANDLE]
+ntdll.NtGetNextThread.argtypes = [wt.HANDLE, wt.HANDLE, wt.DWORD, wt.ULONG, wt.ULONG, ctypes.POINTER(wt.HANDLE)]
+k32.GetThreadContext.argtypes =[wt.HANDLE, ctypes.c_void_p]
 k32.GetThreadTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
 k32.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
-k32.QueryThreadCycleTime.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_uint64)]
 k32.GetThreadDescription.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)]
 dbg.SymInitializeW.argtypes = [wt.HANDLE, wt.LPCWSTR, wt.BOOL]
 dbg.SymRefreshModuleList.argtypes = [wt.HANDLE]
@@ -132,9 +131,21 @@ def find_pid(name):
     return best and best[1]
 
 
-def thread_ids(pid):
-    return [e.th32ThreadID for e in snapshot(TH32CS_SNAPTHREAD, THREADENTRY32, k32.Thread32First, k32.Thread32Next)
-            if e.th32OwnerProcessID == pid]
+def thread_ids(hp):
+    """The process's threads, by walking its own list: a toolhelp snapshot lists every thread on the
+    machine, tens of milliseconds in which nothing is sampled."""
+    ids, h = [], None
+    while True:
+        nxt = wt.HANDLE()
+        if ntdll.NtGetNextThread(hp, h, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, ctypes.byref(nxt)):
+            break       # STATUS_NO_MORE_ENTRIES, or the process is gone
+        if h:
+            k32.CloseHandle(h)
+        h = nxt.value
+        ids.append(k32.GetThreadId(h))
+    if h:
+        k32.CloseHandle(h)
+    return ids
 
 
 class Thread:
@@ -146,15 +157,10 @@ class Thread:
         if self.h and k32.GetThreadDescription(self.h, ctypes.byref(p)) >= 0 and p.value:
             self.name = p.value
         self.cpu0 = self.cpu()
-        self.cycles = None
-        self.key = None        # (rip, rsp) of the last walk, reused while the thread sits still
+        self.key = None        # capture()'s key at the last walk: the stack is reused while it matches
         self.stack = None
         self.stacks = collections.Counter()
         self.samples = 0
-
-    def cycle_time(self):
-        c = ctypes.c_uint64()
-        return c.value if k32.QueryThreadCycleTime(self.h, ctypes.byref(c)) else None
 
     def cpu(self):
         c, x, kt, ut = (ctypes.c_uint64() for _ in range(4))
@@ -205,7 +211,9 @@ class Sampler:
         return True
 
     def capture(self, t):
-        """Registers and the top of the stack, taken while the thread is stopped."""
+        """Registers and the top of the stack, taken while the thread is stopped. Returns what tells
+        this stop from another: rip, rsp and the nearest frames' bytes (two callers blocked in the
+        same call at the same depth differ only in their return addresses)."""
         ctypes.memset(self.ctx, 0, 1232)
         ctypes.c_uint32.from_address(self.ctx + 0x30).value = CONTEXT_AMD64_CONTROL_INTEGER
         if k32.SuspendThread(t.h) == 0xFFFFFFFF:
@@ -219,13 +227,15 @@ class Sampler:
             if got.value == 0:      # the copy ran past the stack's end: take what is there, page by page
                 n = 0
                 while n < STACK_COPY and k32.ReadProcessMemory(self.hp, rsp + n, ctypes.addressof(self.stack_buf) + n,
-                                                               4096 - ((rsp + n) & 4095), ctypes.byref(got)):
+                                                               min(4096 - ((rsp + n) & 4095), STACK_COPY - n),
+                                                               ctypes.byref(got)):
                     n += got.value
                 got.value = n
         finally:
             k32.ResumeThread(t.h)
         self.stack_lo, self.stack_hi = rsp, rsp + got.value
-        return rsp
+        rip = ctypes.c_uint64.from_address(self.ctx + 0xF8).value
+        return rip, rsp, ctypes.string_at(self.stack_buf, min(got.value, KEY_BYTES))
 
     def walk(self, t):
         rip = ctypes.c_uint64.from_address(self.ctx + 0xF8).value
@@ -262,34 +272,33 @@ class Sampler:
 
     def run(self, seconds, period):
         threads = {}
+        gone = []          # threads that exited during the window, with what they did until then
         frames = []        # (time, frame counter) per round
-        t_end = time.perf_counter() + seconds
+        t_next = time.perf_counter()
+        t_end = t_next + seconds
         t_refresh = 0
         rounds = 0
         while time.perf_counter() < t_end:
             now = time.perf_counter()
             if now >= t_refresh:            # threads come and go: re-list them every half second
                 dbg.SymRefreshModuleList(self.hp)
-                live = set(thread_ids(self.pid))
+                live = set(thread_ids(self.hp))
                 if not live:
                     break
+                for tid in threads.keys() - live:
+                    t = threads.pop(tid)
+                    t.cpu_last = t.cpu()
+                    k32.CloseHandle(t.h)
+                    gone.append(t)
                 for tid in live - threads.keys():
                     t = Thread(tid)
                     if t.h:
                         threads[tid] = t
                 t_refresh = now + 0.5
             for t in threads.values():
-                cyc = t.cycle_time()
-                if cyc is None:
+                key = self.capture(t)
+                if key is None:         # exited
                     continue
-                if cyc == t.cycles and t.stack:    # has not run since the last sample: still where it was
-                    t.stacks[t.stack] += 1
-                    t.samples += 1
-                    continue
-                t.cycles = cyc
-                if self.capture(t) is None:
-                    continue
-                key = (ctypes.c_uint64.from_address(self.ctx + 0xF8).value, self.stack_lo)
                 if key != t.key or not t.stack:
                     t.stack, t.key = self.walk(t), key
                 t.stacks[t.stack] += 1
@@ -297,12 +306,15 @@ class Sampler:
             rounds += 1
             if self.frame_va:
                 frames.append((time.perf_counter(), self.read_u32(self.frame_va)))
-            rest = period - (time.perf_counter() - now)
+            t_next += period        # a fixed timetable: a sleep that runs long shortens the next one
+            rest = t_next - time.perf_counter()
             if rest > 0:
                 time.sleep(rest)
+            else:
+                t_next -= rest      # a round that overran: start again from now, no burst to catch up
         for t in threads.values():
             t.cpu_last = t.cpu()
-        return threads, rounds, frames
+        return list(threads.values()) + gone, rounds, frames
 
 
 def frame_rate(frames):
@@ -333,7 +345,9 @@ def frame_rate(frames):
     return out
 
 
-WAITS = ('ZwWait', 'NtWait', 'ZwDelayExecution', 'NtDelayExecution', 'ZwRemoveIoCompletion', 'NtRemoveIoCompletion')
+WAITS = ('ZwWait', 'NtWait', 'ZwDelayExecution', 'NtDelayExecution', 'ZwRemoveIoCompletion', 'NtRemoveIoCompletion',
+         # win32u's: a message loop and a vblank wait block there, and the module alone would read as driver
+         'NtUserMsgWait', 'NtUserGetMessage', 'NtUserWaitMessage', 'NtGdiDdDDIWaitFor')
 RENDERER = ('gpu::', 'd3d_hook', 'd3d_state', 'd3d_orig')
 DRIVER = ('nvoglv64', 'nvgpucomp64', 'amdvlk64', 'igvk64', 'vulkan-1', 'win32u', 'gdi32', 'dxgi', 'nvwgf2umx')
 
@@ -358,7 +372,7 @@ def report(s, threads, rounds, frames, seconds, out):
     w = lines.append
     w(f'pid {s.pid}: {rounds} rounds over {seconds:.1f} s ({rounds / seconds:.0f}/s)')
     w(frame_rate(frames) if s.frame_va else 'frames: no frame counter symbol')
-    order = sorted(threads.values(), key=lambda t: -((t.cpu_last or 0) - (t.cpu0 or 0)))
+    order = sorted(threads, key=lambda t: -((t.cpu_last or 0) - (t.cpu0 or 0)))
     folded = []
     for t in order:
         if not t.samples:
@@ -368,7 +382,7 @@ def report(s, threads, rounds, frames, seconds, out):
         for n, st in named:
             folded.append(f'{t.tid}{"-" + t.name if t.name else ""};' + ';'.join(reversed(st)) + f' {n}')
         if cpu < 2 and len(lines) > 3:
-            w(f'\nthread {t.tid} {t.name}: CPU {cpu:.0f}%, top: {named[0][1][0] if named else "?"}')
+            w(f'\nthread {t.tid} {t.name}: CPU {cpu:.0f}%, top: {max(named, key=lambda x: x[0])[1][0] if named else "?"}')
             continue
         self_c, incl, mods = collections.Counter(), collections.Counter(), collections.Counter()
         for n, st in named:
@@ -409,7 +423,7 @@ def main():
     who.add_argument('--name', help='image name; attaches to the newest such process')
     who.add_argument('--pid', type=int)
     ap.add_argument('--seconds', type=float, default=10)
-    ap.add_argument('--hz', type=float, default=500, help='sampling rounds per second (a target)')
+    ap.add_argument('--hz', type=float, default=300, help='sampling rounds per second (a target)')
     ap.add_argument('--out')
     ap.add_argument('--sym', help='symbol search path (default: the exe folder)')
     ap.add_argument('--frame-symbol', default='s_frame',
