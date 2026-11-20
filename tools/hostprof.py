@@ -409,7 +409,7 @@ def main():
     who.add_argument('--name', help='image name; attaches to the newest such process')
     who.add_argument('--pid', type=int)
     ap.add_argument('--seconds', type=float, default=10)
-    ap.add_argument('--hz', type=float, default=500, help='sampling rounds per second (a target)')
+    ap.add_argument('--hz', type=float, default=300, help='sampling rounds per second (a target)')
     ap.add_argument('--out')
     ap.add_argument('--sym', help='symbol search path (default: the exe folder)')
     ap.add_argument('--frame-symbol', default='s_frame',
