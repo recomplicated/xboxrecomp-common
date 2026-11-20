@@ -88,6 +88,7 @@ k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
 k32.ReadProcessMemory.argtypes = [wt.HANDLE, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_size_t,
                                   ctypes.POINTER(ctypes.c_size_t)]
 k32.SuspendThread.argtypes = k32.ResumeThread.argtypes = [wt.HANDLE]
+k32.SuspendThread.restype = wt.DWORD    # the default, a signed int, hides the 0xFFFFFFFF of a failure
 k32.GetThreadContext.argtypes = [wt.HANDLE, ctypes.c_void_p]
 k32.GetThreadTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
 k32.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
