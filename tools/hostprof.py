@@ -87,7 +87,7 @@ k32.OpenThread.restype = wt.HANDLE
 k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
 k32.ReadProcessMemory.argtypes = [wt.HANDLE, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_size_t,
                                   ctypes.POINTER(ctypes.c_size_t)]
-k32.SuspendThread.argtypes = k32.ResumeThread.argtypes = [wt.HANDLE]
+k32.SuspendThread.argtypes = k32.ResumeThread.argtypes = k32.CloseHandle.argtypes = [wt.HANDLE]
 k32.SuspendThread.restype = wt.DWORD    # the default, a signed int, hides the 0xFFFFFFFF of a failure
 k32.GetThreadContext.argtypes = [wt.HANDLE, ctypes.c_void_p]
 k32.GetThreadTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
@@ -263,6 +263,7 @@ class Sampler:
 
     def run(self, seconds, period):
         threads = {}
+        gone = []          # threads that exited during the window, with what they did until then
         frames = []        # (time, frame counter) per round
         t_end = time.perf_counter() + seconds
         t_refresh = 0
@@ -274,6 +275,11 @@ class Sampler:
                 live = set(thread_ids(self.pid))
                 if not live:
                     break
+                for tid in threads.keys() - live:
+                    t = threads.pop(tid)
+                    t.cpu_last = t.cpu()
+                    k32.CloseHandle(t.h)
+                    gone.append(t)
                 for tid in live - threads.keys():
                     t = Thread(tid)
                     if t.h:
@@ -289,6 +295,7 @@ class Sampler:
                     continue
                 t.cycles = cyc
                 if self.capture(t) is None:
+                    t.stack = None      # exited: its cycle count stops, which must not read as sitting still
                     continue
                 key = (ctypes.c_uint64.from_address(self.ctx + 0xF8).value, self.stack_lo)
                 if key != t.key or not t.stack:
@@ -303,7 +310,7 @@ class Sampler:
                 time.sleep(rest)
         for t in threads.values():
             t.cpu_last = t.cpu()
-        return threads, rounds, frames
+        return list(threads.values()) + gone, rounds, frames
 
 
 def frame_rate(frames):
@@ -359,7 +366,7 @@ def report(s, threads, rounds, frames, seconds, out):
     w = lines.append
     w(f'pid {s.pid}: {rounds} rounds over {seconds:.1f} s ({rounds / seconds:.0f}/s)')
     w(frame_rate(frames) if s.frame_va else 'frames: no frame counter symbol')
-    order = sorted(threads.values(), key=lambda t: -((t.cpu_last or 0) - (t.cpu0 or 0)))
+    order = sorted(threads, key=lambda t: -((t.cpu_last or 0) - (t.cpu0 or 0)))
     folded = []
     for t in order:
         if not t.samples:
