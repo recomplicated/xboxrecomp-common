@@ -217,7 +217,8 @@ class Sampler:
             if got.value == 0:      # the copy ran past the stack's end: take what is there, page by page
                 n = 0
                 while n < STACK_COPY and k32.ReadProcessMemory(self.hp, rsp + n, ctypes.addressof(self.stack_buf) + n,
-                                                               4096 - ((rsp + n) & 4095), ctypes.byref(got)):
+                                                               min(4096 - ((rsp + n) & 4095), STACK_COPY - n),
+                                                               ctypes.byref(got)):
                     n += got.value
                 got.value = n
         finally:
