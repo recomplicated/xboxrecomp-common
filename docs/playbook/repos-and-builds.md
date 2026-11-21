@@ -9,8 +9,11 @@ Part of the [recompilation playbook](README.md).
   submodule first, then the new pointer in the game; push the submodule
   first.
 - `TOOLKIT_COMMIT` pins the toolkit; `regen.sh` refuses another commit and
-  CMake warns. Toolkit fixes go on a branch of a toolkit fork, based on the
-  pinned release. Order: commit the toolkit fix, write its hash to
+  CMake warns. Toolkit fixes go on the toolkit fork's `integration` branch:
+  upstream `main` plus our commits, with `FORK.md` (each commit's status)
+  always last; work in flight branches from `integration^`.
+  `tools/fork/rebuild-integration.sh` rebases it after upstream merges.
+  Order: commit the toolkit fix, write its hash to
   `TOOLKIT_COMMIT`, regenerate and build, commit the game. Push the toolkit
   branch before the game commit that pins it, or a clone cannot find the
   pinned commit.
