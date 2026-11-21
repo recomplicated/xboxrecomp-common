@@ -53,8 +53,8 @@ window. Set these:
 | `RECOMP_USB=1`, `RECOMP_USB_PADS=1` | The pads. `2` for split screen. | all; Burnout 3: 2 |
 | `RECOMP_FB_WINDOW=1` | The window, unless `--headless`. | all |
 | `RECOMP_DISPATCH_GATE=1` | One CPU, as on the console. Without it DirectSound's DPC races the title: a speech stream stopped (Splinter Cell, 1 run in 8), StopEx waited for ever (Burnout 3). | all |
-| `RECOMP_VBLANK=paced` | 60 Hz vblanks. Unset means none at all; the gate does not turn them on. Without them BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX), and XDK 3925's Present waits for ever (Halo). | DOAX, Halo, Burnout 3 |
-| `RECOMP_FLIP_PACING=1` | Holds each flip to the title's presentation interval; needs `RECOMP_VBLANK`. Without it the title runs at the monitor's rate (DOAX's attract mode, Burnout 3 in fast forward). | DOAX, Burnout 3; Splinter Cell and MechAssault measured 30 fps with both |
+| `RECOMP_VBLANK=paced` | 60 Hz vblanks. Unset means none at all; the gate does not turn them on. Without them BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX), and XDK 3925's Present waits for ever (Halo). | all |
+| `RECOMP_FLIP_PACING=1` | Holds each flip to the title's presentation interval; needs `RECOMP_VBLANK`. Without it the title runs at the monitor's rate (DOAX's attract mode, Burnout 3 in fast forward). | all (Splinter Cell and MechAssault 30 fps in play; Halo keeps its own 30 fps limiter) |
 | `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
 | `RECOMP_VIDEO` += `p` | 480p in the console's video settings. Add the letter to the value: the renderer writes `w` there before `main()` when its Widescreen box is on. Not yet run on our titles. | none yet |
 
@@ -69,6 +69,7 @@ Set these only for the XDK or title that needs them:
 | `RECOMP_APU_SSL_ADVANCE=1` | A stream voice that runs dry drops out at every packet after (Burnout 3's attract trailer, XDK 5849). |
 | `RECOMP_ASYNC_IO=1` | A loader that waits for a pending read (MechAssault's cache streamer: the menu stayed empty). The console's behaviour; not yet tried on the other titles. |
 
-Not needed: `RECOMP_CONTIG_AVOID_IMAGE` and `RECOMP_HEAP_RECLAIM` under
-memory model 2 (the default on Windows), and `RECOMP_ACK_SLEEP`, which the
-pinned toolkit does not have.
+`RECOMP_ACK_SLEEP=1` is set in every game for the `nv2a-ack-thread`
+toolkit branch; the pinned toolkit ignores it until that branch lands.
+`RECOMP_CONTIG_AVOID_IMAGE` and `RECOMP_HEAP_RECLAIM` are not set: memory
+model 2, the default on Windows, ignores the first and always reclaims.
