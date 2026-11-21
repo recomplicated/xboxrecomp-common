@@ -29,6 +29,10 @@ Part of the [recompilation playbook](README.md).
   (`bin/xd3d.ini`) do not leak in.
 - Run scripted tests from a renamed exe copy (`bin/<game>-t.exe`), so a
   `taskkill //IM` by image name cannot end a game someone is playing.
+- Two copies run from one game folder share its emulated disk: the second
+  cannot open the cache files (`ERROR_SHARING_VIOLATION` on
+  `z:\cache00N.map`) and shows a black screen at a high frame rate. Check
+  for another running copy (another session's tests) before blaming a build.
 - Clean up after each scripted or route run: delete its save copy, BMP
   dumps and scratch folders once read. Route runs once copied 5 GB of save
   partitions each and filled the disk.

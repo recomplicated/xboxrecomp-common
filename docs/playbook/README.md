@@ -46,6 +46,7 @@ before the work it covers.
 | [debug-performance.md](debug-performance.md) | frame rate and speed changes |
 | [debug-rendering.md](debug-rendering.md) | anything on screen |
 | [engines.md](engines.md) | engine-specific work (Unreal Engine 2, XNet) |
+| [widescreen.md](widescreen.md) | a widescreen patch for a 4:3 title |
 
 ## Symptom index
 
@@ -85,7 +86,9 @@ before the work it covers.
 | A draw runs an unrelated pixel shader | [debug-rendering.md](debug-rendering.md) |
 | A pass, object or light is missing or wrong | [debug-rendering.md](debug-rendering.md) |
 | Glows or lens flares missing, their lights drawn | [debug-rendering.md](debug-rendering.md) |
-| Widescreen sprites pulled toward the middle | [debug-rendering.md](debug-rendering.md) |
+| Widescreen sprites pulled toward the middle | [widescreen.md](widescreen.md) |
+| Widescreen HUD, scope or effect stretched | [widescreen.md](widescreen.md) |
+| Black screen at a high frame rate, cache files locked | [running.md](running.md) |
 | A capture has a picture but no draw list | [running.md](running.md) |
 | A movie choppy in a window, fine headless | [debug-rendering.md](debug-rendering.md) |
 | A one-frame glitch | [debug-rendering.md](debug-rendering.md) |
