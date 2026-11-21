@@ -15,11 +15,8 @@ Part of the [recompilation playbook](README.md).
    That gives the crash report (generated function, guest registers, guest
    stack) and the `XR_*` hooks in the debugging files; `src/xr_debug.h`
    lists them.
-5. Defaults in `main.c`:
-   - `RECOMP_CONTIG_AVOID_IMAGE=1`.
-   - `RECOMP_ETH_LINK=0`: no network link. With one, the network stack
-     starts at boot (Burnout 3's DHCP held its loading screen 10 s).
-   - The keyboard pad stays off (`RECOMP_KEYBOARD=1` turns it on).
+5. Set the [defaults below](#defaults-in-mainc) in `main.c`, each only
+   when the variable is unset, so the environment can override it.
 6. Register D3D's fence: `xbox_Nv2aMirrorFence(g_pDevice_va, put_off,
    get_ptr_off)`. Find it in the D3D section: the function that loads
    `[g_pDevice]` and spins comparing `[[dev+get_ptr]]` with `[dev+put]`.
@@ -42,3 +39,36 @@ Part of the [recompilation playbook](README.md).
 9. After the first regen, grep `build/xr/recomp.log` for `UNIMPL` and
    `unresolved`, run `tools/missed_prologues.py` and seed every hit.
 10. Build and run.
+
+## Defaults in main.c
+
+The toolkit's defaults are the other way round for every switch below, so
+a title started from its template boots with no picture, sound, pad or
+window. Set these:
+
+| Switch | Why | Shown by |
+|---|---|---|
+| `RECOMP_PB_EXEC=1` | The software NV2A; without it nothing is drawn. The runtime tests only that it is set, so map `0` to unset. | all |
+| `RECOMP_AC97_READY=1` | The codec reports ready and the APU aperture reaches the APU model; without it no sound. | all |
+| `RECOMP_USB=1`, `RECOMP_USB_PADS=1` | The pads. `2` for split screen. | all; Burnout 3: 2 |
+| `RECOMP_FB_WINDOW=1` | The window, unless `--headless`. | all |
+| `RECOMP_DISPATCH_GATE=1` | One CPU, as on the console. Without it DirectSound's DPC races the title: a speech stream stopped (Splinter Cell, 1 run in 8), StopEx waited for ever (Burnout 3). | all |
+| `RECOMP_VBLANK=paced` | 60 Hz vblanks. Unset means none at all; the gate does not turn them on. Without them BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX), and XDK 3925's Present waits for ever (Halo). | DOAX, Halo, Burnout 3 |
+| `RECOMP_FLIP_PACING=1` | Holds each flip to the title's presentation interval; needs `RECOMP_VBLANK`. Without it the title runs at the monitor's rate (DOAX's attract mode, Burnout 3 in fast forward). | DOAX, Burnout 3; Splinter Cell and MechAssault measured 30 fps with both |
+| `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
+| `RECOMP_VIDEO` += `p` | 480p in the console's video settings. Add the letter to the value: the renderer writes `w` there before `main()` when its Widescreen box is on. Not yet run on our titles. | none yet |
+
+The keyboard pad stays off (`RECOMP_KEYBOARD=1` turns it on).
+
+Set these only for the XDK or title that needs them:
+
+| Switch | When |
+|---|---|
+| `RECOMP_APU_SSL_TICK=0` | XDK 3911 DirectSound (Halo) resets the APU at every sample-limit interrupt; XDK 5849 needs the interrupt to finish initialising. |
+| `RECOMP_PGRAPH_TRAP=1` | XDK 3925 D3D (Halo) flips through a trapped software method. |
+| `RECOMP_APU_SSL_ADVANCE=1` | A stream voice that runs dry drops out at every packet after (Burnout 3's attract trailer, XDK 5849). |
+| `RECOMP_ASYNC_IO=1` | A loader that waits for a pending read (MechAssault's cache streamer: the menu stayed empty). The console's behaviour; not yet tried on the other titles. |
+
+Not needed: `RECOMP_CONTIG_AVOID_IMAGE` and `RECOMP_HEAP_RECLAIM` under
+memory model 2 (the default on Windows), and `RECOMP_ACK_SLEEP`, which the
+pinned toolkit does not have.
