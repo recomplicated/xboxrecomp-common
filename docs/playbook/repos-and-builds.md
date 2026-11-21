@@ -17,6 +17,11 @@ Part of the [recompilation playbook](README.md).
   `TOOLKIT_COMMIT`, regenerate and build, commit the game. Push the toolkit
   branch before the game commit that pins it, or a clone cannot find the
   pinned commit.
+- Pin `integration^` (the last code commit), never the `FORK.md` commit.
+  `FORK.md` is amended and replayed on top at every change, so its hash
+  never lasts; the commits under it stay in the branch's history until an
+  upstream rebuild (which tags the old tip). A `FORK.md` edit then needs
+  no re-pin.
 - Runtime definitions a toolkit library must also see (`RECOMP_ABI_CHECK`)
   go in `cmake/recomp-game.cmake` with `add_compile_definitions`, before
   `add_subdirectory`.
