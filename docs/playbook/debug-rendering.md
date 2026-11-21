@@ -74,7 +74,10 @@ Part of the [recompilation playbook](README.md).
   glow) but drawn through the 2D programs, so the 4:3 squeeze kept for the
   HUD catches them, and none can reach the sides. Bracket the title's
   functions that draw them with `xd3d_Title2DWorld(1)`/`(0)` (Halo: the lens
-  flare tests and draw, `src/widescreen.c`).
+  flare tests and draw, and the light volumes of glowsticks,
+  `src/widescreen.c`). To find a missed one: the draw log shows its quads at the right place
+  (before the squeeze); search the generated code for the callers of the
+  title's sprite draw and bracket the one not yet covered.
 - Judge an image-quality change by switching it at the same spot (the F1
   menu, the F-keys), not by headless metrics: generated mips with a Kaiser
   filter measured fine headless and looked worse in play. A new renderer
