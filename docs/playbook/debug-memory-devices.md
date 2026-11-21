@@ -17,8 +17,12 @@ pushbuffer).
   writes it, with the time.
 - Code zeroing live memory inside an allocation call: the toolkit's memory
   emulation is wrong, not the lifter.
-- One physical address used by two owners (a window block on an image
-  page): `RECOMP_CONTIG_AVOID_IMAGE=1`.
+- One physical address used by two owners: memory model 2 (the default on
+  Windows) gives the window, the heap and the image numbers of their own,
+  so a device model reads the copy the title meant. The one case it still
+  guesses, an image address used as a physical number, prints `[PHYS]`.
+  Under the classic model (`RECOMP_MEM_MODEL=1`) a window block could land
+  on an image page: `RECOMP_CONTIG_AVOID_IMAGE=1`.
 
 ## Devices
 
@@ -26,9 +30,10 @@ pushbuffer).
   wrong owner of a physical address. Splinter Cell's USB host controller
   sent XAPI's report buffer to the contiguous window once level textures
   raised the high-water mark; the game's copy froze (packet number
-  climbing, data constant). Device models resolve with
-  `xbox_PhysRamNamedAt` first. Print what `XInputGetState` returns per
-  caller (edit the generated C, regen to remove it), not the host side.
+  climbing, data constant). That was the classic model; under memory
+  model 2 device models resolve through `xbox_mem2_phys_to_guest`, so
+  suspect that first. Print what `XInputGetState` returns per caller (edit
+  the generated C, regen to remove it), not the host side.
 - Garbage or buzzing audio: `RECOMP_APU_TRACE=1 RECOMP_APU_VOICE_DUMP=all
   RECOMP_APU_VOICE_DUMP_FILE=runs/rN-audio/v`. Per-voice RMS and zero
   crossings find the bad voice; `[APU-VSTAT]` shows where its address
@@ -44,8 +49,8 @@ pushbuffer).
   interrupt off; a headless WAV went from 579 holes to none.
 - A loud steady tone: DirectSound's silence buffers are image data, and a
   title can put its own window blocks on the same physical page numbers,
-  so the APU read the window instead. `MmGetPhysicalAddress` on an image
-  page now names it RAM (toolkit d0d502b, not pinned yet).
+  so the APU read the window instead (Halo, classic model). Memory model 2
+  gives the image numbers of its own, which ends this.
 - Read a device model's state in a live game with `cdbX64 -pvr` and a
   script file (`-cf`). When a global's name is shared by two models (the
   APU's and the GPU's `g_state`), cast its address to the type instead.
