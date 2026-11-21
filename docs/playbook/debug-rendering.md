@@ -58,6 +58,15 @@ Part of the [recompilation playbook](README.md).
   filter measured fine headless and looked worse in play. A new renderer
   option gets a key, an `XD3D_VK_*` variable for its start state and a row
   in the menu.
+- A movie that shows a few pictures a second in a window but plays fine
+  headless, with the frame rate steady: count changed uploads per present
+  (`XD3D_VK_STATS=30`) against the title's locks (`XD3D_STATS=30`), then
+  look for one slow frame early in it (`XD3D_VK_SLOW=100`). MechAssault's
+  boot logos decoded every loop, but a 230 ms swap chain creation in their
+  first second put Bink behind its clock for good: held to one frame a
+  loop it never caught up, and skipped three copies in four. Any host
+  stall in a movie's first frames does that; the swap chain is now made
+  at CreateDevice.
 
 ## Glitches and capturing
 

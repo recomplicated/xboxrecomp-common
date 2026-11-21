@@ -84,5 +84,6 @@ before the work it covers.
 | Picture black at one spot or view angle | [debug-rendering.md](debug-rendering.md) |
 | A draw runs an unrelated pixel shader | [debug-rendering.md](debug-rendering.md) |
 | A pass, object or light is missing or wrong | [debug-rendering.md](debug-rendering.md) |
+| A movie choppy in a window, fine headless | [debug-rendering.md](debug-rendering.md) |
 | A one-frame glitch | [debug-rendering.md](debug-rendering.md) |
 | A glitch that never shows while capturing | [debug-rendering.md](debug-rendering.md) |
