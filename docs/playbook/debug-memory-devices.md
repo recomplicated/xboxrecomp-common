@@ -40,7 +40,7 @@ pushbuffer).
   disassembly. Halo (XDK 3911) re-ran its whole APU set-up, with a 10 ms
   stall, on each sample-limit interrupt (ISTS bit 3, which later XDKs
   need): 23 times a second, each leaving a silent gap.
-  `RECOMP_APU_SSL_TICK=0` (toolkit e641c9e, not pinned yet) turns that
+  `RECOMP_APU_SSL_TICK=0` (toolkit 1ee85ef) turns that
   interrupt off; a headless WAV went from 579 holes to none.
 - A loud steady tone: DirectSound's silence buffers are image data, and a
   title can put its own window blocks on the same physical page numbers,
