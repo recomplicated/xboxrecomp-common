@@ -15,8 +15,11 @@ Part of the [recompilation playbook](README.md).
    That gives the crash report (generated function, guest registers, guest
    stack) and the `XR_*` hooks in the debugging files; `src/xr_debug.h`
    lists them.
-5. Set the [defaults below](#defaults-in-mainc) in `main.c`, each only
-   when the variable is unset, so the environment can override it.
+5. Call `xr_defaults_common(headless)` (`src/xr_defaults.h`, built with
+   `XR_DEBUG_SOURCES`) in `main()` before the host main: it sets the
+   [defaults below](#defaults-in-mainc), each only when the variable is
+   unset, so the environment can override it. Set the title's own
+   switches with `xr_default()` just before it.
 6. Register D3D's fence: `xbox_Nv2aMirrorFence(g_pDevice_va, put_off,
    get_ptr_off)`. Find it in the D3D section: the function that loads
    `[g_pDevice]` and spins comparing `[[dev+get_ptr]]` with `[dev+put]`.
@@ -44,11 +47,12 @@ Part of the [recompilation playbook](README.md).
 
 The toolkit's defaults are the other way round for every switch below, so
 a title started from its template boots with no picture, sound, pad or
-window. Set these:
+window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
+`XD3D_RENDERER=vk`; change a shared default there, once for every game:
 
 | Switch | Why | Shown by |
 |---|---|---|
-| `RECOMP_PB_EXEC=1` | The software NV2A; without it nothing is drawn. The runtime tests only that it is set, so map `0` to unset. | all |
+| `RECOMP_PB_EXEC=1` | The software NV2A; without it nothing is drawn. The runtime tests only that it is set (as for `AC97_READY`, `USB` and `FB_WINDOW`), so `xr_default`'s `presence_only` maps `0` to unset. | all |
 | `RECOMP_AC97_READY=1` | The codec reports ready and the APU aperture reaches the APU model; without it no sound. | all |
 | `RECOMP_USB=1`, `RECOMP_USB_PADS=1` | The pads. `2` for split screen. | all; Burnout 3: 2 |
 | `RECOMP_FB_WINDOW=1` | The window, unless `--headless`. | all |
@@ -56,11 +60,14 @@ window. Set these:
 | `RECOMP_VBLANK=paced` | 60 Hz vblanks. Unset means none at all; the gate does not turn them on. Without them BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX), and XDK 3925's Present waits for ever (Halo). | all |
 | `RECOMP_FLIP_PACING=1` | Holds each flip to the title's presentation interval; needs `RECOMP_VBLANK`. Without it the title runs at the monitor's rate (DOAX's attract mode, Burnout 3 in fast forward). | all (Splinter Cell and MechAssault 30 fps in play; Halo keeps its own 30 fps limiter) |
 | `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
-| `RECOMP_VIDEO` += `p` | 480p in the console's video settings. Add the letter to the value: the renderer writes `w` there before `main()` when its Widescreen box is on. Not yet run on our titles. | none yet |
 
-The keyboard pad stays off (`RECOMP_KEYBOARD=1` turns it on).
+Not set yet: `RECOMP_VIDEO` += `p`, 480p in the console's video settings
+(add the letter to the value: the renderer writes `w` there before `main()`
+when its Widescreen box is on); not yet run on our titles. The keyboard pad
+stays off (`RECOMP_KEYBOARD=1` turns it on).
 
-Set these only for the XDK or title that needs them:
+Set these only for the XDK or title that needs them, with `xr_default()`
+before `xr_defaults_common()`:
 
 | Switch | When |
 |---|---|

@@ -119,8 +119,8 @@ include(${XR_D3D_DIR}/xd3d.cmake)
 set(XR_D3D_SOURCES ${XD3D_SOURCES})
 set(XR_D3D_INCLUDES ${XD3D_INCLUDES} ${XR_VULKAN_INCLUDE_DIR} ${XR_GLSLANG_DIR}/include)
 
-# ── Shared debugging support (src/xr_debug.c, see xr_debug.h) ───────
+# ── Shared debugging support and defaults (src/xr_debug.c, xr_defaults.c) ──
 # Compiled into the game, which supplies the toolkit's include directories.
 get_filename_component(_xr_static_cling "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(XR_DEBUG_SOURCES "${_xr_static_cling}/src/xr_debug.c")
+set(XR_DEBUG_SOURCES "${_xr_static_cling}/src/xr_debug.c" "${_xr_static_cling}/src/xr_defaults.c")
 set(XR_DEBUG_INCLUDE_DIR "${_xr_static_cling}/src")

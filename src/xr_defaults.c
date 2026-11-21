@@ -1,0 +1,60 @@
+/*
+ * The environment defaults every recompiled game shares (see xr_defaults.h).
+ * The toolkit's own defaults are the other way round for each, so a game
+ * that set none of them would boot with no picture, sound, pad or window.
+ */
+#include "xr_defaults.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+void xr_default(const char *name, const char *value, int presence_only)
+{
+    const char *e = getenv(name);
+    if (!e)
+        _putenv_s(name, value);
+    else if (presence_only && !strcmp(e, "0"))
+        _putenv_s(name, "");   /* removes it */
+}
+
+void xr_defaults_common(int headless)
+{
+    /* The audio codec reports ready, and the APU aperture reaches the APU
+     * model: without it no sound. Presence only, like USB, PB_EXEC and
+     * FB_WINDOW: NAME=0 turns each off. */
+    xr_default("RECOMP_AC97_READY", "1", 1);
+    /* The USB pads; a game that wants two for split screen sets
+     * RECOMP_USB_PADS=2 before this call. */
+    xr_default("RECOMP_USB", "1", 1);
+    xr_default("RECOMP_USB_PADS", "1", 0);
+    /* The software NV2A: without it nothing is drawn. RECOMP_PB_EXEC=0 turns
+     * it off for faster boot tracing. */
+    xr_default("RECOMP_PB_EXEC", "1", 1);
+    /* The one-CPU DISPATCH gate: raised-IRQL code and DirectSound's DPC never
+     * run together, as on the console. Without it the DPC raced the title's
+     * own DirectSound calls: a speech stream stopped (Splinter Cell, 1
+     * headless run in 8), StopEx waited for ever (Burnout 3). */
+    xr_default("RECOMP_DISPATCH_GATE", "1", 0);
+    /* The console's frame rate: 60 Hz guest vblanks, and each flip held to
+     * the presentation interval the title asks for. Without vblanks
+     * BlockUntilVerticalBlank returns at once (DOAX's Sofdec movies stall)
+     * and XDK 3925's Present waits for ever (Halo); without the hold a title
+     * runs at the monitor's rate (Burnout 3 in fast forward).
+     * RECOMP_FLIP_PACING=0 runs unpaced; RECOMP_VBLANK=0 turns vblanks off. */
+    xr_default("RECOMP_VBLANK", "paced", 0);
+    xr_default("RECOMP_FLIP_PACING", "1", 0);
+    /* The NV2A ack thread sleeps between kickoffs instead of polling (a core
+     * down to 5-12%, no cost). Read by the toolkit's nv2a-ack-thread branch;
+     * a toolkit without it ignores the variable. */
+    xr_default("RECOMP_ACK_SLEEP", "1", 0);
+    /* No Ethernet cable: there is no network card behind a link, and with one
+     * the network stack starts at boot (Burnout 3's DHCP held its loading
+     * screen 10 s). RECOMP_ETH_LINK=1 reports the link. */
+    xr_default("RECOMP_ETH_LINK", "0", 0);
+    /* The Vulkan renderer (common/d3d). XD3D_RENDERER=nv2a (any other value)
+     * draws with the toolkit's software executor, the reference; so does a
+     * machine where Vulkan does not come up. */
+    xr_default("XD3D_RENDERER", "vk", 0);
+    if (!headless)
+        xr_default("RECOMP_FB_WINDOW", "1", 1);
+}
