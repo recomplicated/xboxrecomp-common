@@ -14,6 +14,10 @@ next to the Vulkan renderer
 | Game repository | Game |
 |---|---|
 | [shrapnel-prison](https://github.com/rtaranu/shrapnel-prison) | Tom Clancy's Splinter Cell (Xbox) |
+| [sink-or-swim](https://github.com/rtaranu/sink-or-swim) | Dead or Alive Xtreme Beach Volleyball (Xbox) |
+| [heavy-metal-feet](https://github.com/rtaranu/heavy-metal-feet) | MechAssault (Xbox) |
+| [combat-revolved](https://github.com/rtaranu/combat-revolved) | Halo: Combat Evolved (Xbox) |
+| [third-degree-burns](https://github.com/rtaranu/third-degree-burns) | Burnout 3: Takedown (Xbox) |
 
 No game data is in this repository, and none of the tools ships any: they
 read the user's own discs.
