@@ -64,4 +64,9 @@ Part of the [recompilation playbook](README.md).
 - A dump (`XD3D_VK_DUMP_SHOWN`, `XD3D_VK_DUMP_*`) stalls the frame it is
   taken on. When timing matters, capture with `XD3D_VK_CAPTURE` and
   `XD3D_VK_SNAP=1`: the copy is recorded in the frame's own commands and a
-  thread writes the file.
+  thread writes the file. Snap captures log no draws: leave it off when the
+  draw list is what you need, or the user's run gives pictures only.
+- To find an effect's draws, compare a capture's draw list where it is
+  missing with one where it should show (each draw keyed by pixel shader
+  and textures, its pixel constants beside), against the reference video
+  at the same moment.

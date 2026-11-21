@@ -53,6 +53,28 @@ Part of the [recompilation playbook](README.md).
   value left from an earlier draw, not the mesh's (a fully lit character:
   a white v3 read as emissive colour). Check what the runtime makes of
   that state in the D3D disassembly before tuning shader maths.
+- Glows or lens flares missing (or a world culled away) on the renderer,
+  their surfaces drawn: suspect visibility tests. Tiny 4-vertex draws with
+  colour writes off and depth on are their test quads. The push buffer's
+  executor answers `GET_REPORT` with its own rasteriser's count, 0 once the
+  renderer draws, so the title saw every light hidden (Halo's calibration
+  lights, which should glow at 5:53 of the longplay). The renderer now
+  answers a hooked `GetVisibilityTestResult` from Vulkan occlusion queries,
+  counted in the title's pixels and taken from the frame that ran the test:
+  a test number is a place in that frame's list, so an older frame's count
+  can be another object's. The title waits for that frame as for the
+  console's GPU (Halo: about 8 ms a frame, 30 fps held);
+  `XD3D_VK_VIS_WAIT=0` answers with the newest count, never waiting.
+  `XD3D_VK_STATS` lines show the waits. A title whose
+  `GetVisibilityTestResult` is not hooked (a negative id in `d3d_funcs.h`)
+  still reads 0. Confirm a suspect by forcing the count up for one run: the
+  glows should appear.
+- Widescreen 2D sprites pulled toward the middle, 3/4 of the way from it
+  to where they belong: they are placed in the widened 3D view (a light's
+  glow) but drawn through the 2D programs, so the 4:3 squeeze kept for the
+  HUD catches them, and none can reach the sides. Bracket the title's
+  functions that draw them with `xd3d_Title2DWorld(1)`/`(0)` (Halo: the lens
+  flare tests and draw, `src/widescreen.c`).
 - Judge an image-quality change by switching it at the same spot (the F1
   menu, the F-keys), not by headless metrics: generated mips with a Kaiser
   filter measured fine headless and looked worse in play. A new renderer
