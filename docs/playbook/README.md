@@ -81,10 +81,12 @@ before the work it covers.
 | Middleware deadlock, damaged movie blocks | [debug-hangs.md](debug-hangs.md) |
 | Movies stall before their end, sound looping | [debug-hangs.md](debug-hangs.md) |
 | The first Present never returns (early XDK) | [debug-hangs.md](debug-hangs.md) |
+| Frozen with sound playing, main thread in `BlockOnTime` | [debug-hangs.md](debug-hangs.md) |
 | Frame rate drops at a spot | [debug-performance.md](debug-performance.md) |
 | Slow GPU frames right after a movie or menu | [debug-performance.md](debug-performance.md) |
 | Main thread waiting in `RtlEnterCriticalSection` | [debug-performance.md](debug-performance.md) |
 | A guest function spins on a device bit | [debug-performance.md](debug-performance.md) |
+| KickOff spin in the interrupt routine too, with traps on | [debug-performance.md](debug-performance.md) |
 | Black window on the software GPU | [debug-rendering.md](debug-rendering.md) |
 | Text or a texture the title fills shows a frame late or stale | [debug-rendering.md](debug-rendering.md) |
 | Black screen at a high frame rate, cache files locked | [running.md](running.md) |

@@ -71,3 +71,16 @@ Part of the [recompilation playbook](README.md).
   handler closes NV_PGRAPH_FIFO (0x400720) while it works and reads
   registers after acknowledging the interrupt, so the pushbuffer stays
   held until the FIFO opens again, not just until the acknowledgement.
+
+## Fences
+
+- Frozen with sound playing, the main thread in D3D's `BlockOnTime`:
+  read D3D's fence with `cdbX64 -pv` (the device's submitted value, and
+  the word its completed-fence pointer names) and DMA_GET/DMA_PUT
+  (`0xFD800044`/`0xFD800040`). GET at PUT with the fence behind means the
+  walker passed releases without running them. Fable replays recorded
+  pushbuffers (`RunPushBuffer`, a JUMP out of the ring and back), and the
+  old segment scan ended at the first JUMP; a buffer replayed while still
+  queued gets its jump back patched by D3D's interrupt handler, so the
+  DMA walk needs the traps. Both are static-cling defaults since 85f0a1f
+  (`RECOMP_PB_WALK=dma`, `RECOMP_PGRAPH_TRAP=1`).
