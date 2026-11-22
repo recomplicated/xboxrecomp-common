@@ -88,6 +88,7 @@ before the work it covers.
 | Glows or lens flares missing, their lights drawn | [debug-rendering.md](debug-rendering.md) |
 | Widescreen sprites pulled toward the middle | [widescreen.md](widescreen.md) |
 | Widescreen HUD, scope or effect stretched | [widescreen.md](widescreen.md) |
+| Widescreen HUD corners wanted at the screen edges | [widescreen.md](widescreen.md) |
 | Black screen at a high frame rate, cache files locked | [running.md](running.md) |
 | A capture has a picture but no draw list | [running.md](running.md) |
 | A movie choppy in a window, fine headless | [debug-rendering.md](debug-rendering.md) |

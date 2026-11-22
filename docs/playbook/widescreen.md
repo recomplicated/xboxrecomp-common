@@ -1,7 +1,8 @@
 # Widescreen patches
 
 Part of the [recompilation playbook](README.md). How a 4:3-only title is
-made to draw 16:9, from Halo (`combat-revolved/src/widescreen.c`).
+made to draw 16:9, from Halo (`combat-revolved/src/widescreen.c`) and
+Splinter Cell (`shrapnel-prison/src/widescreen.c`).
 
 ## What is involved
 
@@ -13,15 +14,21 @@ widens what that frame shows, and the renderer stretches it to 16:9
    4/3 where both the projection and the culling frustum are built from
    it. Widening only the projection leaves objects culled before they
    reach the new sides. A console patch for the title, if one exists, shows
-   the spot (Halo: Nemesis2000's patch scaled the camera's bounds
-   rectangle; ours passes a widened rectangle into `sub_0005C5E0`).
+   the spot. Nemesis2000's console patches did both games:
+   - Halo: the camera setup's bounds rectangle; ours passes a widened
+     rectangle into `sub_0005C5E0`.
+   - Splinter Cell (Unreal Engine 2): one float in the viewport object,
+     its x scale (+0x8C), set to 0.75. The viewport is allocated through
+     the class's table, so the hook is a `recomp_lookup_manual` override of
+     the allocator (`sub_000113A0`) that sets the float on the new object.
 2. **Tell the renderer.** `xd3d_TitleWidescreen(1)` shows the frame 16:9
    and draws the title's 2D squeezed by 0.75 into the middle 4:3, so that
    menus, the HUD and text keep their shape. Frames the CPU wrote (movies)
    stay 4:3. If the title's 2D goes through vertex programs, name their
    pixel-to-clip constant with `xd3d_Title2DConstants(reg)` (Halo: -68,
-   from the beta source's screen, text and widget setup); otherwise only
-   screen-space and flat fixed-function draws count as 2D.
+   from the beta source's screen, text and widget setup). Screen-space and
+   flat fixed-function 2D are found without it (Splinter Cell needed
+   nothing more).
 3. **Remove what was there for 4:3.** Halo's cutscene letterbox bars: its
    rectangle fill is skipped when it returns to the two bar calls (it
    checks the return address; every other caller of the fill is left
@@ -29,9 +36,22 @@ widens what that frame shows, and the renderer stretches it to 16:9
 4. **Fix the exceptions one by one,** found in play. Each needs a capture
    and a small hook; see below.
 
+Optionally, move the HUD's corner pieces out to the 16:9 edges instead of
+keeping the whole HUD in the middle 4:3. The renderer's "HUD at the edges"
+box (`xd3d_HudAtEdges()`) tells the game, and the squeeze leaves a scissor
+at the frame's edges alone so the moved pieces are not clipped. Splinter
+Cell's HUD scripts place corners from the safe-area setting
+`HUD_OFFSET_X` (left at it, right at 640 minus it). The hook lowers every
+script *read* of it by one side bar, (640 / 0.75 − 640) / 2 = 107, in the
+script VM's instance-variable native. The stored value, the menu and the
+profile keep the player's own. Find such a variable in the HUD code and
+shift it where it is read, never where it is stored.
+
 Switch it on from the console setting that titles read at boot
 (`RECOMP_VIDEO=w`, the renderer's Widescreen box), with a game variable to
-turn it off (`HALO_WIDESCREEN=0`).
+turn it off (`HALO_WIDESCREEN=0`, `SC_WIDESCREEN=0`). A title that makes a
+4:3 device whatever the setting shows 4:3 until the game tells the renderer
+otherwise.
 
 ## Which draws the squeeze takes
 
