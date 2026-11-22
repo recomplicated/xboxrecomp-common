@@ -196,13 +196,13 @@ static unsigned s_watch_hits;
 
 /* Debug registers can only be set on a suspended thread, so a helper thread
  * arms them on the guest thread. */
-static DWORD WINAPI watch_arm(LPVOID arg)
+static void watch_arm_thread(HANDLE th)
 {
-    HANDLE th = (HANDLE)arg;
     CONTEXT c;
     int i;
 
-    SuspendThread(th);
+    if (SuspendThread(th) == (DWORD)-1)
+        return;
     memset(&c, 0, sizeof c);
     c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
     GetThreadContext(th, &c);
@@ -214,7 +214,50 @@ static DWORD WINAPI watch_arm(LPVOID arg)
     }
     SetThreadContext(th, &c);
     ResumeThread(th);
+}
+
+static DWORD WINAPI watch_arm(LPVOID arg)
+{
+    watch_arm_thread((HANDLE)arg);
     return 0;
+}
+
+/* XR_WATCH_ALL=1: every thread, not just the guest one, and the threads
+ * created later (rescanned every 10 ms): a write from a worker thread. */
+static DWORD WINAPI watch_all(LPVOID arg)
+{
+    static DWORD armed[1024];
+    int n = 0;
+    DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId();
+
+    (void)arg;
+    for (;;) {
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        THREADENTRY32 te;
+
+        te.dwSize = sizeof te;
+        if (snap != INVALID_HANDLE_VALUE && Thread32First(snap, &te)) {
+            do {
+                int k, seen = 0;
+
+                if (te.th32OwnerProcessID != pid || te.th32ThreadID == me)
+                    continue;
+                for (k = 0; k < n && !seen; k++)
+                    seen = armed[k] == te.th32ThreadID;
+                if (!seen && n < 1024) {
+                    HANDLE th = OpenThread(THREAD_ALL_ACCESS, FALSE, te.th32ThreadID);
+                    if (th) {
+                        watch_arm_thread(th);
+                        CloseHandle(th);
+                    }
+                    armed[n++] = te.th32ThreadID;
+                }
+            } while (Thread32Next(snap, &te));
+        }
+        if (snap != INVALID_HANDLE_VALUE)
+            CloseHandle(snap);
+        Sleep(10);
+    }
 }
 
 static void watch_start(void)
@@ -236,7 +279,10 @@ static void watch_start(void)
     WaitForSingleObject(helper, INFINITE);
     CloseHandle(helper);
     CloseHandle(self);
-    fprintf(stderr, "[WATCH] %d write watchpoint(s) armed\n", s_watch_n);
+    if (getenv("XR_WATCH_ALL") && *getenv("XR_WATCH_ALL") == '1')
+        CloseHandle(CreateThread(NULL, 0, watch_all, NULL, 0, NULL));
+    fprintf(stderr, "[WATCH] %d write watchpoint(s) armed%s\n", s_watch_n,
+            getenv("XR_WATCH_ALL") ? " on every thread" : "");
 }
 
 static int watch_hit(PEXCEPTION_POINTERS ep)

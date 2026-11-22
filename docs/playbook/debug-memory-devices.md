@@ -21,7 +21,10 @@ pushbuffer).
 - Who wrote that value: `XR_WATCH=addr[,addr...]` (hardware watchpoints,
   up to 4, on the guest thread) prints the writing function and the guest
   stack. `XR_POLL=addr[,addr...]` prints each change whichever thread
-  writes it, with the time.
+  writes it, with the time. `XR_WATCH_ALL=1` arms the watchpoints on every
+  thread (rescanned every 10 ms) for a writer on a worker thread. It
+  suspends each new thread briefly to arm it, so use it for one run and
+  read the log, rather than leaving it on.
 - Code zeroing live memory inside an allocation call: the toolkit's memory
   emulation is wrong, not the lifter.
 - One physical address used by two owners: memory model 2 (the default on
