@@ -30,6 +30,16 @@ void xr_defaults_common(int headless)
     /* The software NV2A: without it nothing is drawn. RECOMP_PB_EXEC=0 turns
      * it off for faster boot tracing. */
     xr_default("RECOMP_PB_EXEC", "1", 1);
+    /* The GPU walks the pushbuffer as the DMA engine does, following every
+     * JUMP; the segment scan ended at the first one, so a title replaying
+     * recorded pushbuffers (RunPushBuffer) lost the fence releases after it
+     * and D3D waited for ever (Fable). The walk needs D3D's software methods
+     * trapped: its interrupt handler patches a buffer replayed while still
+     * queued, and its far-fence wait sleeps until one wakes it (Halo's
+     * flips need the traps too). RECOMP_PB_WALK=segment and
+     * RECOMP_PGRAPH_TRAP=0 restore the old behaviour. */
+    xr_default("RECOMP_PB_WALK", "dma", 0);
+    xr_default("RECOMP_PGRAPH_TRAP", "1", 0);
     /* The one-CPU DISPATCH gate: raised-IRQL code and DirectSound's DPC never
      * run together, as on the console. Without it the DPC raced the title's
      * own DirectSound calls: a speech stream stopped (Splinter Cell, 1
