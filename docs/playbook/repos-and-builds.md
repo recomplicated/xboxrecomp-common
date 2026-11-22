@@ -41,8 +41,13 @@ Part of the [recompilation playbook](README.md).
 | environment variables (`RECOMP_*`, `XD3D_*`, `XR_*`) | none |
 
 Batch every change that needs a regen or a full rebuild into one cycle.
-Run regens and full builds in the background; `--parallel 2` keeps the
-machine usable.
+Run regens and full builds in the background. Both use every core at
+below-normal priority, so the machine stays usable: `tools/regen.sh` lowers
+itself (each step inherits it), and `cmake/recomp-game.cmake` writes
+`Directory.Build.rsp` (`-lowPriority`) into the build folder, which
+command-line MSBuild reads; Visual Studio's own build ignores it. An idle
+MSBuild node left over from an older build still shows as normal
+(`/low:false`); it takes no low-priority work.
 
 - Never pipe a build through `grep` or `tail` and trust the exit code: a
   failed build can pass and the next run uses the old exe. After each

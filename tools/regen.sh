@@ -30,6 +30,13 @@
 
 set -uo pipefail
 
+# Below-normal priority, inherited by every step: all the cores, but the rest
+# of the machine comes first (a Windows priority class).
+if [[ -r /proc/$$/winpid ]]; then
+    powershell.exe -NoProfile -NonInteractive -Command \
+        "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass = 'BelowNormal'" >/dev/null 2>&1 || true
+fi
+
 [[ -n "${1:-}" && -n "${GAME_ID:-}" ]] || { echo "usage: GAME_ID=<id> $0 <game repository> [--disasm]"; exit 2; }
 ROOT="$(cd "$1" && pwd -W 2>/dev/null || pwd)" || exit 2
 shift
