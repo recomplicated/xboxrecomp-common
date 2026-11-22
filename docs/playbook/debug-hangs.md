@@ -24,6 +24,11 @@ Part of the [recompilation playbook](README.md).
   so `dd` reads guest memory. Sample a few times. Some screens wait for a
   button with frames stopped (Splinter Cell's Training-complete screen):
   they look frozen and are not.
+- The main thread waits in a worker's idle loop (its stack runs through
+  `bridge_run_thread_inline`; the log says `out of thread stacks`): the
+  toolkit ran a new worker on the creating thread, and that worker never
+  returns. Fable keeps ten workers alive; the pool held 8 until toolkit
+  419e0b0.
 - Never set a breakpoint in the user's running game. The runtime raises
   access violations on purpose, so cdb stops at the first one, and when
   its script ends it quits still attached, which kills the game. Read

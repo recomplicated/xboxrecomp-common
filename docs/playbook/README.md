@@ -75,6 +75,7 @@ before the work it covers.
 | Crash in `pb_walk_segment` | [debug-memory-devices.md](debug-memory-devices.md) |
 | The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |
 | A live session looks hung | [debug-hangs.md](debug-hangs.md) |
+| Main thread stuck in a worker's idle loop | [debug-hangs.md](debug-hangs.md) |
 | A game frozen after a debugger script | [debug-hangs.md](debug-hangs.md) |
 | Hang 1 run in N, survives a level reload | [debug-hangs.md](debug-hangs.md) |
 | Middleware deadlock, damaged movie blocks | [debug-hangs.md](debug-hangs.md) |
