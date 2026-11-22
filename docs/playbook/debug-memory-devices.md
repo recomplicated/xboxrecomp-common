@@ -47,6 +47,13 @@ pushbuffer).
   need): 23 times a second, each leaving a silent gap.
   `RECOMP_APU_SSL_TICK=0` (toolkit 1ee85ef) turns that
   interrupt off; a headless WAV went from 579 holes to none.
+- Pops when a streamed sound pauses, ends or resumes: run
+  `RECOMP_APU_SSL_LOG=<voice>` on that voice first, before building
+  detectors. Halo's dialogue popped at each line's end: the voice replayed
+  an earlier segment from a stale list count until DirectSound paused it.
+  `RECOMP_APU_SSL_ADVANCE=1` (in `xr_defaults_common()`) ends it;
+  a day of panels, probes and I/O timing came first and found nothing the
+  segment log did not show.
 - A loud steady tone: DirectSound's silence buffers are image data, and a
   title can put its own window blocks on the same physical page numbers,
   so the APU read the window instead (Halo, classic model). Memory model 2

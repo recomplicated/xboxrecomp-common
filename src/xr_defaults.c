@@ -43,6 +43,12 @@ void xr_defaults_common(int headless)
      * RECOMP_FLIP_PACING=0 runs unpaced; RECOMP_VBLANK=0 turns vblanks off. */
     xr_default("RECOMP_VBLANK", "paced", 0);
     xr_default("RECOMP_FLIP_PACING", "1", 0);
+    /* A stream voice goes on through an empty segment list and never replays
+     * one it has played, as DirectSound expects. Under the toolkit's default
+     * (xemu's rule) a late packet put Burnout 3's movie stream out of step for
+     * good, and Halo's dialogue popped at each line's end on a replayed
+     * segment. RECOMP_APU_SSL_ADVANCE=0 restores xemu's rule. */
+    xr_default("RECOMP_APU_SSL_ADVANCE", "1", 0);
     /* The NV2A ack thread sleeps between kickoffs instead of polling (a core
      * down to 5-12%, no cost). Read by the toolkit's nv2a-ack-thread branch;
      * a toolkit without it ignores the variable. */
