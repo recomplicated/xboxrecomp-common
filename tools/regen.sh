@@ -36,6 +36,7 @@
 #                  functions become chunks MSVC optimises; 0 leaves them whole
 #   PYTHON         python interpreter, default "py -3"
 #   ALLOW_TOOLKIT_MISMATCH=1  run even if the toolkit is not at TOOLKIT_COMMIT
+#   RECOMP_EXTRA_ARGS  more translator flags, split on spaces (--back-edge-yield)
 
 set -uo pipefail
 
@@ -139,7 +140,8 @@ echo "==> abi_analysis"
     --output-dir "$OUT/abi" | tail -1) || exit 1
 
 echo "==> recomp"
-(cd "$RECOMP" && "${PY[@]}" -m tools.recomp "$XBE" --all --split 1000 --split-functions "$SPLIT" \
+read -r -a EXTRA <<< "${RECOMP_EXTRA_ARGS:-}"
+(cd "$RECOMP" && "${PY[@]}" -m tools.recomp "$XBE" --all --split 1000 --split-functions "$SPLIT" "${EXTRA[@]}" \
     --disasm-dir  "$OUT/disasm" \
     --func-id-dir "$OUT/func_id" \
     --abi-dir     "$OUT/abi" \
