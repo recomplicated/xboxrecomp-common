@@ -27,6 +27,13 @@ endif()
 set(XR_COMPILE_JOBS "${_xr_default_jobs}" CACHE STRING
     "Parallel cl.exe processes for the recompiled sources (/MP<n>)")
 
+# Command-line MSBuild reads Directory.Build.rsp next to the solution: builds
+# run at below-normal priority, so they keep every core but yield to the rest
+# of the machine.
+if(CMAKE_GENERATOR MATCHES "Visual Studio")
+    file(WRITE "${CMAKE_BINARY_DIR}/Directory.Build.rsp" "-lowPriority\n")
+endif()
+
 # Diagnostics. Project-wide: the runtime libraries define the loggers only
 # when built with the same definition.
 option(XR_ABI_CHECK "Report lifted functions that clobber callee-saved registers" OFF)
