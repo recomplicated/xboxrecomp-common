@@ -11,6 +11,13 @@ pushbuffer).
   `build/xr/disasm/asm/*.asm`, identify the table or global feeding it.
 - Wrong data at a crash: `XR_PEEK=addr,*addr` dumps it. Heap and stack
   addresses are the same across runs, so reuse them.
+- A file the title says is missing, with no failed open or probe in the
+  log (`RECOMP_MISSING_FILES=all`): the bridge refused the path's buffer
+  before looking. Follow the error's throw back to the caller's arguments
+  (the stack above a C++ throw survives it) and check where the string
+  lives. Fable's `File does not exist` came from a heap above the mirrors
+  (`RECOMP_EXT_VMA`), which the bridge did not count as mapped until
+  toolkit d21a16a.
 - Who wrote that value: `XR_WATCH=addr[,addr...]` (hardware watchpoints,
   up to 4, on the guest thread) prints the writing function and the guest
   stack. `XR_POLL=addr[,addr...]` prints each change whichever thread

@@ -64,6 +64,7 @@ before the work it covers.
 | `[ICALL] Failed to resolve VA` | [debug-lifting.md](debug-lifting.md) |
 | `RtlRaiseException ... code=0xE06D7363`, then a crash | [debug-lifting.md](debug-lifting.md) |
 | Garbled string or path | [debug-memory-devices.md](debug-memory-devices.md) |
+| A title says a file is missing, nothing failed in the log | [debug-memory-devices.md](debug-memory-devices.md) |
 | Wrong data at a crash; who wrote a value | [debug-memory-devices.md](debug-memory-devices.md) |
 | Input works in menus but not in a level | [debug-memory-devices.md](debug-memory-devices.md) |
 | Any audio glitch: where to start, marking it | [debug-memory-devices.md](debug-memory-devices.md) |
