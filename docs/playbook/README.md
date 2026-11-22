@@ -58,10 +58,12 @@ before the work it covers.
 | A scripted menu run lands somewhere else | [running.md](running.md) |
 | Sound breaks up while logging from PowerShell | [running.md](running.md) |
 | Logs unreadable (binary bytes, UTF-16) | [running.md](running.md) |
+| A crash log whose last lines blame the newest code | [running.md](running.md) |
 | A new seed has no effect | [debug-lifting.md](debug-lifting.md) |
 | `[ABI]` report, a register changes across a call | [debug-lifting.md](debug-lifting.md) |
 | Unresolved call targets after a regen | [debug-lifting.md](debug-lifting.md) |
 | `[ICALL] Failed to resolve VA` | [debug-lifting.md](debug-lifting.md) |
+| `[ICALL] Failed to resolve VA` inside a lifted function (a missed switch arm) | [debug-lifting.md](debug-lifting.md) |
 | `RtlRaiseException ... code=0xE06D7363`, then a crash | [debug-lifting.md](debug-lifting.md) |
 | Garbled string or path | [debug-memory-devices.md](debug-memory-devices.md) |
 | A title says a file is missing, nothing failed in the log | [debug-memory-devices.md](debug-memory-devices.md) |
@@ -82,6 +84,7 @@ before the work it covers.
 | Movies stall before their end, sound looping | [debug-hangs.md](debug-hangs.md) |
 | The first Present never returns (early XDK) | [debug-hangs.md](debug-hangs.md) |
 | Frozen with sound playing, main thread in `BlockOnTime` | [debug-hangs.md](debug-hangs.md) |
+| Freeze after minutes in a lock-free protocol a thread shares with an interrupt | [debug-hangs.md](debug-hangs.md) |
 | Frame rate drops at a spot | [debug-performance.md](debug-performance.md) |
 | Slow GPU frames right after a movie or menu | [debug-performance.md](debug-performance.md) |
 | Main thread waiting in `RtlEnterCriticalSection` | [debug-performance.md](debug-performance.md) |

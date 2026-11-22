@@ -63,6 +63,10 @@ Part of the [recompilation playbook](README.md).
 - Logs contain binary bytes: read them with `grep -a`, dedupe repeated
   lines with `awk '!s[$0]++'`. PowerShell 5.1's `>` writes UTF-16; convert
   with `iconv -f UTF-16LE -t UTF-8` before grepping.
+- Read a crash log from the first anomaly, not from its end. After a
+  `[CRASH]` the crashed thread sits in the handler and later lines are
+  effects (Fable's ended in "no safe point" lines that blamed the newest
+  code); search back for the first `[ICALL]`, `[ABI]` or `[UNIMPL]` line.
 - Frame dumps are BMP; convert to PNG to view them (PowerShell:
   `[System.Drawing.Image]::FromFile(...).Save(..., [System.Drawing.Imaging.ImageFormat]::Png)`).
   They are game data: keep them out of every repository.

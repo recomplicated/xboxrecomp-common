@@ -41,6 +41,18 @@ Part of the [recompilation playbook](README.md).
 
 ## Host parallelism
 
+- A freeze after many minutes in a lock-free XDK protocol that a thread and
+  an interrupt routine share (a `cmpxchg` on one side, a plain read and
+  write on the other): on the console no thread runs while the routine
+  does; here the routine runs on another host thread. Fable's D3D patch
+  list froze the game after 8.5 minutes that way. `RECOMP_IRQ_EXCLUSIVE=1`
+  (toolkit branch `irq-exclusive`, with the gate) stops the guest threads
+  for each ISR and DPC; it needs code lifted with `--back-edge-yield`
+  (`RECOMP_EXTRA_ARGS` for `regen.sh`). A title's own `cli` lock must call
+  `xbox_GuestInterruptsOff`/`On`, and its direct calls into host code that
+  can block `xbox_GuestHostCallEnter`/`Leave`, or a stopped thread holds what
+  a routine needs. The `[IRQ] exclusive` summary line counts the stops; a
+  "no safe point" line names a thread that never stops.
 - Intermittent hang that survives a level reload but not a relaunch (a
   scripted scene waiting, a sound that never ends): suspect host
   parallelism. Try `RECOMP_DISPATCH_GATE=1`, which serialises DPCs and
