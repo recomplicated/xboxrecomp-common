@@ -59,6 +59,7 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `RECOMP_DISPATCH_GATE=1` | One CPU, as on the console. Without it DirectSound's DPC races the title: a speech stream stopped (Splinter Cell, 1 run in 8), StopEx waited for ever (Burnout 3). | all |
 | `RECOMP_VBLANK=paced` | 60 Hz vblanks. Unset means none at all; the gate does not turn them on. Without them BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX), and XDK 3925's Present waits for ever (Halo). | all |
 | `RECOMP_FLIP_PACING=1` | Holds each flip to the title's presentation interval; needs `RECOMP_VBLANK`. Without it the title runs at the monitor's rate (DOAX's attract mode, Burnout 3 in fast forward). | all (Splinter Cell and MechAssault 30 fps in play; Halo keeps its own 30 fps limiter) |
+| `RECOMP_APU_SSL_ADVANCE=1` | A stream voice goes on through an empty segment list and never replays one it has played. Without it a late packet put a movie stream out of step for good (Burnout 3's attract trailer, XDK 5849), and Halo's dialogue popped at each line's end (XDK 3911). | all |
 | `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
 
 Not set yet: `RECOMP_VIDEO` += `p`, 480p in the console's video settings
@@ -73,7 +74,6 @@ before `xr_defaults_common()`:
 |---|---|
 | `RECOMP_APU_SSL_TICK=0` | XDK 3911 DirectSound (Halo) resets the APU at every sample-limit interrupt; XDK 5849 needs the interrupt to finish initialising. |
 | `RECOMP_PGRAPH_TRAP=1` | XDK 3925 D3D (Halo) flips through a trapped software method. |
-| `RECOMP_APU_SSL_ADVANCE=1` | A stream voice that runs dry drops out at every packet after (Burnout 3's attract trailer, XDK 5849). |
 | `RECOMP_ASYNC_IO=1` | A loader that waits for a pending read (MechAssault's cache streamer: the menu stayed empty). The console's behaviour; not yet tried on the other titles. |
 
 `RECOMP_ACK_SLEEP=1` is set in every game for the `nv2a-ack-thread`

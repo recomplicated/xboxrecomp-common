@@ -67,6 +67,7 @@ before the work it covers.
 | Input works in menus but not in a level | [debug-memory-devices.md](debug-memory-devices.md) |
 | Garbage or buzzing audio | [debug-memory-devices.md](debug-memory-devices.md) |
 | Holes, crackle or a steady tone in the sound | [debug-memory-devices.md](debug-memory-devices.md) |
+| Pops when a streamed sound ends, pauses or resumes | [debug-memory-devices.md](debug-memory-devices.md) |
 | Crash in `pb_walk_segment` | [debug-memory-devices.md](debug-memory-devices.md) |
 | The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |
 | A live session looks hung | [debug-hangs.md](debug-hangs.md) |
