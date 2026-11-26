@@ -81,6 +81,21 @@ class PrePushTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('over 1 MB', err)
 
+    def test_allow_list_lifts_the_size_limit_for_its_paths_only(self):
+        big = b'x' * (1024 * 1024 + 1)
+        head = self.commit({'src/shaders.h': big, 'src/other.h': big, 'runs/big.bmp': big})
+        with open(os.path.join(self.repo, '.git', 'pre-push-allow'), 'wb') as f:
+            f.write(b'src/shaders.h\nruns/big.bmp\n')
+        code, err = self.push(head, self.base)
+        self.assertEqual(code, 1)
+        self.assertIn('src/shaders.h (1048577 bytes) is over 1 MB, allowed', err)
+        self.assertNotIn('adds src/shaders.h', err)
+        self.assertIn('adds src/other.h (1048577 bytes, over 1 MB)', err)
+        self.assertIn('adds runs/big.bmp (blocked path or type)', err)
+        self.git('reset', '-q', '--hard', self.base)
+        head = self.commit({'src/shaders.h': big})
+        self.assertEqual(self.push(head, self.base)[0], 0)
+
     def test_branch_delete_and_bypass(self):
         self.assertEqual(self.push(ZERO, self.base)[0], 0)
         head = self.commit({'default.xbe': 'x'})

@@ -9,6 +9,11 @@
 # adds or changes, and each file's size. Refused: disc images, executables, game asset formats,
 # generated C, the runtime folders (runs, saves, captures) and any file over 1 MB.
 # SKIP_GAME_DATA_CHECK=1 bypasses it; only do that after reading what it refused.
+#
+# A file of your own that is over 1 MB (generated shader code, say) goes in the repository's
+# allow list instead: .git/pre-push-allow, one path a line, exactly as the refusal printed it.
+# The list lifts the size limit for those paths only, never the path and type rules, and is
+# not part of any commit, so a push cannot add to it.
 
 [ "$SKIP_GAME_DATA_CHECK" = 1 ] && exit 0
 
@@ -17,6 +22,7 @@ max=1048576
 # game/ only at the top, where a project would keep its unpacked disc; a source folder of that
 # name deeper down is code.
 bad_path='(^|/)(gen|runs|saves|extracted|dumps|bin)/|^game/|\.(iso|xiso|xbe|xbx|exe|dll|pdb|bik|xmv|xwb|xsb|wma|wav|ogg|lin|utx|ukx|usx|uax|unr|u|bsp|umd|sav|xsv|bmp|png|jpg|dmp|img)$'
+allow=$(git rev-parse --git-common-dir)/pre-push-allow
 report=$(mktemp) || exit 1
 trap 'rm -f "$report"' EXIT
 
@@ -39,6 +45,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
             fi
             size=$(git cat-file -s "$blob" 2>/dev/null || echo 0)
             if [ "$size" -gt "$max" ]; then
+                if [ -f "$allow" ] && grep -qxF -- "$path" "$allow"; then
+                    echo "pre-push: $path ($size bytes) is over 1 MB, allowed by $allow" >&2
+                    continue
+                fi
                 echo "pre-push: $(git log -1 --format=%h "$c") adds $path ($size bytes, over 1 MB)"
             fi
         done
