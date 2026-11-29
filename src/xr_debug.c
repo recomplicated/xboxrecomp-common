@@ -6,6 +6,7 @@
  */
 #include <windows.h>
 #include <dbghelp.h>
+#include <tlhelp32.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -136,6 +137,8 @@ static uint32_t other_thread_tls_u32(HANDLE th, const uint32_t *mine)
     if (!query || query(th, 0, &tbi, sizeof tbi, NULL) != 0)
         return 0;
     its_tls = *(char ***)((char *)tbi.TebBaseAddress + 0x58);
+    if (!its_tls || !its_tls[_tls_index])
+        return 0;
     return *(const uint32_t *)(its_tls[_tls_index]
                                + ((const char *)mine - mine_tls[_tls_index]));
 }
@@ -374,6 +377,128 @@ static DWORD WINAPI shots(LPVOID arg)
     }
 }
 
+/* ── XR_FREEZE_DUMP ───────────────────────────────────────────────────── */
+
+/* The toolkit's flip count. An older toolkit lacks it: the linker then takes
+ * the stand-in below, and the watcher says so instead of starting. */
+extern uint32_t nv2a_pb_flip_count(void);
+uint32_t xr_no_flip_count(void) { return 0; }
+#pragma comment(linker, "/alternatename:nv2a_pb_flip_count=xr_no_flip_count")
+
+#define FREEZE_THREADS 256
+static DWORD s_fz_tid[FREEZE_THREADS];
+static HANDLE s_fz_th[FREEZE_THREADS];
+static CONTEXT s_fz_ctx[FREEZE_THREADS];
+static uint32_t s_fz_esp[FREEZE_THREADS];
+static int s_fz_ok[FREEZE_THREADS];
+
+static int host_readable(DWORD64 p, SIZE_T n)
+{
+    MEMORY_BASIC_INFORMATION m;
+    if (!VirtualQuery((LPCVOID)(uintptr_t)p, &m, sizeof m) || m.State != MEM_COMMIT
+            || (m.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
+        return 0;
+    return p + n <= (DWORD64)(uintptr_t)m.BaseAddress + m.RegionSize;
+}
+
+/* The host stack from saved registers; every read is checked first, since a
+ * fault here would reach the handler above as a crash. */
+static void freeze_walk(CONTEXT c)
+{
+    int i;
+    for (i = 0; i < 32 && c.Rip; i++) {
+        DWORD64 base = 0, frame = 0;
+        PRUNTIME_FUNCTION f;
+        PVOID data = NULL;
+
+        xr_print_host_symbol((void *)(uintptr_t)c.Rip);
+        if (!host_readable(c.Rsp, 512))
+            break;
+        f = RtlLookupFunctionEntry(c.Rip, &base, NULL);
+        if (!f) {                       /* a leaf: the return address is on top */
+            c.Rip = *(DWORD64 *)(uintptr_t)c.Rsp;
+            c.Rsp += 8;
+        } else {
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, f, &c, &data, &frame, NULL);
+        }
+    }
+}
+
+/* Each thread is suspended only to read its registers and guest esp; nothing
+ * is allocated, printed or looked up meanwhile (it may hold the heap's or
+ * stderr's lock). The stacks are walked afterwards, so a running thread shows
+ * where it was; a stuck one shows the same either way. */
+static void freeze_dump(uint32_t flips, unsigned secs)
+{
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    THREADENTRY32 te;
+    DWORD me = GetCurrentThreadId(), pid = GetCurrentProcessId();
+    int n = 0, i;
+
+    if (snap == INVALID_HANDLE_VALUE)
+        return;
+    te.dwSize = sizeof te;
+    if (Thread32First(snap, &te)) {
+        do {
+            if (te.th32OwnerProcessID != pid || te.th32ThreadID == me || n == FREEZE_THREADS)
+                continue;
+            s_fz_th[n] = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT
+                                    | THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
+            if (s_fz_th[n])
+                s_fz_tid[n++] = te.th32ThreadID;
+        } while (Thread32Next(snap, &te));
+    }
+    CloseHandle(snap);
+
+    for (i = 0; i < n; i++) {
+        s_fz_ok[i] = 0;
+        if (SuspendThread(s_fz_th[i]) == (DWORD)-1)
+            continue;
+        s_fz_ctx[i].ContextFlags = CONTEXT_FULL;
+        s_fz_ok[i] = GetThreadContext(s_fz_th[i], &s_fz_ctx[i]) != 0;
+        s_fz_esp[i] = other_thread_tls_u32(s_fz_th[i], &g_esp);
+        ResumeThread(s_fz_th[i]);
+    }
+
+    fprintf(stderr, "[FREEZE] no flip for %u s (%u so far); every thread's stack:\n",
+            secs, flips);
+    for (i = 0; i < n; i++) {
+        if (s_fz_ok[i]) {
+            fprintf(stderr, "[FREEZE] thread %lu\n", s_fz_tid[i]);
+            freeze_walk(s_fz_ctx[i]);
+            if (s_fz_esp[i])
+                xr_print_guest_stack_at(s_fz_esp[i]);
+        }
+        CloseHandle(s_fz_th[i]);
+    }
+    fprintf(stderr, "[FREEZE] end\n");
+    fflush(stderr);
+}
+
+/* Armed by the first flip, so a long boot before it prints nothing; then one
+ * dump per stall of `secs` seconds. */
+static DWORD WINAPI freeze_watcher(LPVOID arg)
+{
+    unsigned secs = (unsigned)(uintptr_t)arg;
+    uint32_t seen = 0;
+    ULONGLONG since = GetTickCount64();
+    int dumped = 0;
+
+    for (;;) {
+        uint32_t f;
+        Sleep(500);
+        f = nv2a_pb_flip_count();
+        if (f != seen) {
+            seen = f;
+            since = GetTickCount64();
+            dumped = 0;
+        } else if (f && !dumped && GetTickCount64() - since >= secs * 1000ull) {
+            freeze_dump(f, secs);
+            dumped = 1;
+        }
+    }
+}
+
 /* ── The exception handler ────────────────────────────────────────────── */
 
 static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
@@ -449,4 +574,11 @@ void xr_debug_start(void)
         start_thread(peek_at, (unsigned)atoi(v));
     if ((v = getenv("XR_SHOTS")) != NULL && atoi(v) > 0)
         start_thread(shots, (unsigned)atoi(v));
+    if ((v = getenv("XR_FREEZE_DUMP")) != NULL && atoi(v) > 0) {
+        if (nv2a_pb_flip_count == xr_no_flip_count)
+            fprintf(stderr, "[FREEZE] XR_FREEZE_DUMP ignored: this toolkit has no"
+                            " nv2a_pb_flip_count\n");
+        else
+            start_thread(freeze_watcher, atoi(v) > 1 ? (unsigned)atoi(v) : 3u);
+    }
 }

@@ -27,6 +27,10 @@
  *                        its hottest generated functions
  *   XR_SHOTS=N           every N seconds, save the software GPU's frame to
  *                        runs/shots/fNNN.bmp (needs the window)
+ *   XR_FREEZE_DUMP=N     once frames have started, when no flip comes for N
+ *                        seconds (1: 3 s), print every thread's host stack and
+ *                        guest stack, once per stall (a long load prints one
+ *                        too); needs the toolkit's nv2a_pb_flip_count
  */
 #ifndef XR_DEBUG_H
 #define XR_DEBUG_H

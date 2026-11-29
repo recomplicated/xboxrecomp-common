@@ -8,6 +8,10 @@ Part of the [recompilation playbook](README.md).
   prints the main thread's hottest generated functions; read that
   function's disassembly. A spin on a device field is a missing hardware
   hand-off (fence, frame counter), not a lifter bug.
+- A hang the user hits in play, 1 run in N: have them play with
+  `XR_FREEZE_DUMP=1`. When no flip comes for 3 s it prints every thread's
+  host and guest stack, with no debugger attached. The stuck thread is often
+  not the main one (DOAX: a middleware server thread).
 - A live session looks hung: attach before theorising. `cdbX64 -pv -p
   <pid> -y <bin dir>` (WinDbg's console debugger); `~*kn` names the
   generated functions per thread, `x <game>!g_esp` shows the current
