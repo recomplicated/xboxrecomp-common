@@ -57,10 +57,16 @@ void xr_defaults_common(int headless)
      * the network stack starts at boot (Burnout 3's DHCP held its loading
      * screen 10 s). RECOMP_ETH_LINK=1 reports the link. */
     xr_default("RECOMP_ETH_LINK", "0", 0);
+#ifdef XR_NO_D3D
+    /* The toolkit's pushbuffer Vulkan renderer (a game without common/d3d).
+     * RECOMP_NV2A_VK=0 turns it off. */
+    xr_default("RECOMP_NV2A_VK", "1", 0);
+#else
     /* The Vulkan renderer (common/d3d). XD3D_RENDERER=nv2a (any other value)
      * draws with the toolkit's software executor, the reference; so does a
      * machine where Vulkan does not come up. */
     xr_default("XD3D_RENDERER", "vk", 0);
+#endif
     if (!headless)
         xr_default("RECOMP_FB_WINDOW", "1", 1);
 }

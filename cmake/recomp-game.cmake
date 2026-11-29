@@ -6,7 +6,8 @@
 # passes its generated sources to xr_generated_sources().
 #
 # The game repository (XR_GAME_ROOT, default CMAKE_SOURCE_DIR) holds
-# TOOLKIT_COMMIT and the renderer as the submodule common/d3d. The toolkit,
+# TOOLKIT_COMMIT and, if it uses it, the renderer as the submodule common/d3d;
+# without it the toolkit's pushbuffer Vulkan renderer is built. The toolkit,
 # deps/ (Vulkan headers, glslang) and extracted/ (unpacked discs) sit next to
 # it; the cache variables below move them.
 
@@ -87,6 +88,37 @@ if(NOT MSVC)
     add_compile_options(-ffp-contract=off)
 endif()
 
+# Vulkan headers only: the loader (vulkan-1.dll) comes with the GPU driver and
+# is opened at run time.
+set(XR_VULKAN_INCLUDE_DIR "${XR_GAME_ROOT}/../deps/vulkan/include" CACHE PATH
+    "Vulkan-Headers include directory")
+if(NOT EXISTS "${XR_VULKAN_INCLUDE_DIR}/vulkan/vulkan.h")
+    message(FATAL_ERROR "No Vulkan headers at ${XR_VULKAN_INCLUDE_DIR}: "
+                        "clone https://github.com/KhronosGroup/Vulkan-Headers and set XR_VULKAN_INCLUDE_DIR")
+endif()
+
+# The renderer: common/d3d (Direct3D-level) when the game has that submodule,
+# else the toolkit's pushbuffer Vulkan renderer, with Dear ImGui from deps/ for
+# its menu (F1) and panel (F10).
+set(XR_D3D_DIR "${XR_GAME_ROOT}/common/d3d")
+set(XR_HAVE_D3D OFF)
+if(EXISTS "${XR_GAME_ROOT}/.gitmodules")
+    file(STRINGS "${XR_GAME_ROOT}/.gitmodules" _xr_d3d_module REGEX "path = common/d3d$")
+    if(_xr_d3d_module)
+        set(XR_HAVE_D3D ON)
+    endif()
+endif()
+if(NOT XR_HAVE_D3D)
+    set(XBOXRECOMP_NV2A_VK ON CACHE BOOL "Build the Vulkan rasteriser for the pushbuffer executor" FORCE)
+    set(XBOXRECOMP_VULKAN_INCLUDE "${XR_VULKAN_INCLUDE_DIR}" CACHE PATH "Folder with vulkan/vulkan_core.h")
+    set(XBOXRECOMP_IMGUI "${XR_GAME_ROOT}/../deps/imgui" CACHE PATH "Dear ImGui's folder, for the panel and the menu")
+    if(NOT EXISTS "${XBOXRECOMP_IMGUI}/imgui.h")
+        message(FATAL_ERROR "No Dear ImGui at ${XBOXRECOMP_IMGUI}: "
+                            "clone https://github.com/ocornut/imgui (v1.93.0) there or set XBOXRECOMP_IMGUI")
+    endif()
+    add_compile_definitions(XR_NO_D3D)
+endif()
+
 add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 
 # Debug info inside the objects of the runtime libraries most often on a crash
@@ -100,18 +132,13 @@ if(MSVC)
 endif()
 
 # ── The renderer (common/d3d, its own repository: xbox-d3d-vulkan) ──
-set(XR_D3D_DIR "${XR_GAME_ROOT}/common/d3d")
-if(NOT EXISTS "${XR_D3D_DIR}/vk_backend.cpp")
+if(NOT XR_HAVE_D3D)
+    set(XR_D3D_SOURCES "")
+    set(XR_D3D_INCLUDES "")
+    set(XR_GLSLANG_LIBS "")
+elseif(NOT EXISTS "${XR_D3D_DIR}/vk_backend.cpp")
     message(FATAL_ERROR "common/d3d is empty: run git submodule update --init")
-endif()
-# Vulkan headers only: the loader (vulkan-1.dll) comes with the GPU driver and
-# is opened at run time.
-set(XR_VULKAN_INCLUDE_DIR "${XR_GAME_ROOT}/../deps/vulkan/include" CACHE PATH
-    "Vulkan-Headers include directory")
-if(NOT EXISTS "${XR_VULKAN_INCLUDE_DIR}/vulkan/vulkan.h")
-    message(FATAL_ERROR "No Vulkan headers at ${XR_VULKAN_INCLUDE_DIR}: "
-                        "clone https://github.com/KhronosGroup/Vulkan-Headers and set XR_VULKAN_INCLUDE_DIR")
-endif()
+else()
 # glslang (HLSL -> SPIR-V at run time), built static with MSVC from source by
 # common/d3d/tools/build-glslang.ps1.
 set(XR_GLSLANG_DIR "${XR_GAME_ROOT}/../deps/glslang-msvc" CACHE PATH
@@ -125,6 +152,7 @@ set(XR_GLSLANG_LIBS glslang MachineIndependent GenericCodeGen OSDependent SPIRV 
 include(${XR_D3D_DIR}/xd3d.cmake)
 set(XR_D3D_SOURCES ${XD3D_SOURCES})
 set(XR_D3D_INCLUDES ${XD3D_INCLUDES} ${XR_VULKAN_INCLUDE_DIR} ${XR_GLSLANG_DIR}/include)
+endif()
 
 # ── Shared debugging support and defaults (src/xr_debug.c, xr_defaults.c) ──
 # Compiled into the game, which supplies the toolkit's include directories.

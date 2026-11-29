@@ -9,6 +9,7 @@
 #   abi_analysis  calling convention / params / return type
 #   recomp        emits C into src/recomp/gen (gitignored)
 #   d3d hooks     names the XDK Direct3D functions, hooks the renderer in
+#                 (only for a game with common/d3d)
 #
 # Nothing produced here is committed: everything is rebuilt from the XBE.
 # Runs offline.
@@ -16,7 +17,7 @@
 # Usage: tools/regen.sh <game repository> [--disasm]
 #
 # The game repository holds TOOLKIT_COMMIT, config/seed_functions.json,
-# src/recomp/recomp_manual.c and the renderer at common/d3d.
+# src/recomp/recomp_manual.c and, if it uses it, the renderer at common/d3d.
 #
 # Environment:
 #   GAME_ID        required: the disc's folder name under EXTRACTED_DIR
@@ -106,6 +107,12 @@ if [ $st -ne 0 ]; then
     echo "!! recomp failed (status $st) -- gen/ is now STALE" >&2
     tail -25 "$OUT/recomp.log" >&2
     exit $st
+fi
+if [[ ! -f "$ROOT/common/d3d/tools/take_d3d.py" ]]; then
+    # The toolkit's pushbuffer renderer draws what the title's own D3D sends.
+    rm -f "$GEN/recomp_d3d_hooks.c" "$GEN/d3d_funcs.h"
+    echo "==> no common/d3d: no D3D hooks. Now: cmake --build build --config Release"
+    exit 0
 fi
 echo "==> d3d hooks"
 # Name the XDK Direct3D functions (XbSymbolDatabase's signatures, read as
