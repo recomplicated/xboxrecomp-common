@@ -61,6 +61,7 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `RECOMP_FLIP_PACING=1` | Holds each flip to the title's presentation interval; needs `RECOMP_VBLANK`. Without it the title runs at the monitor's rate (DOAX's attract mode, Burnout 3 in fast forward). | all (Splinter Cell and MechAssault 30 fps in play; Halo keeps its own 30 fps limiter) |
 | `RECOMP_APU_SSL_ADVANCE=1` | A stream voice goes on through an empty segment list and never replays one it has played. Without it a late packet put a movie stream out of step for good (Burnout 3's attract trailer, XDK 5849), and Halo's dialogue popped at each line's end (XDK 3911). | all |
 | `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
+| `XR_FREEZE_DUMP=1` | Every thread's stack when no flip comes for 3 s, so a 1-in-N hang in play leaves its cause in the log. Costs a 500 ms poll of one counter. | all |
 
 Not set yet: `RECOMP_VIDEO` += `p`, 480p in the console's video settings
 (add the letter to the value: the renderer writes `w` there before `main()`

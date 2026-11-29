@@ -57,6 +57,10 @@ void xr_defaults_common(int headless)
      * the network stack starts at boot (Burnout 3's DHCP held its loading
      * screen 10 s). RECOMP_ETH_LINK=1 reports the link. */
     xr_default("RECOMP_ETH_LINK", "0", 0);
+    /* Every thread's stack when flips stop for 3 s (xr_debug.c), so a rare
+     * hang in play leaves its cause in the log; a 500 ms poll of one counter.
+     * XR_FREEZE_DUMP=0 turns it off. */
+    xr_default("XR_FREEZE_DUMP", "1", 0);
 #ifdef XR_NO_D3D
     /* The toolkit's pushbuffer Vulkan renderer (a game without common/d3d).
      * RECOMP_NV2A_VK=0 turns it off. */
