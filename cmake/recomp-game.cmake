@@ -1,15 +1,13 @@
-# The build setup every game shares: the pinned xboxrecomp toolkit, the
-# Direct3D-level Vulkan renderer and the shared debugging support. A game's
+# The build setup every game shares: the pinned xboxrecomp toolkit with its
+# pushbuffer Vulkan renderer, and the shared debugging support. A game's
 # CMakeLists.txt includes this after project(), then adds its executable with
-# XR_D3D_SOURCES and XR_DEBUG_SOURCES, includes XR_D3D_INCLUDES and
-# XR_DEBUG_INCLUDE_DIR, links XR_GLSLANG_LIBS from XR_GLSLANG_DIR/lib, and
-# passes its generated sources to xr_generated_sources().
+# XR_DEBUG_SOURCES, includes XR_DEBUG_INCLUDE_DIR, and passes its generated
+# sources to xr_generated_sources().
 #
 # The game repository (XR_GAME_ROOT, default CMAKE_SOURCE_DIR) holds
-# TOOLKIT_COMMIT and, if it uses it, the renderer as the submodule common/d3d;
-# without it the toolkit's pushbuffer Vulkan renderer is built. The toolkit,
-# deps/ (Vulkan headers, glslang) and extracted/ (unpacked discs) sit next to
-# it; the cache variables below move them.
+# TOOLKIT_COMMIT. The toolkit, deps/ (Vulkan headers, Dear ImGui) and
+# extracted/ (unpacked discs) sit next to it; the cache variables below move
+# them.
 
 if(NOT DEFINED XR_GAME_ROOT)
     set(XR_GAME_ROOT "${CMAKE_SOURCE_DIR}")
@@ -123,26 +121,14 @@ if(NOT EXISTS "${XR_VULKAN_INCLUDE_DIR}/vulkan/vulkan.h")
                         "clone https://github.com/KhronosGroup/Vulkan-Headers and set XR_VULKAN_INCLUDE_DIR")
 endif()
 
-# The renderer: common/d3d (Direct3D-level) when the game has that submodule,
-# else the toolkit's pushbuffer Vulkan renderer, with Dear ImGui from deps/ for
-# its menu (F1) and panel (F10).
-set(XR_D3D_DIR "${XR_GAME_ROOT}/common/d3d")
-set(XR_HAVE_D3D OFF)
-if(EXISTS "${XR_GAME_ROOT}/.gitmodules")
-    file(STRINGS "${XR_GAME_ROOT}/.gitmodules" _xr_d3d_module REGEX "path = common/d3d$")
-    if(_xr_d3d_module)
-        set(XR_HAVE_D3D ON)
-    endif()
-endif()
-if(NOT XR_HAVE_D3D)
-    set(XBOXRECOMP_NV2A_VK ON CACHE BOOL "Build the Vulkan rasteriser for the pushbuffer executor" FORCE)
-    set(XBOXRECOMP_VULKAN_INCLUDE "${XR_VULKAN_INCLUDE_DIR}" CACHE PATH "Folder with vulkan/vulkan_core.h")
-    set(XBOXRECOMP_IMGUI "${XR_GAME_ROOT}/../deps/imgui" CACHE PATH "Dear ImGui's folder, for the panel and the menu")
-    if(NOT EXISTS "${XBOXRECOMP_IMGUI}/imgui.h")
-        message(FATAL_ERROR "No Dear ImGui at ${XBOXRECOMP_IMGUI}: "
-                            "clone https://github.com/ocornut/imgui (v1.93.0) there or set XBOXRECOMP_IMGUI")
-    endif()
-    add_compile_definitions(XR_NO_D3D)
+# The toolkit's pushbuffer Vulkan renderer, with Dear ImGui from deps/ for its
+# menu (F1) and panel (F10).
+set(XBOXRECOMP_NV2A_VK ON CACHE BOOL "Build the Vulkan rasteriser for the pushbuffer executor" FORCE)
+set(XBOXRECOMP_VULKAN_INCLUDE "${XR_VULKAN_INCLUDE_DIR}" CACHE PATH "Folder with vulkan/vulkan_core.h")
+set(XBOXRECOMP_IMGUI "${XR_GAME_ROOT}/../deps/imgui" CACHE PATH "Dear ImGui's folder, for the panel and the menu")
+if(NOT EXISTS "${XBOXRECOMP_IMGUI}/imgui.h")
+    message(FATAL_ERROR "No Dear ImGui at ${XBOXRECOMP_IMGUI}: "
+                        "clone https://github.com/ocornut/imgui (v1.93.0) there or set XBOXRECOMP_IMGUI")
 endif()
 
 add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
@@ -155,29 +141,6 @@ if(MSVC)
             target_compile_options(${_lib} PRIVATE /Z7)
         endif()
     endforeach()
-endif()
-
-# ── The renderer (common/d3d, its own repository: xbox-d3d-vulkan) ──
-if(NOT XR_HAVE_D3D)
-    set(XR_D3D_SOURCES "")
-    set(XR_D3D_INCLUDES "")
-    set(XR_GLSLANG_LIBS "")
-elseif(NOT EXISTS "${XR_D3D_DIR}/vk_backend.cpp")
-    message(FATAL_ERROR "common/d3d is empty: run git submodule update --init")
-else()
-# glslang (HLSL -> SPIR-V at run time), built static with MSVC from source by
-# common/d3d/tools/build-glslang.ps1.
-set(XR_GLSLANG_DIR "${XR_GAME_ROOT}/../deps/glslang-msvc" CACHE PATH
-    "glslang install prefix (include/, lib/)")
-if(NOT EXISTS "${XR_GLSLANG_DIR}/include/glslang/Include/glslang_c_interface.h")
-    message(FATAL_ERROR "No glslang at ${XR_GLSLANG_DIR}: run common/d3d/tools/build-glslang.ps1")
-endif()
-set(XR_GLSLANG_LIBS glslang MachineIndependent GenericCodeGen OSDependent SPIRV glslang-default-resource-limits)
-# The renderer's sources, compiled into the game (state.cpp reads the game's
-# d3d_funcs.h); xd3d.cmake also fetches the renderer's third-party submodules.
-include(${XR_D3D_DIR}/xd3d.cmake)
-set(XR_D3D_SOURCES ${XD3D_SOURCES})
-set(XR_D3D_INCLUDES ${XD3D_INCLUDES} ${XR_VULKAN_INCLUDE_DIR} ${XR_GLSLANG_DIR}/include)
 endif()
 
 # ── Shared debugging support and defaults (src/xr_debug.c, xr_defaults.c) ──

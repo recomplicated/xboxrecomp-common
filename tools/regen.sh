@@ -8,8 +8,6 @@
 #   func_id       library-function identification (CRT, XDK)
 #   abi_analysis  calling convention / params / return type
 #   recomp        emits C into src/recomp/gen (gitignored)
-#   d3d hooks     names the XDK Direct3D functions, hooks the renderer in
-#                 (only for a game with common/d3d)
 #
 # Nothing produced here is committed: everything is rebuilt from the XBE.
 # Runs offline.
@@ -18,21 +16,19 @@
 #
 # Only what the generated C is made from calls for a regen: the toolkit's
 # translator (its tools/ packages below), the XBE, the seeds,
-# recomp_manual.c, this script, and for a game with common/d3d its hook tools
-# and XbSymbolDatabase. A toolkit change elsewhere (the runtime in src/,
-# templates/, other tools) needs a rebuild only. Each regen writes what it
+# recomp_manual.c and this script. A toolkit change elsewhere (the runtime in
+# src/, templates/, other tools) needs a rebuild only. Each regen writes what it
 # used to $GEN/.regen-stamp; a later run with the same inputs says so and
 # stops. The disassembly is redone on its own when its inputs changed (the
 # translator, the XBE, the seeds); --disasm forces every step.
 #
-# The game repository holds TOOLKIT_COMMIT, config/seed_functions.json,
-# src/recomp/recomp_manual.c and, if it uses it, the renderer at common/d3d.
+# The game repository holds TOOLKIT_COMMIT, config/seed_functions.json and
+# src/recomp/recomp_manual.c.
 #
 # Environment:
 #   GAME_ID        required: the disc's folder name under EXTRACTED_DIR
 #   EXTRACTED_DIR  unpacked discs, default <game repository>/../extracted
 #   XBOXRECOMP_DIR toolkit checkout, default <game repository>/../xboxrecomp
-#   XBSYMDB_DIR    XbSymbolDatabase, default <game repository>/../deps/XbSymbolDatabase
 #   XR_OUT         analysis output, default <game repository>/build/xr
 #   GEN_DIR        generated C, default <game repository>/src/recomp/gen
 #   PYTHON         python interpreter, default "py -3"
@@ -93,18 +89,12 @@ translator_hash() {
     done
     printf '%s' "$h" | sha256sum | cut -c1-16
 }
-XBSYMDB="${XBSYMDB_DIR:-$ROOT/../deps/XbSymbolDatabase}"
 DISASM_FROM="translator $(translator_hash)
 xbe $(file_hash "$XBE")
 seeds $(file_hash "$ROOT/config/seed_functions.json")"
 MADE_FROM="$DISASM_FROM
 manual $(file_hash "$ROOT/src/recomp/recomp_manual.c")
 regen.sh $(file_hash "${BASH_SOURCE[0]}")"
-if [[ -f "$ROOT/common/d3d/tools/take_d3d.py" ]]; then
-    MADE_FROM+="
-d3d-tools $(cat "$ROOT"/common/d3d/tools/*.py | sha256sum | cut -c1-16)
-xbsymdb $(git -C "$XBSYMDB" rev-parse HEAD 2>/dev/null || echo none)"
-fi
 STAMP="$GEN/.regen-stamp"
 OLD_STAMP="$(cat "$STAMP" 2>/dev/null || true)"
 
@@ -158,27 +148,5 @@ if [ $st -ne 0 ]; then
     tail -25 "$OUT/recomp.log" >&2
     exit $st
 fi
-if [[ ! -f "$ROOT/common/d3d/tools/take_d3d.py" ]]; then
-    # The toolkit's pushbuffer renderer draws what the title's own D3D sends.
-    rm -f "$GEN/recomp_d3d_hooks.c" "$GEN/d3d_funcs.h"
-    printf '%s\n' "$MADE_FROM" > "$STAMP"
-    echo "==> no common/d3d: no D3D hooks. Now: cmake --build build --config Release"
-    exit 0
-fi
-echo "==> d3d hooks"
-# Name the XDK Direct3D functions (XbSymbolDatabase's signatures, read as
-# data) and put a hook in front of each in the generated C.
-if [[ ! -d "$XBSYMDB/src/OOVPADatabase" ]]; then
-    echo "!! no XbSymbolDatabase at $XBSYMDB (git clone https://github.com/Cxbx-Reloaded/XbSymbolDatabase there," \
-         "or set XBSYMDB_DIR)" >&2
-    exit 1
-fi
-# D3D8, or D3D8LTCG in titles linked with the LTCG build (Burnout 3).
-read -r D3D_LIB D3D_LIB_VER < <("${PY[@]}" -I -c "import json,sys;l=next((l for l in json.load(open(sys.argv[1]))['libraries'] if l['name'].startswith('D3D8')),None);print(l['name'],l['version'].split('.')[-1]) if l else None" "$OUT/analysis.json")
-[[ -n "${D3D_LIB:-}" ]] || { echo "!! no D3D8 library in $OUT/analysis.json" >&2; exit 1; }
-"${PY[@]}" -I "$ROOT/common/d3d/tools/xbsym_match.py" "$XBSYMDB" "$XBE" "$OUT/analysis.json" \
-    "$D3D_LIB" "$D3D_LIB_VER" D3D,D3DX,XGRPH,.text "$OUT/d3d_symbols.json" || exit 1
-"${PY[@]}" -I "$ROOT/common/d3d/tools/take_d3d.py" "$OUT/d3d_symbols.json" "$XBSYMDB" "$GEN" || exit 1
-
 printf '%s\n' "$MADE_FROM" > "$STAMP"
 echo "==> done. Now: cmake --build build --config Release"
