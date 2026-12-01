@@ -180,6 +180,34 @@ set(XR_D3D_SOURCES ${XD3D_SOURCES})
 set(XR_D3D_INCLUDES ${XD3D_INCLUDES} ${XR_VULKAN_INCLUDE_DIR} ${XR_GLSLANG_DIR}/include)
 endif()
 
+# ── The exe's icon: the XBE's title image, the one the dashboard shows ──
+# xr_title_icon(<target> <xbe>) converts it at build time into the build
+# folder (it is game data, so it never enters the repository) and links it
+# as icon resource 1, which Explorer shows and the window class loads.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+set(_XR_ICON_TOOL "${CMAKE_CURRENT_LIST_DIR}/../tools/xbe_icon.py")
+function(xr_title_icon target xbe)
+    if(NOT WIN32)
+        return()
+    endif()
+    if(NOT Python3_Interpreter_FOUND OR NOT EXISTS "${xbe}")
+        message(WARNING "xr_title_icon: no Python 3 or no ${xbe}; ${target} keeps the default icon")
+        return()
+    endif()
+    set(_ico "${CMAKE_BINARY_DIR}/${target}_icon.ico")
+    set(_rc  "${CMAKE_BINARY_DIR}/${target}_icon.rc")
+    set(_tool "${_XR_ICON_TOOL}")
+    add_custom_command(OUTPUT "${_ico}"
+        COMMAND "${Python3_EXECUTABLE}" -I "${_tool}" "${xbe}" "${_ico}"
+        DEPENDS "${xbe}" "${_tool}"
+        COMMENT "Title image of ${xbe} -> ${target}_icon.ico"
+        VERBATIM)
+    file(TO_CMAKE_PATH "${_ico}" _ico_rc)
+    file(WRITE "${_rc}" "1 ICON \"${_ico_rc}\"\n")
+    set_source_files_properties("${_rc}" PROPERTIES OBJECT_DEPENDS "${_ico}")
+    target_sources(${target} PRIVATE "${_rc}" "${_ico}")
+endfunction()
+
 # ── Shared debugging support and defaults (src/xr_debug.c, xr_defaults.c) ──
 # Compiled into the game, which supplies the toolkit's include directories.
 get_filename_component(_xr_static_cling "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
