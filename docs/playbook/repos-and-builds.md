@@ -53,8 +53,14 @@ the stamp's translator differs from the toolkit it builds against.
 `--disasm` forces every step.
 
 Moving a build to another toolkit worktree changes every include path, so
-MSBuild recompiles everything. A runtime fix tried in a game is cheapest in
-the worktree that game already builds against.
+MSBuild recompiles all the generated C (15+ minutes for MechAssault). A
+toolkit fix tried in a game goes into the worktree that game's `build/`
+already uses (`XBOXRECOMP_DIR` in `build/CMakeCache.txt`): only the changed
+library recompiles and the exe relinks. Never repoint an existing build
+folder, and never make a side build folder, for a small fix. When that
+worktree is shared and the other games must not move, say it will be a full
+rebuild before starting one. A change to a toolkit header the generated C
+includes recompiles everything wherever it is made.
 
 Batch every change that needs a regen or a full rebuild into one cycle.
 Run regens and full builds in the background. Both use every core at
