@@ -14,7 +14,8 @@ Part of the [recompilation playbook](README.md).
   always last; work in flight branches from `integration^`.
   `tools/fork/rebuild-integration.sh` rebases it after upstream merges.
   Order: commit the toolkit fix, write its hash to
-  `TOOLKIT_COMMIT`, regenerate and build, commit the game. Push the toolkit
+  `TOOLKIT_COMMIT`, run `./regen.sh` (it stops at once unless the
+  translator changed, see below), build, commit the game. Push the toolkit
   branch before the game commit that pins it, or a clone cannot find the
   pinned commit.
 - Pin `integration^` (the last code commit), never the `FORK.md` commit.
@@ -35,10 +36,25 @@ Part of the [recompilation playbook](README.md).
 
 | Change | Cost |
 |---|---|
-| the game's own sources (`main.c`, `recomp_manual.c`) | build the game target only, about a minute |
-| a compile definition, the toolkit runtime | full rebuild |
-| seeds, `not_function`, the disassembler | `regen.sh --disasm` (minutes), then a full rebuild |
+| the game's own sources (`main.c`) | build the game target only, about a minute |
+| `recomp_manual.c` (its `_gen` bodies) | `./regen.sh`, then build the game target |
+| a compile definition | full rebuild |
+| the toolkit runtime (`src/`, `templates/runtime`, other tools) | rebuild, no regen |
+| the toolkit's translator (`tools/translator-paths.txt`) | `./regen.sh` (minutes), then a rebuild |
+| seeds, `not_function`, the XBE | `./regen.sh`: it redoes the disassembly itself |
 | environment variables (`RECOMP_*`, `XD3D_*`, `XR_*`) | none |
+
+The generated C depends only on the translator, the XBE, the seeds,
+`recomp_manual.c` and `regen.sh` (and, with `common/d3d`, its hook tools and
+XbSymbolDatabase). `regen.sh` records them in `src/recomp/gen/.regen-stamp`
+and stops when they are unchanged, so running it after a toolkit pin
+change costs seconds unless the translator moved. CMake warns only when
+the stamp's translator differs from the toolkit it builds against.
+`--disasm` forces every step.
+
+Moving a build to another toolkit worktree changes every include path, so
+MSBuild recompiles everything. A runtime fix tried in a game is cheapest in
+the worktree that game already builds against.
 
 Batch every change that needs a regen or a full rebuild into one cycle.
 Run regens and full builds in the background. Both use every core at

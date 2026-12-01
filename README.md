@@ -72,8 +72,22 @@ workspace/
 (XBE parser, disassembler, library identification, ABI analysis,
 translator), then names the XDK Direct3D functions and hooks the renderer
 in. Output: `build/xr` (analysis) and `src/recomp/gen` (generated C), both
-ignored by git. `--disasm` redoes the disassembly, needed after a seed
-change. It refuses to run when the toolkit is not at `TOOLKIT_COMMIT`.
+ignored by git. It refuses to run when the toolkit is not at
+`TOOLKIT_COMMIT`.
+
+It regenerates only when needed. Each run records what the generated C was
+made from in `src/recomp/gen/.regen-stamp`:
+- the toolkit's translator, as git trees of the paths in
+  `tools/translator-paths.txt`
+- the XBE, the seeds and `recomp_manual.c`
+- `regen.sh` itself
+- with `common/d3d`, its hook tools and XbSymbolDatabase
+
+With the same inputs it says so and stops. A toolkit change outside the
+translator (the runtime) needs a rebuild only. The disassembly is redone on
+its own when the translator, the XBE or the seeds changed; `--disasm`
+forces every step. An uncommitted change in the translator paths always
+regenerates.
 
 | Variable | Default |
 |---|---|
@@ -128,6 +142,7 @@ with `python -I`.
 | Tool | Does |
 |---|---|
 | `tools/regen.sh` | XBE to generated C (above). |
+| `tools/translator-paths.txt` | The toolkit paths the generated C depends on; `regen.sh` and CMake read it. |
 | `tools/pre-push-check.sh` | Pre-push hook: refuses disc images, executables, asset formats, generated C, runtime folders and files over 1 MB. |
 | `tools/missed_prologues.py <xbe> <analysis> <functions.json>` | Function starts the disassembler missed: addresses something points to that begin with a frame prologue. |
 | `tools/cxx_eh.py <xbe> <analysis> [functions.json]` | MSVC C++ exception tables; flags handlers that need seeds. |

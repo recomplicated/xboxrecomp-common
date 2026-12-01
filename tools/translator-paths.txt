@@ -1,0 +1,9 @@
+tools/__init__.py
+tools/xbe_parser
+tools/disasm
+tools/func_id
+tools/abi_analysis
+tools/recomp
+tools/conformance
+tools/ghidra_naming
+tools/seed_from_log

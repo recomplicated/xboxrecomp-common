@@ -78,8 +78,34 @@ if(GIT_FOUND)
                     ERROR_QUIET)
     if(NOT _xr_actual STREQUAL _xr_pinned)
         message(WARNING "xboxrecomp at ${XBOXRECOMP_DIR} is '${_xr_actual}', "
-                        "this project is pinned to '${_xr_pinned}' (TOOLKIT_COMMIT). "
-                        "Regenerate and rebuild after changing the toolkit.")
+                        "this project is pinned to '${_xr_pinned}' (TOOLKIT_COMMIT).")
+    endif()
+    # The generated C needs a regen only when the translator it was made by
+    # differs from this toolkit's (tools/regen.sh writes .regen-stamp; the
+    # translator's paths are in tools/translator-paths.txt). Any other
+    # toolkit change is a rebuild.
+    set(_xr_stamp "${XR_GAME_ROOT}/src/recomp/gen/.regen-stamp")
+    if(EXISTS "${_xr_stamp}")
+        file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../tools/translator-paths.txt" _xr_paths)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${XBOXRECOMP_DIR}" status --porcelain -- ${_xr_paths}
+                        OUTPUT_VARIABLE _xr_dirty OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        set(_xr_trees "")
+        foreach(_p IN LISTS _xr_paths)
+            execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${XBOXRECOMP_DIR}" rev-parse --verify --quiet "HEAD:${_p}"
+                            OUTPUT_VARIABLE _t OUTPUT_STRIP_TRAILING_WHITESPACE
+                            RESULT_VARIABLE _r ERROR_QUIET)
+            if(NOT _r EQUAL 0)
+                set(_t "-")
+            endif()
+            string(APPEND _xr_trees "${_t}")
+        endforeach()
+        string(SHA256 _xr_translator "${_xr_trees}")
+        string(SUBSTRING "${_xr_translator}" 0 16 _xr_translator)
+        file(STRINGS "${_xr_stamp}" _xr_made_by REGEX "^translator ")
+        if(_xr_dirty OR NOT _xr_made_by STREQUAL "translator ${_xr_translator}")
+            message(WARNING "The generated C was made by another translator than the one in "
+                            "${XBOXRECOMP_DIR}: run ./regen.sh before building.")
+        endif()
     endif()
 endif()
 
