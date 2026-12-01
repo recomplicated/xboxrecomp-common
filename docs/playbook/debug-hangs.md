@@ -57,8 +57,7 @@ Part of the [recompilation playbook](README.md).
 - The first Present never returns on an early XDK (Halo, XDK 3925): there
   the flip is a software method (NO_OPERATION 0x300/0x304) that the GPU
   traps to D3D's interrupt handler, which queues it for the vblank DPC.
-  Set `RECOMP_PGRAPH_TRAP=1` and `RECOMP_VBLANK=paced`. Such an XDK has no
-  `D3DDevice_Swap`; the renderer ends frames at Present instead. The
+  Set `RECOMP_PGRAPH_TRAP=1` and `RECOMP_VBLANK=paced`. The
   handler closes NV_PGRAPH_FIFO (0x400720) while it works and reads
   registers after acknowledging the interrupt, so the pushbuffer stays
   held until the FIFO opens again, not just until the acknowledgement.

@@ -8,8 +8,8 @@ Part of the [recompilation playbook](README.md).
    `tools.kernel_audit.gen_ordinal_remap`: kernel gaps and the ordinal
    remap.
 3. Start the repository from an existing game's layout (Shrapnel Prison):
-   `regen.sh` with the new `GAME_ID`, `CMakeLists.txt`, the two
-   submodules, seeds in `config/seed_functions.json`.
+   `regen.sh` with the new `GAME_ID`, `CMakeLists.txt`, the
+   `common/static-cling` submodule, seeds in `config/seed_functions.json`.
 4. Build `XR_DEBUG_SOURCES` in from day one: call `xr_debug_init()` at
    the top of `main()` and `xr_debug_start()` just before the entry point.
    That gives the crash report (generated function, guest registers, guest
@@ -48,7 +48,7 @@ Part of the [recompilation playbook](README.md).
 The toolkit's defaults are the other way round for every switch below, so
 a title started from its template boots with no picture, sound, pad or
 window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
-`XD3D_RENDERER=vk`; change a shared default there, once for every game:
+`RECOMP_NV2A_VK=1` (the toolkit's Vulkan renderer); change a shared default there, once for every game:
 
 | Switch | Why | Shown by |
 |---|---|---|
@@ -65,8 +65,8 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `RECOMP_ASYNC_IO=1` | A read on a handle opened for asynchronous I/O reports pending and completes later, as on the console. Without it MechAssault's cache streamer read zeros (an empty menu); Burnout 2 needs it for its streamed files. | MechAssault, Burnout 2; the others boot-checked as they move to it |
 
 Not set yet: `RECOMP_VIDEO` += `p`, 480p in the console's video settings
-(add the letter to the value: the renderer writes `w` there before `main()`
-when its Widescreen box is on); not yet run on our titles. The keyboard pad
+(add the letter to the value, which may already hold `w` for
+widescreen); not yet run on our titles. The keyboard pad
 stays off (`RECOMP_KEYBOARD=1` turns it on).
 
 Set these only for the XDK or title that needs them, with `xr_default()`

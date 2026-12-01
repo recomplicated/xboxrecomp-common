@@ -22,13 +22,13 @@ before the work it covers.
   before each commit; the pre-push hook is the last line of defence.
 - Never use leaked XDK SDKs. To learn what the runtime sends the hardware,
   read its code in the game's own disassembly.
-- The toolkit, the renderer and this repository stay game-neutral: no title
+- The toolkit and this repository stay game-neutral: no title
   addresses, paths or sizes. Find library tables by signature or contents
   at regen time (into the game's generated header). A rule seen in one game
   needs a hardware reference (xemu) or a second game before it is written
   as general. Game-specific code lives in the game's repository.
 - Licences: the toolkit is MIT, so toolkit patches stay small and free of
-  GPL code. Games, the renderer and this repository are GPL-3.0 and may
+  GPL code. Games and this repository are GPL-3.0 and may
   borrow from GPL ports; keep each borrowed file's copyright header and note
   its source.
 
@@ -82,17 +82,9 @@ before the work it covers.
 | Main thread waiting in `RtlEnterCriticalSection` | [debug-performance.md](debug-performance.md) |
 | A guest function spins on a device bit | [debug-performance.md](debug-performance.md) |
 | Black window on the software GPU | [debug-rendering.md](debug-rendering.md) |
-| Renderer frames black | [debug-rendering.md](debug-rendering.md) |
-| Picture black at one spot or view angle | [debug-rendering.md](debug-rendering.md) |
-| A draw runs an unrelated pixel shader | [debug-rendering.md](debug-rendering.md) |
-| A pass, object or light is missing or wrong | [debug-rendering.md](debug-rendering.md) |
-| Glows or lens flares missing, their lights drawn | [debug-rendering.md](debug-rendering.md) |
 | Text or a texture the title fills shows a frame late or stale | [debug-rendering.md](debug-rendering.md) |
-| Widescreen sprites pulled toward the middle | [widescreen.md](widescreen.md) |
-| Widescreen HUD, scope or effect stretched | [widescreen.md](widescreen.md) |
-| Widescreen HUD corners wanted at the screen edges | [widescreen.md](widescreen.md) |
 | Black screen at a high frame rate, cache files locked | [running.md](running.md) |
-| A capture has a picture but no draw list | [running.md](running.md) |
-| A movie choppy in a window, fine headless | [debug-rendering.md](debug-rendering.md) |
+| A picture that looks wrong on the Vulkan renderer | [debug-rendering.md](debug-rendering.md) |
+| Widescreen scope or screen effect stretched | [widescreen.md](widescreen.md) |
 | A one-frame glitch | [debug-rendering.md](debug-rendering.md) |
 | A glitch that never shows while capturing | [debug-rendering.md](debug-rendering.md) |

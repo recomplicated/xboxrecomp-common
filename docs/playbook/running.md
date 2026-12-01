@@ -25,8 +25,8 @@ Part of the [recompilation playbook](README.md).
   single check passes, still one run at a time.
 - Mute scripted and headless runs: `RECOMP_AUDIO_MUTE=1` sets the master
   volume to 0 on the same XAudio2 clock, so timing does not change.
-- Scripted runs use `XD3D_VK_INI=0`, so renderer settings saved from play
-  (`bin/xd3d.ini`) do not leak in.
+- Scripted runs use `RECOMP_NV2A_VK_SETTINGS=0`, so renderer settings saved
+  from play (`nv2a.ini` beside the exe) do not leak in.
 - Run scripted tests from a renamed exe copy (`bin/<game>-t.exe`), so a
   `taskkill //IM` by image name cannot end a game someone is playing.
 - Two copies run from one game folder share its emulated disk: the second
@@ -36,7 +36,6 @@ Part of the [recompilation playbook](README.md).
 - Clean up after each scripted or route run: delete its save copy, BMP
   dumps and scratch folders once read. Route runs once copied 5 GB of save
   partitions each and filled the disk.
-- glslang is built once, by `common/d3d/tools/build-glslang.ps1`.
 
 ## Saves and input
 
@@ -65,12 +64,10 @@ Part of the [recompilation playbook](README.md).
 - Frame dumps are BMP; convert to PNG to view them (PowerShell:
   `[System.Drawing.Image]::FromFile(...).Save(..., [System.Drawing.Imaging.ImageFormat]::Png)`).
   They are game data: keep them out of every repository.
-- A dump (`XD3D_VK_DUMP_SHOWN`, `XD3D_VK_DUMP_*`) stalls the frame it is
-  taken on. When timing matters, capture with `XD3D_VK_CAPTURE` and
-  `XD3D_VK_SNAP=1`: the copy is recorded in the frame's own commands and a
-  thread writes the file. Snap captures log no draws: leave it off when the
-  draw list is what you need, or the user's run gives pictures only.
-- To find an effect's draws, compare a capture's draw list where it is
-  missing with one where it should show (each draw keyed by pixel shader
-  and textures, its pixel constants beside), against the reference video
-  at the same moment.
+- What the window gets: `RECOMP_NV2A_VK_PRESENT_DUMP=<prefix>` writes
+  every 120th picture to `<prefix>NNNN.bmp`.
+- A frame's commands: F8 in the window captures a frame (the F1 menu sets
+  what a capture covers), and the toolkit's `nv2a-replay` draws it again
+  offline, on Vulkan or the software executor. To find an effect's draws,
+  compare a capture where it is missing with one where it should show,
+  against the reference video at the same moment.

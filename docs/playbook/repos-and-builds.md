@@ -4,10 +4,9 @@ Part of the [recompilation playbook](README.md).
 
 ## Repositories and pinning
 
-- Each game is its own repository with two submodules: `common/d3d` (the
-  renderer) and `common/static-cling` (this one). Commit inside a
-  submodule first, then the new pointer in the game; push the submodule
-  first.
+- Each game is its own repository with one submodule,
+  `common/static-cling` (this one). Commit inside the submodule first,
+  then the new pointer in the game; push the submodule first.
 - `TOOLKIT_COMMIT` pins the toolkit; `regen.sh` refuses another commit and
   CMake warns. Toolkit fixes go on the toolkit fork's `integration` branch:
   upstream `main` plus our commits, with `FORK.md` (each commit's status)
@@ -42,11 +41,10 @@ Part of the [recompilation playbook](README.md).
 | the toolkit runtime (`src/`, `templates/runtime`, other tools) | rebuild, no regen |
 | the toolkit's translator (`tools/translator-paths.txt`) | `./regen.sh` (minutes), then a rebuild |
 | seeds, `not_function`, the XBE | `./regen.sh`: it redoes the disassembly itself |
-| environment variables (`RECOMP_*`, `XD3D_*`, `XR_*`) | none |
+| environment variables (`RECOMP_*`, `XR_*`) | none |
 
 The generated C depends only on the translator, the XBE, the seeds,
-`recomp_manual.c` and `regen.sh` (and, with `common/d3d`, its hook tools and
-XbSymbolDatabase). `regen.sh` records them in `src/recomp/gen/.regen-stamp`
+`recomp_manual.c` and `regen.sh`. `regen.sh` records them in `src/recomp/gen/.regen-stamp`
 and stops when they are unchanged, so running it after a toolkit pin
 change costs seconds unless the translator moved. CMake warns only when
 the stamp's translator differs from the toolkit it builds against.

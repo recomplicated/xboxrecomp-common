@@ -6,10 +6,8 @@ script, the common CMake setup, shared crash reporting and debug hooks, a
 pre-push guard against leaking game data, analysis and debugging tools, and
 a bring-up playbook.
 
-Each game repository includes it as the submodule `common/static-cling`,
-next to the Vulkan renderer
-([xbox-d3d-vulkan](https://github.com/rtaranu/xbox-d3d-vulkan)) at
-`common/d3d`.
+Each game repository includes it as the submodule `common/static-cling`.
+The games draw with the toolkit's pushbuffer Vulkan renderer.
 
 | Game repository | Game |
 |---|---|
@@ -30,19 +28,16 @@ dependencies:
 ```
 workspace/
   <game>/                      the game repository
-    common/d3d/                the renderer (submodule)
     common/static-cling/       this repository (submodule)
   xboxrecomp/                  the toolkit, at the commit in <game>/TOOLKIT_COMMIT
   deps/vulkan/include/         Vulkan-Headers
-  deps/glslang-msvc/           glslang, built by common/d3d/tools/build-glslang.ps1
-  deps/XbSymbolDatabase/       XDK signature tables (Cxbx-Reloaded), read as data
+  deps/imgui/                  Dear ImGui, for the renderer's menu and panel
   extracted/<game id>/         the unpacked disc: default.xbe and its data
 ```
 
 ## Using it in a game
 
-1. Add the submodules: `git submodule add <url> common/static-cling`, and
-   the renderer at `common/d3d`.
+1. Add the submodule: `git submodule add <url> common/static-cling`.
 2. A one-line `regen.sh` at the game's root:
    ```bash
    #!/usr/bin/env bash
@@ -57,10 +52,9 @@ workspace/
    include(common/static-cling/cmake/recomp-game.cmake)
    ```
    then add the executable from the generated C in `src/recomp/gen`, the
-   game's own sources, `XR_DEBUG_SOURCES` and `XR_D3D_SOURCES`; include
-   `XR_D3D_INCLUDES` and `XR_DEBUG_INCLUDE_DIR`; pass the generated sources
-   to `xr_generated_sources()`; link `XR_GLSLANG_LIBS` from
-   `XR_GLSLANG_DIR/lib`.
+   game's own sources and `XR_DEBUG_SOURCES`; include
+   `XR_DEBUG_INCLUDE_DIR`; pass the generated sources to
+   `xr_generated_sources()`.
 4. In `main()`, call `xr_debug_init()` first and `xr_debug_start()` just
    before the XBE entry point (see Debugging below).
 5. Install `tools/pre-push-check.sh` as the pre-push hook (its header has
@@ -70,9 +64,8 @@ workspace/
 
 `tools/regen.sh <game repository> [--disasm]` runs the toolkit's pipeline
 (XBE parser, disassembler, library identification, ABI analysis,
-translator), then names the XDK Direct3D functions and hooks the renderer
-in. Output: `build/xr` (analysis) and `src/recomp/gen` (generated C), both
-ignored by git. It refuses to run when the toolkit is not at
+translator). Output: `build/xr` (analysis) and `src/recomp/gen` (generated
+C), both ignored by git. It refuses to run when the toolkit is not at
 `TOOLKIT_COMMIT`.
 
 It regenerates only when needed. Each run records what the generated C was
@@ -81,7 +74,6 @@ made from in `src/recomp/gen/.regen-stamp`:
   `tools/translator-paths.txt`
 - the XBE, the seeds and `recomp_manual.c`
 - `regen.sh` itself
-- with `common/d3d`, its hook tools and XbSymbolDatabase
 
 With the same inputs it says so and stops. A toolkit change outside the
 translator (the runtime) needs a rebuild only. The disassembly is redone on
@@ -94,7 +86,6 @@ regenerates.
 | `GAME_ID` | required: the folder under `EXTRACTED_DIR` |
 | `EXTRACTED_DIR` | `<game>/../extracted` |
 | `XBOXRECOMP_DIR` | `<game>/../xboxrecomp` |
-| `XBSYMDB_DIR` | `<game>/../deps/XbSymbolDatabase` |
 | `XR_OUT` | `<game>/build/xr` |
 | `GEN_DIR` | `<game>/src/recomp/gen` |
 | `PYTHON` | `py -3` |
@@ -107,7 +98,7 @@ regenerates.
 | `XBOXRECOMP_DIR` | `<game>/../xboxrecomp` | the toolkit |
 | `XR_EXTRACTED_DIR` | `<game>/../extracted` | unpacked discs |
 | `XR_VULKAN_INCLUDE_DIR` | `<game>/../deps/vulkan/include` | Vulkan headers |
-| `XR_GLSLANG_DIR` | `<game>/../deps/glslang-msvc` | glslang install prefix |
+| `XBOXRECOMP_IMGUI` | `<game>/../deps/imgui` | Dear ImGui |
 | `XR_COMPILE_JOBS` | half the logical cores | `/MP` jobs for the generated sources |
 | `XR_ABI_CHECK` | `OFF` | report lifted functions that break the calling convention |
 | `XR_OPTIMIZE_HUGE` | `OFF` | optimize the generated code's huge functions too (MSVC; about 3x the build time) |
