@@ -8,9 +8,11 @@ detaches. No admin rights: it only suspends a thread for the moment it takes to 
 registers and the top of its stack, and walks the copy after the thread runs again.
 
 Report (stdout, also <out>/report.txt):
-  the frame rate over the window, read from the renderer hook's frame counter (--frame-symbol);
+  the frame rate over the window, read from the toolkit's count of the title's flips (what
+  nv2a_pb_flip_count returns), or from the counter --frame-symbol names;
   per thread: CPU use over the window, the functions it was in (self) and the functions on its
-  stack (inclusive), so a frame's time splits into game code, renderer, driver and waits.
+  stack (inclusive), so a frame's time splits into game code, renderer, driver and waits. The
+  renderer is the toolkit's Vulkan one: any function whose source file is in its nv2a_vk folder.
 <out>/stacks.txt holds every stack in folded form ("outer;...;inner count", for flame graphs).
 
 Symbols: the game's PDB from --sym (default: the exe's folder); other modules by export name.
@@ -33,7 +35,7 @@ THREAD_QUERY_LIMITED_INFORMATION = 0x800
 TH32CS_SNAPPROCESS = 0x2
 CONTEXT_AMD64_CONTROL_INTEGER = 0x100003
 IMAGE_FILE_MACHINE_AMD64 = 0x8664
-SYMOPT_UNDNAME, SYMOPT_DEFERRED_LOADS, SYMOPT_FAIL_CRITICAL_ERRORS = 0x2, 0x4, 0x200
+SYMOPT_UNDNAME, SYMOPT_DEFERRED_LOADS, SYMOPT_LOAD_LINES, SYMOPT_FAIL_CRITICAL_ERRORS = 0x2, 0x4, 0x10, 0x200
 STACK_COPY = 128 * 1024
 KEY_BYTES = 512
 MAX_FRAMES = 96
@@ -77,6 +79,11 @@ class IMAGEHLP_MODULEW64(ctypes.Structure):
                 ('MachineType', wt.DWORD), ('Reserved', wt.DWORD)]
 
 
+class IMAGEHLP_LINEW64(ctypes.Structure):
+    _fields_ = [('SizeOfStruct', wt.DWORD), ('Key', ctypes.c_void_p), ('LineNumber', wt.DWORD),
+                ('FileName', wt.LPWSTR), ('Address', ctypes.c_uint64)]
+
+
 READMEM = ctypes.WINFUNCTYPE(wt.BOOL, wt.HANDLE, ctypes.c_uint64, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD))
 
 k32.OpenProcess.restype = wt.HANDLE
@@ -97,6 +104,8 @@ dbg.SymRefreshModuleList.argtypes = [wt.HANDLE]
 dbg.SymFromAddrW.argtypes = [wt.HANDLE, ctypes.c_uint64, ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(SYMBOL_INFOW)]
 dbg.SymGetModuleInfoW64.argtypes = [wt.HANDLE, ctypes.c_uint64, ctypes.POINTER(IMAGEHLP_MODULEW64)]
 dbg.SymFromNameW.argtypes = [wt.HANDLE, wt.LPCWSTR, ctypes.POINTER(SYMBOL_INFOW)]
+dbg.SymGetLineFromAddrW64.argtypes = [wt.HANDLE, ctypes.c_uint64, ctypes.POINTER(wt.DWORD),
+                                      ctypes.POINTER(IMAGEHLP_LINEW64)]
 dbg.SymCleanup.argtypes = [wt.HANDLE]
 dbg.StackWalk64.argtypes = [wt.DWORD, wt.HANDLE, wt.HANDLE, ctypes.POINTER(STACKFRAME64), ctypes.c_void_p,
                             READMEM, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
@@ -175,7 +184,7 @@ class Sampler:
         self.hp = k32.OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, False, pid)
         if not self.hp:
             sys.exit(f'cannot open process {pid} (error {ctypes.get_last_error()})')
-        dbg.SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_FAIL_CRITICAL_ERRORS)
+        dbg.SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES | SYMOPT_FAIL_CRITICAL_ERRORS)
         if not dbg.SymInitializeW(self.hp, sympath, True):
             sys.exit(f'SymInitialize failed (error {ctypes.get_last_error()})')
         self.ctx_buf = ctypes.create_string_buffer(1232 + 16)
@@ -184,6 +193,7 @@ class Sampler:
         self.stack_lo = self.stack_hi = 0
         self.readmem = READMEM(self._read)
         self.names = {}
+        self.renderer = set()   # the names of functions in the toolkit's Vulkan renderer
         self.frame_va = 0
 
     def find(self, name):
@@ -191,6 +201,15 @@ class Sampler:
         s.SizeOfStruct = 88
         s.MaxNameLen = 511
         return s.Address if dbg.SymFromNameW(self.hp, name, ctypes.byref(s)) else 0
+
+    def flip_counter(self):
+        """Where the toolkit counts the title's flips: the dword nv2a_pb_flip_count returns, read out of
+        its code (mov eax, [rip + disp32]; ret). 0 when the function is not there or is built another way."""
+        fn = self.find('nv2a_pb_flip_count')
+        code, got = ctypes.create_string_buffer(7), ctypes.c_size_t()
+        if not fn or not k32.ReadProcessMemory(self.hp, fn, code, 7, ctypes.byref(got)) or got.value != 7:
+            return 0
+        return flip_counter_va(fn, code.raw)
 
     def read_u32(self, va):
         v, got = ctypes.c_uint32(), ctypes.c_size_t()
@@ -267,6 +286,11 @@ class Sampler:
             n = f'{mod}!{s.Name}'
         else:
             n = f'{mod}!0x{pc:X}'
+        line = IMAGEHLP_LINEW64()
+        line.SizeOfStruct = ctypes.sizeof(line)
+        if (dbg.SymGetLineFromAddrW64(self.hp, pc, ctypes.byref(wt.DWORD()), ctypes.byref(line))
+                and in_renderer(line.FileName)):
+            self.renderer.add(n)
         self.names[pc] = n
         return n
 
@@ -348,17 +372,29 @@ def frame_rate(frames):
 WAITS = ('ZwWait', 'NtWait', 'ZwDelayExecution', 'NtDelayExecution', 'ZwRemoveIoCompletion', 'NtRemoveIoCompletion',
          # win32u's: a message loop and a vblank wait block there, and the module alone would read as driver
          'NtUserMsgWait', 'NtUserGetMessage', 'NtUserWaitMessage', 'NtGdiDdDDIWaitFor')
-RENDERER = ('gpu::', 'd3d_hook', 'd3d_state', 'd3d_orig')
 DRIVER = ('nvoglv64', 'nvgpucomp64', 'amdvlk64', 'igvk64', 'vulkan-1', 'win32u', 'gdi32', 'dxgi', 'nvwgf2umx')
 
 
-def category(st):
+def in_renderer(source):
+    """Whether a source file is the toolkit's Vulkan renderer's: one in its nv2a_vk folder."""
+    return 'nv2a_vk' in (source or '').replace('\\', '/').lower().split('/')[:-1]
+
+
+def flip_counter_va(fn, code):
+    """The address `mov eax, [rip + disp32]; ret` at fn reads; 0 for any other code."""
+    if len(code) < 7 or code[:2] != b'\x8b\x05' or code[6:7] != b'\xc3':
+        return 0
+    return (fn + 6 + int.from_bytes(code[2:6], 'little', signed=True)) & 0xFFFFFFFFFFFFFFFF
+
+
+def category(st, renderer=()):
     """Where one sample's time goes: waiting, inside the renderer (with the driver below it), the driver
-    on its own, the generated game code, or the rest of the host runtime."""
+    on its own, the generated game code, or the rest of the host runtime. `renderer`: the names of the
+    renderer's functions."""
     leaf = st[0]
     if any(w in leaf for w in WAITS):
         return 'waiting'
-    if any(r in fn for fn in st for r in RENDERER):
+    if any(fn in renderer for fn in st):
         return 'renderer+driver'
     if leaf.split('!')[0] in DRIVER:
         return 'driver'
@@ -392,7 +428,7 @@ def report(s, threads, rounds, frames, seconds, out):
                 incl[fn] += n
         cats = collections.Counter()
         for n, st in named:
-            cats[category(st)] += n
+            cats[category(st, s.renderer)] += n
         w(f'\nthread {t.tid} {t.name}: CPU {cpu:.0f}% of one core, {t.samples} samples')
         w('  time: ' + ', '.join(f'{c} {100 * n / t.samples:.0f}%' for c, n in cats.most_common()))
         w('  by module (self): ' + ', '.join(f'{m} {100 * n / t.samples:.0f}%' for m, n in mods.most_common(6)))
@@ -426,8 +462,8 @@ def main():
     ap.add_argument('--hz', type=float, default=300, help='sampling rounds per second (a target)')
     ap.add_argument('--out')
     ap.add_argument('--sym', help='symbol search path (default: the exe folder)')
-    ap.add_argument('--frame-symbol', default='s_frame',
-                    help="a 32-bit counter bumped once per frame (default: the renderer hook's)")
+    ap.add_argument('--frame-symbol',
+                    help="a 32-bit counter bumped once per frame (default: the toolkit's count of flips)")
     a = ap.parse_args()
     pid = a.pid or find_pid(a.name)
     if not pid:
@@ -444,7 +480,10 @@ def main():
     sympath = a.sym or os.path.dirname(image) or None
     s = Sampler(pid, sympath)
     exe_mod = os.path.splitext(os.path.basename(image))[0]
-    s.frame_va = a.frame_symbol and (s.find(f'{exe_mod}!{a.frame_symbol}') or s.find(a.frame_symbol))
+    if a.frame_symbol:
+        s.frame_va = s.find(f'{exe_mod}!{a.frame_symbol}') or s.find(a.frame_symbol)
+    else:
+        s.frame_va = s.flip_counter()
     print(f'sampling pid {pid} for {a.seconds:g} s (symbols: {sympath})', flush=True)
     t0 = time.perf_counter()
     threads, rounds, frames = s.run(a.seconds, 1 / a.hz)
