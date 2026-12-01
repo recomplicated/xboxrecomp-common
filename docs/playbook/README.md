@@ -87,6 +87,7 @@ before the work it covers.
 | A draw runs an unrelated pixel shader | [debug-rendering.md](debug-rendering.md) |
 | A pass, object or light is missing or wrong | [debug-rendering.md](debug-rendering.md) |
 | Glows or lens flares missing, their lights drawn | [debug-rendering.md](debug-rendering.md) |
+| Text or a texture the title fills shows a frame late or stale | [debug-rendering.md](debug-rendering.md) |
 | Widescreen sprites pulled toward the middle | [widescreen.md](widescreen.md) |
 | Widescreen HUD, scope or effect stretched | [widescreen.md](widescreen.md) |
 | Widescreen HUD corners wanted at the screen edges | [widescreen.md](widescreen.md) |

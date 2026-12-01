@@ -86,6 +86,20 @@ Part of the [recompilation playbook](README.md).
   stall in a movie's first frames does that; the swap chain is now made
   at CreateDevice.
 
+## Pushbuffer Vulkan renderer (the toolkit's `src/nv2a_vk`)
+
+- Text or another texture the title fills itself shows a frame late, blank
+  the first time, or stale: the renderer compares a texture with
+  guest memory once a frame, at its first use. A title that draws with a
+  texture, writes new texels into it and draws with it again in the same
+  frame (a glyph cache) gets the old texels for the later draws. By design:
+  the renderer does not watch for such writes. The game's own code calls
+  `nv2a_vk_textures_written()` (`nv2a_vk.h`, any thread) right after it
+  writes, and the next draws compare their textures again. Halo's text
+  cache does (`src/text_cache.c` there, a hook on the function that fills
+  the cache). Find the writer in the game's disassembly; the call goes in
+  the game's repository, never in the toolkit.
+
 ## Glitches and capturing
 
 - A one-frame glitch: dump every frame over the motion
