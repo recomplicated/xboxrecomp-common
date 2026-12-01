@@ -62,6 +62,7 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `RECOMP_APU_SSL_ADVANCE=1` | A stream voice goes on through an empty segment list and never replays one it has played. Without it a late packet put a movie stream out of step for good (Burnout 3's attract trailer, XDK 5849), and Halo's dialogue popped at each line's end (XDK 3911). | all |
 | `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
 | `XR_FREEZE_DUMP=1` | Every thread's stack when no flip comes for 3 s, so a 1-in-N hang in play leaves its cause in the log. Costs a 500 ms poll of one counter. | all |
+| `RECOMP_ASYNC_IO=1` | A read on a handle opened for asynchronous I/O reports pending and completes later, as on the console. Without it MechAssault's cache streamer read zeros (an empty menu); Burnout 2 needs it for its streamed files. | MechAssault, Burnout 2; the others boot-checked as they move to it |
 
 Not set yet: `RECOMP_VIDEO` += `p`, 480p in the console's video settings
 (add the letter to the value: the renderer writes `w` there before `main()`
@@ -75,7 +76,6 @@ before `xr_defaults_common()`:
 |---|---|
 | `RECOMP_APU_SSL_TICK=0` | XDK 3911 DirectSound (Halo) resets the APU at every sample-limit interrupt; XDK 5849 needs the interrupt to finish initialising. |
 | `RECOMP_PGRAPH_TRAP=1` | XDK 3925 D3D (Halo) flips through a trapped software method. |
-| `RECOMP_ASYNC_IO=1` | A loader that waits for a pending read (MechAssault's cache streamer: the menu stayed empty). The console's behaviour; not yet tried on the other titles. |
 
 `RECOMP_ACK_SLEEP=1` is set in every game for the `nv2a-ack-thread`
 toolkit branch; the pinned toolkit ignores it until that branch lands.

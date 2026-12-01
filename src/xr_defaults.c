@@ -61,6 +61,11 @@ void xr_defaults_common(int headless)
      * hang in play leaves its cause in the log; a 500 ms poll of one counter.
      * XR_FREEZE_DUMP=0 turns it off. */
     xr_default("XR_FREEZE_DUMP", "1", 0);
+    /* A read on a handle opened for asynchronous I/O reports STATUS_PENDING
+     * and completes later, as on the console. Without it MechAssault's cache
+     * streamer read zeros (an empty menu), and Burnout 2 needs it for the
+     * files it streams. Presence only: RECOMP_ASYNC_IO=0 turns it off. */
+    xr_default("RECOMP_ASYNC_IO", "1", 1);
 #ifdef XR_NO_D3D
     /* The toolkit's pushbuffer Vulkan renderer (a game without common/d3d).
      * RECOMP_NV2A_VK=0 turns it off. */
