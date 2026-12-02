@@ -16,11 +16,12 @@
 #
 # Only what the generated C is made from calls for a regen: the toolkit's
 # translator (its tools/ packages below), the XBE, the seeds,
-# recomp_manual.c and this script. A toolkit change elsewhere (the runtime in
-# src/, templates/, other tools) needs a rebuild only. Each regen writes what it
-# used to $GEN/.regen-stamp; a later run with the same inputs says so and
-# stops. The disassembly is redone on its own when its inputs changed (the
-# translator, the XBE, the seeds); --disasm forces every step.
+# recomp_manual.c, SPLIT_FUNCTIONS and this script. A toolkit change
+# elsewhere (the runtime in src/, templates/, other tools) needs a rebuild
+# only. Each regen writes what it used to $GEN/.regen-stamp; a later run
+# with the same inputs says so and stops. The disassembly is redone on its
+# own when its inputs changed (the translator, the XBE, the seeds); --disasm
+# forces every step.
 #
 # The game repository holds TOOLKIT_COMMIT, config/seed_functions.json and
 # src/recomp/recomp_manual.c.
@@ -31,6 +32,8 @@
 #   XBOXRECOMP_DIR toolkit checkout, default <game repository>/../xboxrecomp
 #   XR_OUT         analysis output, default <game repository>/build/xr
 #   GEN_DIR        generated C, default <game repository>/src/recomp/gen
+#   SPLIT_FUNCTIONS  the translator's --split-functions, default 1000: longer
+#                  functions become chunks MSVC optimises; 0 leaves them whole
 #   PYTHON         python interpreter, default "py -3"
 #   ALLOW_TOOLKIT_MISMATCH=1  run even if the toolkit is not at TOOLKIT_COMMIT
 
@@ -53,6 +56,7 @@ XBE="$EXTRACTED/$GAME_ID/default.xbe"
 OUT="${XR_OUT:-$ROOT/build/xr}"
 GEN="${GEN_DIR:-$ROOT/src/recomp/gen}"
 read -r -a PY <<< "${PYTHON:-py -3}"
+SPLIT="${SPLIT_FUNCTIONS:-1000}"
 
 if [[ ! -f "$XBE" ]]; then
     echo "missing $XBE -- unpack it from your own disc:"
@@ -94,14 +98,16 @@ xbe $(file_hash "$XBE")
 seeds $(file_hash "$ROOT/config/seed_functions.json")"
 MADE_FROM="$DISASM_FROM
 manual $(file_hash "$ROOT/src/recomp/recomp_manual.c")
+split $SPLIT
 regen.sh $(file_hash "${BASH_SOURCE[0]}")"
 STAMP="$GEN/.regen-stamp"
 OLD_STAMP="$(cat "$STAMP" 2>/dev/null || true)"
 
 if [[ "${1:-}" != "--disasm" && "$OLD_STAMP" == "$MADE_FROM" && "$MADE_FROM" != *uncommitted* ]]; then
-    echo "==> the generated C is current: same translator, XBE, seeds, recomp_manual.c"
-    echo "    and regen.sh as $STAMP records. No regen needed; a toolkit change"
-    echo "    outside its translator needs a rebuild only. --disasm forces a regen."
+    echo "==> the generated C is current: same translator, XBE, seeds, recomp_manual.c,"
+    echo "    SPLIT_FUNCTIONS and regen.sh as $STAMP records. No regen needed;"
+    echo "    a toolkit change outside its translator needs a rebuild only."
+    echo "    --disasm forces a regen."
     exit 0
 fi
 rm -f "$STAMP"                  # written again only when this run succeeds
@@ -133,7 +139,7 @@ echo "==> abi_analysis"
     --output-dir "$OUT/abi" | tail -1) || exit 1
 
 echo "==> recomp"
-(cd "$RECOMP" && "${PY[@]}" -m tools.recomp "$XBE" --all --split 1000 \
+(cd "$RECOMP" && "${PY[@]}" -m tools.recomp "$XBE" --all --split 1000 --split-functions "$SPLIT" \
     --disasm-dir  "$OUT/disasm" \
     --func-id-dir "$OUT/func_id" \
     --abi-dir     "$OUT/abi" \

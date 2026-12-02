@@ -86,6 +86,11 @@ instruction into several C statements, so an engine's largest functions
 (skinning, scene walks) compile literally: 50 to 90 times the guest size,
 with a thread-local lookup and a stack spill at every register access.
 
+- `regen.sh` avoids them: it passes the translator `--split-functions
+  1000` (`SPLIT_FUNCTIONS`), which emits each function over 1,000 lines of
+  C as chunks of about 500 that MSVC optimises quickly (the toolkit's
+  `docs/technical/function-splitting.md`). The bullets below are for
+  `SPLIT_FUNCTIONS=0`.
 - `-DXR_OPTIMIZE_HUGE=ON` adds `/d2OptimizeHugeFunctions` to the sources
   passed to `xr_generated_sources()`. In Splinter Cell those functions
   shrank 4 to 5 times, the exe by a fifth and the worst frame at a test

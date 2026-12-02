@@ -73,6 +73,7 @@ made from in `src/recomp/gen/.regen-stamp`:
 - the toolkit's translator, as git trees of the paths in
   `tools/translator-paths.txt`
 - the XBE, the seeds and `recomp_manual.c`
+- `SPLIT_FUNCTIONS`
 - `regen.sh` itself
 
 With the same inputs it says so and stops. A toolkit change outside the
@@ -89,6 +90,7 @@ regenerates.
 | `XR_OUT` | `<game>/build/xr` |
 | `GEN_DIR` | `<game>/src/recomp/gen` |
 | `PYTHON` | `py -3` |
+| `SPLIT_FUNCTIONS` | `1000`: the translator's `--split-functions`; `0` leaves functions whole |
 | `ALLOW_TOOLKIT_MISMATCH` | `1` runs with a different toolkit commit |
 
 ### recomp-game.cmake
