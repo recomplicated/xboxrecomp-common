@@ -12,11 +12,12 @@ Run from a game repository's root, which has config/route.cfg:
       pad plugged into this PC, at your own pace: the replay waits as long as you did, so a second more on each
       loading screen is a margin. Each press is written as it is released, so a crash keeps the route up to it.
       Close the game to finish; the time since the last press becomes the route's end.
-  route.py play <name> [--stretch <f>] [--after <s>] [--keep] [--sound] [--show] [VAR=value ...]
+  route.py play <name> [--stretch <f>] [--after <s>] [--every <s>] [--keep] [--sound] [--show] [VAR=value ...]
       In a window that never takes focus, moved off-screen (--show leaves it where it opens), muted, from the
       route's own save copy, with the window's saved renderer settings ignored. Every wait is multiplied by
       --stretch (default 1). After the last press the game runs the route's end time, or --after seconds, then is
-      closed; --keep leaves it running. Exit status 0 the presses were made, 2 a relaunch never came, 3 the game
+      closed; --keep leaves it running. --every takes a full-size picture every <s> seconds after the last press
+      (shots/after-<s>.png), the same moments in every run, to compare runs. Exit status 0 the presses were made, 2 a relaunch never came, 3 the game
       exited on the way.
   route.py show <name>      a sheet of the recorded pictures, one per press, in <route>/sheet.png
   route.py list
@@ -326,22 +327,24 @@ class Shots(threading.Thread):
         self.req, self.todo = os.path.join(run, 'shot.txt'), queue.Queue()
         self.start()
 
-    def take(self, png):
-        """Asks for the next picture shown; it ends up at png (if the game draws one in the next 10 s)."""
+    def take(self, png, full=False):
+        """Asks for the next picture shown; it ends up at png (if the game draws one in the next 10 s), at THUMB
+        size unless full."""
         bmp = png[:-4] + '.bmp'
         with open(self.req, 'a') as f:
             f.write(bmp + '\n')
-        self.todo.put((time.time(), bmp, png))
+        self.todo.put((time.time(), bmp, png, full))
 
     def run(self):
         while True:
-            t, bmp, png = self.todo.get()
+            t, bmp, png, full = self.todo.get()
             while time.time() - t < 10 and not complete(bmp):
                 time.sleep(0.05)
             if complete(bmp):
                 try:
                     from PIL import Image
-                    Image.open(bmp).convert('RGB').resize(THUMB, Image.BILINEAR).save(png)
+                    img = Image.open(bmp).convert('RGB')
+                    (img if full else img.resize(THUMB, Image.BILINEAR)).save(png)
                     os.remove(bmp)
                 except Exception as e:   # a picture is never worth stopping a route for
                     print(f'    picture {bmp}: {e}')
@@ -652,6 +655,8 @@ def play(root, cfg, name, args, extra):
             print(f'pressed all {len(steps)} after {time.time() - t_start:.0f} s')
             t_end, end_png = time.time(), None
             end_at = end_shot_time(rdir)
+            every = args.every
+            next_at = every
             while time.time() - t_end < after and (args.keep or game.alive()):
                 game.poll_log()
                 if not args.show:
@@ -659,6 +664,10 @@ def play(root, cfg, name, args, extra):
                 if end_at is not None and end_png is None and time.time() - ref >= end_at:
                     end_png = os.path.join(run, 'shots', 'end.png')
                     shots.take(end_png)
+                if every and time.time() - ref >= next_at:
+                    # full size, named by the seconds after the last press was due, to compare runs picture by picture
+                    shots.take(os.path.join(run, 'shots', f'after-{next_at:06.1f}.png'), full=True)
+                    next_at += every
                 time.sleep(0.05)
             if not game.alive():
                 print('  the game exited after the route')
@@ -752,6 +761,8 @@ def main(argv):
     ap.add_argument('--mute', action='store_true', help='record: without sound')
     ap.add_argument('--stretch', type=float, default=1.0, help='play: multiply every wait by this')
     ap.add_argument('--after', type=float, help="play: seconds to run after the last press (default: the route's end)")
+    ap.add_argument('--every', type=float, help='play: a full-size picture every this many seconds after the last '
+                                                'press (shots/after-<s>.png), to compare runs')
     ap.add_argument('--keep', action='store_true', help='play: leave the game running after the route')
     ap.add_argument('--sound', action='store_true', help='play: not muted')
     ap.add_argument('--show', action='store_true', help='play: leave the window where it opens (still no focus)')
