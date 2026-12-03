@@ -58,7 +58,8 @@ RELAUNCH = b'relaunching the title'
 MIN_HOLD = 80        # ms: the shortest press recorded (a tap the game may miss); route.txt is played as written
 RELAUNCH_WAIT = 180  # s: the longest a replay waits for a relaunched process to start
 THUMB = (320, 240)   # the size pictures are kept at
-END_SHOT_EVERY = 3.0  # s: while recording, how often the picture kept for the end is taken
+ROLL_EVERY = 0.25    # s: while recording, how often a picture is taken (a press keeps the one before it)
+PRE_SHOT = 0.25      # s: a replay asks for its picture this long before each press
 END_DIFFER = 40      # mean difference (0-255) above which the end picture is reported as unlike the recording
 
 # ---- configuration and routes ----------------------------------------------------------------------------------
@@ -490,11 +491,20 @@ def record(root, cfg, name, args, extra):
     shots = Shots(run)
     pad = PadReader(get_state)
     print(f'recording {cfg["game"]}/{name}: play with the pad, close the game to finish (run log in {run})')
-    down = {}               # button: (step, time pressed, wait, relaunches before it)
+    down = {}               # button: (step, time pressed, wait, relaunches before it, picture)
     n, ref, k_ref = 0, None, 0   # presses so far; what the next wait counts from; the start it belongs to
-    last_end_shot = 0.0
+    # a picture every ROLL_EVERY s: each press keeps the last one asked for before it (the screen it was made
+    # on: one asked for at the press comes after the game has reacted), and the last one is the route's end
+    roll, rolled, last_roll = os.path.join(run, 'roll'), [], 0.0
+    os.makedirs(roll)
+    copies = []             # (picture, where it goes), once the picture is there
     while game.alive():
         game.poll_log()
+        now = time.time()
+        if now - last_roll >= ROLL_EVERY:
+            last_roll = now
+            rolled.append((now, os.path.join(roll, f'{len(rolled):06d}.png')))
+            shots.take(rolled[-1][1])
         for t, b, is_down in pad.events():
             k = sum(1 for s in game.starts if s <= t)   # the process start this press follows
             if is_down:
@@ -506,28 +516,33 @@ def record(root, cfg, name, args, extra):
                 else:
                     relaunches, base = 0, ref
                 n += 1
-                down[b] = (n, t, t - base, relaunches)
+                before = [p for at, p in rolled if at <= t]
+                down[b] = (n, t, t - base, relaunches, before[-1] if before else None)
                 ref, k_ref = t, k
-                shots.take(os.path.join(rdir, 'shots', f'{n:03d}.png'))
             elif b in down:   # released: the step is written now, so a crash keeps it
-                n_, t0, wait, relaunches = down.pop(b)
+                n_, t0, wait, relaunches, pic = down.pop(b)
                 hold = max(MIN_HOLD, int((t - t0) * 1000))
                 txt.write('relaunch\n' * relaunches + f'wait {wait:.2f} press {b} {hold}\n')
                 txt.flush()
                 print(f'  {n_}: {"(relaunch) " * relaunches}{wait:.2f} s, {b} {hold} ms')
-        now = time.time()
-        if ref and now - last_end_shot >= END_SHOT_EVERY:   # the last of these is the route's end picture
-            last_end_shot = now
-            shots.take(os.path.join(run, f'end-{now - ref:07.2f}.png'))
+                if pic:
+                    copies.append((pic, os.path.join(rdir, 'shots', f'{n_:03d}.png')))
+        for c in [c for c in copies if os.path.exists(c[0])]:
+            shutil.copy(*c)
+            copies.remove(c)
         time.sleep(0.005)
     t_end = time.time()
     shots.finish()
+    for pic, dst in copies:
+        if os.path.exists(pic):
+            shutil.copy(pic, dst)
     after = max(0.0, t_end - 10 - ref) if ref else 0.0   # alive() reports the exit up to 10 s late
-    end_at, ends = None, sorted(f for f in os.listdir(run) if f.startswith('end-') and f.endswith('.png'))
-    if ends:   # the last one the game drew before it was closed
-        end_png = os.path.join(run, ends[-1])
-        end_at = float(ends[-1][4:-4])
-        shutil.copy(end_png, os.path.join(rdir, 'shots', 'end.png'))
+    end_at = None
+    drawn = [(at, p) for at, p in rolled if os.path.exists(p) and ref and at >= ref]
+    if drawn:   # the last one the game drew before it was closed
+        end_at = drawn[-1][0] - ref
+        shutil.copy(drawn[-1][1], os.path.join(rdir, 'shots', 'end.png'))
+    shutil.rmtree(roll, ignore_errors=True)
     txt.write(f'end {after:.0f}' + (f'   # end.png taken {end_at:.1f} s after the last press' if end_at else '')
               + '\n')
     txt.close()
@@ -618,12 +633,16 @@ def play(root, cfg, name, args, extra):
                     break
                 ref, k = game.starts[need - 1], need
             at = ref + s.wait * args.stretch
-            if wait_until(lambda: time.time() >= at, None) != 'ok':
+            # the picture is asked for before the press: one asked for with it comes after the game reacted
+            got = wait_until(lambda: time.time() >= at - PRE_SHOT, None)
+            if got == 'ok':
+                shots.take(os.path.join(run, 'shots', f'{s.n:03d}.png'))
+                got = wait_until(lambda: time.time() >= at, None)
+            if got != 'ok':
                 print(f'  the game exited before step {s.n}')
                 status = 3
                 break
             late = time.time() - at
-            shots.take(os.path.join(run, 'shots', f'{s.n:03d}.png'))
             pad.press(s.button, s.hold)   # as written: a hand-edited hold is meant
             ref = at   # the next wait counts from when this press was due, so lateness does not add up
             note = f'  # {s.note}' if s.note else ''
