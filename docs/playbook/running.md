@@ -44,10 +44,12 @@ Part of the [recompilation playbook](README.md).
   Start/A opens Load Checkpoint). Look at the frames before trusting a
   script; keep a copy of a useful save outside the repository.
 - Getting through menus: replay a route (`tools/routes/route.py`, the
-  `game-routes` skill). It waits for each recorded screen before pressing,
-  starts from its own save copy and stops with the frame when the game goes
-  elsewhere. Timed scripts press blindly and fail silently: a save on disk
-  or a slow load moves every later press.
+  `game-routes` skill): the presses someone made, at the delays they made
+  them, from the route's own save copy, counted again from each relaunched
+  process's start. It takes a picture at each press and puts the recorded
+  and replayed ones side by side, to see where a run went another way.
+  Driving a replay by what the screen shows was tried first and got stuck
+  too often (animated menus, movies, fades): the screen is for diagnosis.
 - Scripted input: `RECOMP_PAD_SCRIPT=8000:start,12000:a` (milliseconds,
   button). Its clock restarts in a relaunched process, so menu presses
   fire again in the level: use `RECOMP_PAD_SCRIPT=@file` and rewrite the
