@@ -55,7 +55,7 @@ from ctypes import wintypes
 
 START = b'PAD: live input from'
 RELAUNCH = b'relaunching the title'
-MIN_HOLD = 80        # ms: a press shorter than a frame or two the game may never see
+MIN_HOLD = 80        # ms: the shortest press recorded (a tap the game may miss); route.txt is played as written
 RELAUNCH_WAIT = 180  # s: the longest a replay waits for a relaunched process to start
 THUMB = (320, 240)   # the size pictures are kept at
 END_SHOT_EVERY = 3.0  # s: while recording, how often the picture kept for the end is taken
@@ -511,7 +511,7 @@ def record(root, cfg, name, args, extra):
                 shots.take(os.path.join(rdir, 'shots', f'{n:03d}.png'))
             elif b in down:   # released: the step is written now, so a crash keeps it
                 n_, t0, wait, relaunches = down.pop(b)
-                hold = max(20, int((t - t0) * 1000))
+                hold = max(MIN_HOLD, int((t - t0) * 1000))
                 txt.write('relaunch\n' * relaunches + f'wait {wait:.2f} press {b} {hold}\n')
                 txt.flush()
                 print(f'  {n_}: {"(relaunch) " * relaunches}{wait:.2f} s, {b} {hold} ms')
@@ -624,7 +624,7 @@ def play(root, cfg, name, args, extra):
                 break
             late = time.time() - at
             shots.take(os.path.join(run, 'shots', f'{s.n:03d}.png'))
-            pad.press(s.button, max(s.hold, MIN_HOLD))
+            pad.press(s.button, s.hold)   # as written: a hand-edited hold is meant
             ref = at   # the next wait counts from when this press was due, so lateness does not add up
             note = f'  # {s.note}' if s.note else ''
             print(f'  {s.n:3d} {time.time() - t_start:7.1f} s  {s.button} {s.hold} ms'
