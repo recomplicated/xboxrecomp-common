@@ -385,6 +385,12 @@ extern uint32_t nv2a_pb_flip_count(void);
 uint32_t xr_no_flip_count(void) { return 0; }
 #pragma comment(linker, "/alternatename:nv2a_pb_flip_count=xr_no_flip_count")
 
+/* The APU's voice dump (every listed voice, and any active one no list
+ * reaches, with its last command). An older toolkit lacks it: then nothing. */
+extern void mcpx_apu_debug_dump_voices(const char *why);
+void xr_no_apu_dump(const char *why) { (void)why; }
+#pragma comment(linker, "/alternatename:mcpx_apu_debug_dump_voices=xr_no_apu_dump")
+
 #define FREEZE_THREADS 256
 static DWORD s_fz_tid[FREEZE_THREADS];
 static HANDLE s_fz_th[FREEZE_THREADS];
@@ -471,19 +477,59 @@ static void freeze_dump(uint32_t flips, unsigned secs)
         }
         CloseHandle(s_fz_th[i]);
     }
+    fflush(stderr);
+    mcpx_apu_debug_dump_voices("freeze");
     fprintf(stderr, "[FREEZE] end\n");
     fflush(stderr);
 }
 
+/* XR_FREEZE_MINIDUMP=<s>: once per run, a full-memory dump of the process
+ * when a stall reaches <s> seconds (1: with the stack report), in runs/.
+ * Written from inside the process, so the other threads keep running. It
+ * holds game memory: it never leaves this computer. */
+static void freeze_minidump(unsigned secs)
+{
+    char path[MAX_PATH];
+    HANDLE f;
+    BOOL ok;
+    ULONGLONG t0 = GetTickCount64();
+
+    CreateDirectoryA("runs", NULL);
+    snprintf(path, sizeof path, "runs\\freeze-%lu.dmp", GetCurrentProcessId());
+    f = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) {
+        fprintf(stderr, "[FREEZE] minidump: cannot create %s (%lu)\n", path, GetLastError());
+        return;
+    }
+    ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), f,
+                           MiniDumpWithFullMemory | MiniDumpWithHandleData
+                           | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules,
+                           NULL, NULL, NULL);
+    if (ok) {
+        LARGE_INTEGER size;
+        GetFileSizeEx(f, &size);
+        fprintf(stderr, "[FREEZE] minidump after %u s of no flip: %s, %lld MB in %llu ms\n",
+                secs, path, size.QuadPart >> 20, GetTickCount64() - t0);
+    } else {
+        fprintf(stderr, "[FREEZE] minidump to %s failed (%lu)\n", path, GetLastError());
+    }
+    CloseHandle(f);
+    fflush(stderr);
+}
+
 /* Armed by the first flip, so a long boot before it prints nothing; then one
- * dump per stall of `secs` seconds. */
+ * dump per stall of `secs` seconds, and the minidump once per run. */
 static DWORD WINAPI freeze_watcher(LPVOID arg)
 {
     unsigned secs = (unsigned)(uintptr_t)arg;
+    const char *v = getenv("XR_FREEZE_MINIDUMP");
+    unsigned md_secs = v ? (unsigned)atoi(v) : 0;   /* 0: none */
     uint32_t seen = 0;
     ULONGLONG since = GetTickCount64();
-    int dumped = 0;
+    int dumped = 0, md_done = 0;
 
+    if (md_secs && md_secs < secs)
+        md_secs = secs;                 /* never before the stack report */
     for (;;) {
         uint32_t f;
         Sleep(500);
@@ -492,9 +538,16 @@ static DWORD WINAPI freeze_watcher(LPVOID arg)
             seen = f;
             since = GetTickCount64();
             dumped = 0;
-        } else if (f && !dumped && GetTickCount64() - since >= secs * 1000ull) {
-            freeze_dump(f, secs);
-            dumped = 1;
+        } else if (f) {
+            ULONGLONG ms = GetTickCount64() - since;
+            if (!dumped && ms >= secs * 1000ull) {
+                freeze_dump(f, secs);
+                dumped = 1;
+            }
+            if (md_secs && !md_done && ms >= md_secs * 1000ull) {
+                freeze_minidump(md_secs);
+                md_done = 1;
+            }
         }
     }
 }
