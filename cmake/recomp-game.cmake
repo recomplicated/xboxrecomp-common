@@ -17,14 +17,9 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
 
-# Half the cores for /MP: each cl.exe holds a whole generated chunk at /O2.
-cmake_host_system_information(RESULT _xr_cores QUERY NUMBER_OF_LOGICAL_CORES)
-math(EXPR _xr_default_jobs "${_xr_cores} / 2")
-if(_xr_default_jobs LESS 1)
-    set(_xr_default_jobs 1)
-endif()
-set(XR_COMPILE_JOBS "${_xr_default_jobs}" CACHE STRING
-    "Parallel cl.exe processes for the recompiled sources (/MP<n>)")
+# Every logical core for /MP: split functions keep each cl.exe small. A normal
+# variable, so a build folder that cached the old half-the-cores value moves too.
+cmake_host_system_information(RESULT XR_COMPILE_JOBS QUERY NUMBER_OF_LOGICAL_CORES)
 
 # Command-line MSBuild reads Directory.Build.rsp next to the solution: builds
 # run at below-normal priority, so they keep every core but yield to the rest
