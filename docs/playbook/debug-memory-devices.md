@@ -34,6 +34,31 @@ pushbuffer).
   model 2 device models resolve through `xbox_mem2_phys_to_guest`, so
   suspect that first. Print what `XInputGetState` returns per caller (edit
   the generated C, regen to remove it), not the host side.
+- Any audio glitch, before a trace: the Audio tab of the toolkit
+  renderer's F1 menu (the audio smoke test, `apu_stats.c`). A row per
+  category of cause: the host device, APU timing, the title held up (slow
+  reads, busy-waits), stream supply, and the output signal (holes, clicks,
+  frame-edge jumps, clipping). Green is clean; amber, a cause fired; red,
+  the output signal, what was heard. Red with every amber row clean puts
+  the fault inside the mix. Hover a row for the trace to run next, an event
+  for its meaning. "Last minute" and "Around the last mark" count events
+  kept in the ring, at most 20 of a kind a second; "Since start" counts
+  them all, so a flood reads larger there. A clip event is one block of
+  256 samples (about 5 ms) with full-scale samples in it; its value says
+  how many. Headless: `RECOMP_AUDIO_STATS_LOG=<s>` prints the totals as an
+  `[AUDIO-STATS]` line. The user
+  presses Pause when they hear it: `runs/audio-marks/mark-<time>.wav`
+  (the last 10 s, 9.9 s once the record is full) and `.txt` (events,
+  voices, pad input). Then
+  `tools/audio-signature.py make <mark.txt> -o sig.json` finds the
+  glitch in the WAV and the events beside it, and a scripted run with
+  `RECOMP_AUDIO_EVENTS=runs/rN-events.txt`, checked with
+  `audio-signature.py match sig.json runs/rN-events.txt`, says whether
+  it came back (`RECOMP_AUDIO_MARK_AT=<s>` saves a mark there, to set
+  beside the user's). A click near the check's line (10x the sound
+  around it) can come and go between runs of the same sound: compare the
+  WAVs before calling it new. The checks run off the audio thread
+  (`RECOMP_AUDIO_STATS=0` turns them off for an A/B run).
 - Garbage or buzzing audio: `RECOMP_APU_TRACE=1 RECOMP_APU_VOICE_DUMP=all
   RECOMP_APU_VOICE_DUMP_FILE=runs/rN-audio/v`. Per-voice RMS and zero
   crossings find the bad voice; `[APU-VSTAT]` shows where its address
@@ -47,6 +72,15 @@ pushbuffer).
   need): 23 times a second, each leaving a silent gap.
   `RECOMP_APU_SSL_TICK=0` (toolkit 1ee85ef) turns that
   interrupt off; a headless WAV went from 579 holes to none.
+- Crackle all the time, with a `dpc stall` (10 ms) and a `seq stop` many
+  times a second in the Audio tab: DirectSound resetting the DSPs. Burnout
+  Revenge (XDK 5849) checks, about 27 times a second, that the EP program
+  wrote 0xCCCCCC to a word of EP memory (0xFE85A018); the toolkit runs no
+  DSP program, so every check failed and reset both DSPs, stalling the
+  title 10 ms and stopping the sequencer. The reset never writes the word:
+  the game sets it once at boot (`fourth-degree-burns` `src/main.c`,
+  `ep_alive_set`). 440 sequencer stops and 180 holes in 25 s went to none.
+  Find the check from the stall's caller in the DirectSound disassembly.
 - Pops when a streamed sound pauses, ends or resumes: run
   `RECOMP_APU_SSL_LOG=<voice>` on that voice first, before building
   detectors. Halo's dialogue popped at each line's end: the voice replayed

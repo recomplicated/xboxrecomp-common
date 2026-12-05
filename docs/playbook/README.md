@@ -66,8 +66,10 @@ before the work it covers.
 | Garbled string or path | [debug-memory-devices.md](debug-memory-devices.md) |
 | Wrong data at a crash; who wrote a value | [debug-memory-devices.md](debug-memory-devices.md) |
 | Input works in menus but not in a level | [debug-memory-devices.md](debug-memory-devices.md) |
+| Any audio glitch: where to start, marking it | [debug-memory-devices.md](debug-memory-devices.md) |
 | Garbage or buzzing audio | [debug-memory-devices.md](debug-memory-devices.md) |
 | Holes, crackle or a steady tone in the sound | [debug-memory-devices.md](debug-memory-devices.md) |
+| Crackle all the time, `dpc stall` + `seq stop` in the Audio tab | [debug-memory-devices.md](debug-memory-devices.md) |
 | Pops when a streamed sound ends, pauses or resumes | [debug-memory-devices.md](debug-memory-devices.md) |
 | Crash in `pb_walk_segment` | [debug-memory-devices.md](debug-memory-devices.md) |
 | The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |
