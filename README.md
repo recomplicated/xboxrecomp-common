@@ -101,7 +101,7 @@ regenerates.
 | `XR_EXTRACTED_DIR` | `<game>/../extracted` | unpacked discs |
 | `XR_VULKAN_INCLUDE_DIR` | `<game>/../deps/vulkan/include` | Vulkan headers |
 | `XBOXRECOMP_IMGUI` | `<game>/../deps/imgui` | Dear ImGui |
-| `XR_COMPILE_JOBS` | half the logical cores | `/MP` jobs for the generated sources |
+| `XR_COMPILE_JOBS` | every logical core (not a cache setting) | `/MP` jobs for the generated sources |
 | `XR_ABI_CHECK` | `OFF` | report lifted functions that break the calling convention |
 | `XR_OPTIMIZE_HUGE` | `OFF` | optimize the generated code's huge functions too (MSVC; about 3x the build time) |
 
