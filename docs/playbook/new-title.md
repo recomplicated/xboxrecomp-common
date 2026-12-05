@@ -36,9 +36,10 @@ Part of the [recompilation playbook](README.md).
 7. Call `nv2a_hook_init(offset)` and route faults at
    0xFD000000-0xFDFFFFFF to `nv2a_hook_handle_mmio` in the exception
    handler: the video overlay (PVIDEO) needs it.
-8. Configure the first build with `-DXR_ABI_CHECK=ON`. It catches truncated
-   functions and clobbered registers; turning it on later costs a full
-   rebuild.
+8. Leave `XR_ABI_CHECK` off. It wraps every call in the generated C
+   (250,000 in Fable) to catch truncated functions and clobbered registers,
+   which slows every build; turn it on only to chase an `[ABI]`-type bug,
+   then off again.
 9. After the first regen, grep `build/xr/recomp.log` for `UNIMPL` and
    `unresolved`, run `tools/missed_prologues.py` and seed every hit.
 10. Build and run.
