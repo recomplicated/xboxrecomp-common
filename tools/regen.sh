@@ -34,6 +34,10 @@
 #   GEN_DIR        generated C, default <game repository>/src/recomp/gen
 #   SPLIT_FUNCTIONS  the translator's --split-functions, default 1000: longer
 #                  functions become chunks MSVC optimises; 0 leaves them whole
+#   BACK_EDGE_YIELD  1 (default): a yield point at every loop back edge
+#                  (the translator's --back-edge-yield), so the runtime can
+#                  stop a thread inside a loop that makes no kernel call;
+#                  0 leaves the edges bare
 #   PYTHON         python interpreter, default "py -3"
 #   ALLOW_TOOLKIT_MISMATCH=1  run even if the toolkit is not at TOOLKIT_COMMIT
 
@@ -57,6 +61,8 @@ OUT="${XR_OUT:-$ROOT/build/xr}"
 GEN="${GEN_DIR:-$ROOT/src/recomp/gen}"
 read -r -a PY <<< "${PYTHON:-py -3}"
 SPLIT="${SPLIT_FUNCTIONS:-1000}"
+BACK_EDGE=()
+[[ "${BACK_EDGE_YIELD:-1}" != 0 ]] && BACK_EDGE=(--back-edge-yield)
 
 if [[ ! -f "$XBE" ]]; then
     echo "missing $XBE -- unpack it from your own disc:"
@@ -99,6 +105,7 @@ seeds $(file_hash "$ROOT/config/seed_functions.json")"
 MADE_FROM="$DISASM_FROM
 manual $(file_hash "$ROOT/src/recomp/recomp_manual.c")
 split $SPLIT
+back-edge ${#BACK_EDGE[@]}
 regen.sh $(file_hash "${BASH_SOURCE[0]}")"
 STAMP="$GEN/.regen-stamp"
 OLD_STAMP="$(cat "$STAMP" 2>/dev/null || true)"
@@ -139,7 +146,7 @@ echo "==> abi_analysis"
     --output-dir "$OUT/abi" | tail -1) || exit 1
 
 echo "==> recomp"
-(cd "$RECOMP" && "${PY[@]}" -m tools.recomp "$XBE" --all --split 1000 --split-functions "$SPLIT" \
+(cd "$RECOMP" && "${PY[@]}" -m tools.recomp "$XBE" --all --split 1000 --split-functions "$SPLIT" "${BACK_EDGE[@]}" \
     --disasm-dir  "$OUT/disasm" \
     --func-id-dir "$OUT/func_id" \
     --abi-dir     "$OUT/abi" \
