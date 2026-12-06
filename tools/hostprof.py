@@ -12,7 +12,12 @@ Report (stdout, also <out>/report.txt):
   nv2a_pb_flip_count returns), or from the counter --frame-symbol names;
   per thread: CPU use over the window, the functions it was in (self) and the functions on its
   stack (inclusive), so a frame's time splits into game code, renderer, driver and waits. The
-  renderer is the toolkit's Vulkan one: any function whose source file is in its nv2a_vk folder.
+  renderer is the toolkit's Vulkan one: any function whose source file is in its nv2a_vk folder;
+  guest code over all threads: each thread's share of the sampling rounds in which it was running
+  generated code (not waiting, not inside a kernel call), their sum, and how many threads were in
+  it in the same round. On the console these shared one CPU. A round samples the threads one after
+  another, so "the same round" is within a round's length (the first line gives the rounds per
+  second), not one instant.
 <out>/stacks.txt holds every stack in folded form ("outer;...;inner count", for flame graphs).
 
 Symbols: the game's PDB from --sym (default: the exe's folder); other modules by export name.
@@ -298,6 +303,7 @@ class Sampler:
         threads = {}
         gone = []          # threads that exited during the window, with what they did until then
         frames = []        # (time, frame counter) per round
+        per_round = []     # per round, the (thread id, stack) samples taken in it
         t_next = time.perf_counter()
         t_end = t_next + seconds
         t_refresh = 0
@@ -319,6 +325,7 @@ class Sampler:
                     if t.h:
                         threads[tid] = t
                 t_refresh = now + 0.5
+            row = []
             for t in threads.values():
                 key = self.capture(t)
                 if key is None:         # exited
@@ -327,6 +334,8 @@ class Sampler:
                     t.stack, t.key = self.walk(t), key
                 t.stacks[t.stack] += 1
                 t.samples += 1
+                row.append((t.tid, t.stack))
+            per_round.append(row)
             rounds += 1
             if self.frame_va:
                 frames.append((time.perf_counter(), self.read_u32(self.frame_va)))
@@ -338,7 +347,7 @@ class Sampler:
                 t_next -= rest      # a round that overran: start again from now, no burst to catch up
         for t in threads.values():
             t.cpu_last = t.cpu()
-        return list(threads.values()) + gone, rounds, frames
+        return list(threads.values()) + gone, rounds, frames, per_round
 
 
 def frame_rate(frames):
@@ -403,11 +412,66 @@ def category(st, renderer=()):
     return 'runtime/other'
 
 
-def report(s, threads, rounds, frames, seconds, out):
+def on_guest_cpu(st):
+    """Whether a sample is guest code running: generated code, or host code it reached without a
+    kernel call (a trapped device access). On the console all of it shared one CPU. A kernel call
+    is outside, as is a wait; a guest routine a kernel call runs (a DPC, an APC) is inside again."""
+    if any(w in st[0] for w in WAITS):
+        return False
+    for fn in st:
+        if '!sub_' in fn:
+            return True
+        if '!kernel_thunk_dispatch' in fn:
+            return False
+    return False
+
+
+def thread_root(st):
+    """The function a thread started in: its outermost frame past the system's own."""
+    for fn in reversed(st):
+        if fn.split('!')[0].lower() not in ('ntdll', 'kernel32'):
+            return fn.split('!')[-1]
+    return ''
+
+
+def guest_cpu_lines(rows, labels=None):
+    """The report's lines on guest code. rows: per sampling round, the ids of the threads sampled in
+    guest code; labels: what to call a thread."""
+    if not rows:
+        return []
+    labels = labels or {}
+    per, at_once = collections.Counter(), collections.Counter()
+    for row in rows:
+        per.update(row)
+        at_once[min(len(row), 3)] += 1
+    n = len(rows)
+    lines = [f'guest code: {sum(per.values()) / n:.2f} of one core, summed over threads']
+    if per:
+        lines.append('  per thread: ' + ', '.join(f'{labels.get(tid, tid)} {100 * c / n:.0f}%'
+                                                 for tid, c in per.most_common(8)))
+    lines.append('  threads in it in the same round: ' + ', '.join(
+        f'{word} {100 * at_once[k] / n:.0f}%' for k, word in enumerate(('none', 'one', 'two', 'three or more'))))
+    return lines
+
+
+def report(s, threads, rounds, frames, seconds, out, per_round=()):
     lines = []
     w = lines.append
     w(f'pid {s.pid}: {rounds} rounds over {seconds:.1f} s ({rounds / seconds:.0f}/s)')
     w(frame_rate(frames) if s.frame_va else 'frames: no frame counter symbol')
+    held = {}          # stack -> its names when it is guest code running, else None
+
+    def guest(st):
+        if st not in held:
+            named = tuple(s.name(pc) for pc in st)
+            held[st] = named if on_guest_cpu(named) else None
+        return held[st]
+    labels = {}
+    for t in threads:
+        mine = [(n, guest(st)) for st, n in t.stacks.items() if guest(st)]
+        if mine:
+            labels[t.tid] = ' '.join(x for x in (str(t.tid), t.name, thread_root(max(mine)[1])) if x)
+    lines += guest_cpu_lines([[tid for tid, st in row if guest(st)] for row in per_round], labels)
     order = sorted(threads, key=lambda t: -((t.cpu_last or 0) - (t.cpu0 or 0)))
     folded = []
     for t in order:
@@ -486,8 +550,8 @@ def main():
         s.frame_va = s.flip_counter()
     print(f'sampling pid {pid} for {a.seconds:g} s (symbols: {sympath})', flush=True)
     t0 = time.perf_counter()
-    threads, rounds, frames = s.run(a.seconds, 1 / a.hz)
-    report(s, threads, rounds, frames, time.perf_counter() - t0, a.out)
+    threads, rounds, frames, per_round = s.run(a.seconds, 1 / a.hz)
+    report(s, threads, rounds, frames, time.perf_counter() - t0, a.out, per_round)
     dbg.SymCleanup(s.hp)
 
 
