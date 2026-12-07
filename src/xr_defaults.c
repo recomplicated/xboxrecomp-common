@@ -30,11 +30,6 @@ void xr_defaults_common(int headless)
     /* The software NV2A: without it nothing is drawn. RECOMP_PB_EXEC=0 turns
      * it off for faster boot tracing. */
     xr_default("RECOMP_PB_EXEC", "1", 1);
-    /* The one-CPU DISPATCH gate: raised-IRQL code and DirectSound's DPC never
-     * run together, as on the console. Without it the DPC raced the title's
-     * own DirectSound calls: a speech stream stopped (Splinter Cell, 1
-     * headless run in 8), StopEx waited for ever (Burnout 3). */
-    xr_default("RECOMP_DISPATCH_GATE", "1", 0);
     /* The console's frame rate: 60 Hz guest vblanks, and each flip held to
      * the presentation interval the title asks for. Without vblanks
      * BlockUntilVerticalBlank returns at once (DOAX's Sofdec movies stall)
