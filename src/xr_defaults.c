@@ -40,11 +40,6 @@ void xr_defaults_common(int headless)
      * RECOMP_PGRAPH_TRAP=0 restore the old behaviour. */
     xr_default("RECOMP_PB_WALK", "dma", 0);
     xr_default("RECOMP_PGRAPH_TRAP", "1", 0);
-    /* The one-CPU DISPATCH gate: raised-IRQL code and DirectSound's DPC never
-     * run together, as on the console. Without it the DPC raced the title's
-     * own DirectSound calls: a speech stream stopped (Splinter Cell, 1
-     * headless run in 8), StopEx waited for ever (Burnout 3). */
-    xr_default("RECOMP_DISPATCH_GATE", "1", 0);
     /* The console's frame rate: 60 Hz guest vblanks, and each flip held to
      * the presentation interval the title asks for. Without vblanks
      * BlockUntilVerticalBlank returns at once (DOAX's Sofdec movies stall)
