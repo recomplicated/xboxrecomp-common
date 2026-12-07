@@ -53,22 +53,24 @@ Part of the [recompilation playbook](README.md).
   can block `xbox_GuestHostCallEnter`/`Leave`, or a stopped thread holds what
   a routine needs. The `[IRQ] exclusive` summary line counts the stops; a
   "no safe point" line names a thread that never stops.
-- Intermittent hang that survives a level reload but not a relaunch (a
-  scripted scene waiting, a sound that never ends): suspect host
-  parallelism. Try `RECOMP_DISPATCH_GATE=1`, which serialises DPCs and
-  raised-IRQL code as on the one-CPU console. Splinter Cell's briefings
-  stalled 1 run in 8 without it, 0 in 24 with it. Measure with parallel
-  headless batches (a save folder and an exe copy per run) and a log count
-  that tells pass from fail, not by eye.
-- Middleware written for the console's one CPU breaks on many host cores
-  in ways no lock trace shows. CRI's ADXM lock (DOAX) raised the thread to
+- Guest threads take turns on one guest CPU, as on the console (the
+  toolkit's only threading model since its stage 8; `RECOMP_DISPATCH_GATE`
+  and `RECOMP_CPU` are gone), so two guest threads never race on host
+  cores. A hang where a ready thread never runs is a thread holding the
+  CPU in host code: `[CPU] thread ... has been ready for 1 s` names it. A
+  game's hand-written host wait must give the CPU up
+  (`xbox_GuestHostCallEnter` / `Leave`). Measure an intermittent hang with
+  parallel headless batches (a save folder and an exe copy per run) and a
+  log count that tells pass from fail, not by eye.
+- Middleware written for the console's one CPU broke on many host cores,
+  before the one guest CPU, in ways no lock trace showed. CRI's ADXM lock (DOAX) raised the thread to
   priority 15 and resumed a spinner; its wrappers gated it on global,
   non-atomic depth counters. Here it excluded nothing: Sofdec movies came
   out with damaged blocks, then a thread released a lock another held and
-  the attract mode deadlocked. Replace the raw pair and every counted
-  wrapper with one recursive host lock, and release-before-wait helpers
-  with this thread's depth. A depth counter that drifts far from 0 (read it
-  with `cdbX64 -pv`) is the sign.
+  the attract mode deadlocked. The fix then was one recursive host lock
+  for the raw pair and every counted wrapper; on the one guest CPU the
+  lock excludes as written and the fix is gone. A depth counter that
+  drifts far from 0 (read it with `cdbX64 -pv`) is the sign.
 
 ## Vblanks and flips
 

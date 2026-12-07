@@ -57,8 +57,7 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `RECOMP_AC97_READY=1` | The codec reports ready and the APU aperture reaches the APU model; without it no sound. | all |
 | `RECOMP_USB=1`, `RECOMP_USB_PADS=1` | The pads. `2` for split screen. | all; Burnout 3: 2 |
 | `RECOMP_FB_WINDOW=1` | The window, unless `--headless`. | all |
-| `RECOMP_DISPATCH_GATE=1` | One CPU, as on the console. Without it DirectSound's DPC races the title: a speech stream stopped (Splinter Cell, 1 run in 8), StopEx waited for ever (Burnout 3). | all |
-| `RECOMP_VBLANK=paced` | 60 Hz vblanks. Unset means none at all; the gate does not turn them on. Without them BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX), and XDK 3925's Present waits for ever (Halo). | all |
+| `RECOMP_VBLANK=paced` | 60 Hz vblanks. Unset means none at all. Without them BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX), and XDK 3925's Present waits for ever (Halo). | all |
 | `RECOMP_FLIP_PACING=1` | Holds each flip to the title's presentation interval; needs `RECOMP_VBLANK`. Without it the title runs at the monitor's rate (DOAX's attract mode, Burnout 3 in fast forward). | all (Splinter Cell and MechAssault 30 fps in play; Halo keeps its own 30 fps limiter) |
 | `RECOMP_APU_SSL_ADVANCE=1` | A stream voice goes on through an empty segment list and never replays one it has played. Without it a late packet put a movie stream out of step for good (Burnout 3's attract trailer, XDK 5849), and Halo's dialogue popped at each line's end (XDK 3911). | all |
 | `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
