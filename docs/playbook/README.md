@@ -90,3 +90,5 @@ before the work it covers.
 | Widescreen scope or screen effect stretched | [widescreen.md](widescreen.md) |
 | A one-frame glitch | [debug-rendering.md](debug-rendering.md) |
 | A glitch that never shows while capturing | [debug-rendering.md](debug-rendering.md) |
+| Every frame of a capture, or which draw made a pixel | [debug-rendering.md](debug-rendering.md#replaying-a-capture) |
+| `nv2a-replay` stops at `bad record N` | [debug-rendering.md](debug-rendering.md#replaying-a-capture) |

@@ -68,8 +68,10 @@ Part of the [recompilation playbook](README.md).
   They are game data: keep them out of every repository.
 - What the window gets: `RECOMP_NV2A_VK_PRESENT_DUMP=<prefix>` writes
   every 120th picture to `<prefix>NNNN.bmp`.
-- A frame's commands: F8 in the window captures a frame (the F1 menu sets
-  what a capture covers), and the toolkit's `nv2a-replay` draws it again
-  offline, on Vulkan or the software executor. To find an effect's draws,
+- A frame's commands: F8 in the window captures a frame to
+  `bin/capture-<n>.nvcap` (the F1 menu sets what a capture covers), and the
+  toolkit's `nv2a-replay` draws it again offline, on Vulkan or the software
+  executor ([debug-rendering.md](debug-rendering.md#replaying-a-capture)).
+  To find an effect's draws,
   compare a capture where it is missing with one where it should show,
   against the reference video at the same moment.

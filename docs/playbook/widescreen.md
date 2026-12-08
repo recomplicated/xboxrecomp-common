@@ -48,8 +48,9 @@ when the title sets a widescreen display mode.
 
 ## Finding an exception
 
-- Capture the spot (F8), to replay it with the toolkit's `nv2a-replay`.
-  The user takes captures in play.
+- Capture the spot (F8), to replay it with the toolkit's `nv2a-replay`
+  ([debug-rendering.md](debug-rendering.md#replaying-a-capture)). The user
+  takes captures in play.
 - Find the drawing function from the code, not by guessing: list the
   callers of the draw routine in the generated C (some are only called
   indirectly through a table). A data array's name in the XBE identifies a

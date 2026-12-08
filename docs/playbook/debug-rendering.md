@@ -26,7 +26,8 @@ Part of the [recompilation playbook](README.md).
 - A picture that looks wrong: capture the frame (F8) and replay it with the
   toolkit's `nv2a-replay`, on Vulkan (`--mode vulkan`) and on the software
   executor (`--mode draw`). The two disagreeing points at the renderer;
-  both wrong points at what the title sent, or at the executor.
+  both wrong points at what the title sent, or at the executor. See
+  [Replaying a capture](#replaying-a-capture).
 - Widescreen: see [widescreen.md](widescreen.md).
 - Judge an image-quality change by switching it at the same spot (the F1
   menu), not by headless metrics: generated mips with a Kaiser filter once
@@ -34,10 +35,10 @@ Part of the [recompilation playbook](README.md).
 
 ## Glitches and capturing
 
-- A one-frame glitch: get every frame over the motion and score each by
-  pixels that change and change back (the smaller of the two neighbour
-  differences, minus the neighbours' own); a whole-image score misses a
-  small patch.
+- A one-frame glitch: get every frame over the motion (`--frames`, below)
+  and score each by pixels that change and change back (the smaller of the
+  two neighbour differences, minus the neighbours' own); a whole-image score
+  misses a small patch.
 - A glitch that comes and goes and never shows while capturing: suspect
   frame rate. Capturing slows the game, which hides anything it advances
   per frame. Compare at the console's rate: read the title's presentation
@@ -48,3 +49,21 @@ Part of the [recompilation playbook](README.md).
 - What the window shows: `RECOMP_NV2A_VK_PRESENT_DUMP=<prefix>`.
   Screenshots of the desktop are unreliable: the game window may not be in
   front.
+
+## Replaying a capture
+
+Every option: the toolkit's `docs/technical/nv2a-replay.md`, or
+`nv2a-replay --help`. Before writing a replay option, check there and
+`git log --all -S` in the toolkit: per-frame output was written twice on
+side branches before it was integrated.
+
+- F8 (or the F1 menu, Debug, Frame capture) saves `bin/capture-<n>.nvcap`;
+  the menu sets how many frames and one in how many. Game data.
+- Build the replay from the toolkit commit the game pins (`tests/nv2a_capture`,
+  target `nv2a-replay`): an older one stops at `bad record N`.
+- Every frame of a capture: `--mode vulkan --frames <dir>/<prefix>` (the
+  folder must exist). `--bmp` gives only the last.
+- The draw behind a region: `--watch x,y,w,h --watch-frames 0,1,...`; then
+  `--skip frame:draw` with `--frames` to confirm it.
+- A contact sheet: paste the `--frames` pictures into one image with PIL,
+  in the scratchpad or the game's `runs/`, never a repository.
