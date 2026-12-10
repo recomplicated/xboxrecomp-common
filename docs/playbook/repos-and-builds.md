@@ -35,11 +35,11 @@ Part of the [recompilation playbook](README.md).
 
 | Change | Cost |
 |---|---|
-| the game's own sources (`main.c`) | build the game target only, about a minute |
+| the game's own sources (`main.c`) | build the game target only |
 | `recomp_manual.c` (its `_gen` bodies) | `./regen.sh`, then build the game target |
 | a compile definition | full rebuild |
 | the toolkit runtime (`src/`, `templates/runtime`, other tools) | rebuild, no regen |
-| the toolkit's translator (`tools/translator-paths.txt`) | `./regen.sh` (minutes), then a rebuild |
+| the toolkit's translator (`tools/translator-paths.txt`) | `./regen.sh`, then a rebuild |
 | seeds, `not_function`, the XBE | `./regen.sh`: it redoes the disassembly itself |
 | environment variables (`RECOMP_*`, `XR_*`) | none |
 
@@ -56,10 +56,11 @@ the backlog (2026-12-09: a help-text edit of 12-06 regenerated eight
 games). Run it at every pin move.
 
 Moving a build to another toolkit worktree changes every include path, so
-MSBuild recompiles all the generated C (15+ minutes for MechAssault). A
-toolkit fix tried in a game goes into the worktree that game's `build/`
-already uses (`XBOXRECOMP_DIR` in `build/CMakeCache.txt`): only the changed
-library recompiles and the exe relinks. Never repoint an existing build
+MSBuild recompiles all the generated C: a full build (each game's README
+gives its build times). A toolkit fix tried in a game goes into the
+worktree that game's `build/` already uses (`XBOXRECOMP_DIR` in
+`build/CMakeCache.txt`): only the changed library recompiles and the exe
+relinks. Never repoint an existing build
 folder, and never make a side build folder, for a small fix. When that
 worktree is shared and the other games must not move, say it will be a full
 rebuild before starting one. A change to a toolkit header the generated C
