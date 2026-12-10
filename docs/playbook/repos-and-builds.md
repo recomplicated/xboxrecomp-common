@@ -48,7 +48,12 @@ The generated C depends only on the translator, the XBE, the seeds,
 and stops when they are unchanged, so running it after a toolkit pin
 change costs seconds unless the translator moved. CMake warns only when
 the stamp's translator differs from the toolkit it builds against.
-`--disasm` forces every step.
+`--disasm` forces every step. A regen names the stamp lines that differ
+(`==> regen: translator a8261234 -> d922e6a7`). The translator's hash
+covers its sources, comments and help text too, and a pin move that skips
+`regen.sh` leaves the stamp behind: the next run, maybe pins later, pays
+the backlog (2026-12-09: a help-text edit of 12-06 regenerated eight
+games). Run it at every pin move.
 
 Moving a build to another toolkit worktree changes every include path, so
 MSBuild recompiles all the generated C (15+ minutes for MechAssault). A

@@ -117,6 +117,24 @@ if [[ "${1:-}" != "--disasm" && "$OLD_STAMP" == "$MADE_FROM" && "$MADE_FROM" != 
     echo "    --disasm forces a regen."
     exit 0
 fi
+# Why it regenerates: each stamp line that differs, old -> new. The
+# translator's hash covers its sources, comments included.
+if [[ "${1:-}" == "--disasm" ]]; then
+    echo "==> regen: --disasm"
+elif [[ -z "$OLD_STAMP" ]]; then
+    echo "==> regen: no $STAMP (never made, or the last regen failed)"
+else
+    while IFS= read -r line; do
+        key="${line%% *}"
+        old="$(grep -m1 "^${key//./\\.} " <<< "$OLD_STAMP" || true)"
+        [[ "$line" == "$old" ]] && continue
+        if [[ -n "$old" ]]; then
+            echo "==> regen: $key ${old#"$key "} -> ${line#"$key "}"
+        else
+            echo "==> regen: $key ${line#"$key "} (not in the stamp)"
+        fi
+    done <<< "$MADE_FROM"
+fi
 rm -f "$STAMP"                  # written again only when this run succeeds
 
 if [[ "${1:-}" == "--disasm" || ! -f "$OUT/disasm/functions.json" \
