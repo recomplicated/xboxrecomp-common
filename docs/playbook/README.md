@@ -87,6 +87,7 @@ before the work it covers.
 | Text or a texture the title fills shows a frame late or stale | [debug-rendering.md](debug-rendering.md) |
 | Black screen at a high frame rate, cache files locked | [running.md](running.md) |
 | A picture that looks wrong on the Vulkan renderer | [debug-rendering.md](debug-rendering.md) |
+| A brightness or gamma setting has no effect | [debug-rendering.md](debug-rendering.md) |
 | Widescreen scope or screen effect stretched | [widescreen.md](widescreen.md) |
 | A one-frame glitch | [debug-rendering.md](debug-rendering.md) |
 | A glitch that never shows while capturing | [debug-rendering.md](debug-rendering.md) |

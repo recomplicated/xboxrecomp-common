@@ -29,6 +29,14 @@ Part of the [recompilation playbook](README.md).
   both wrong points at what the title sent, or at the executor. See
   [Replaying a capture](#replaying-a-capture).
 - Widescreen: see [widescreen.md](widescreen.md).
+- A brightness or gamma setting with no effect: the title sets the
+  display's gamma ramp (the DAC palette, PRMDIO), applied as the picture
+  goes out, so frame captures and replays never show it. Replay captures
+  at two settings: identical frames mean the ramp. D3D writes it at once
+  only when asked to; otherwise its flip service does, at a flip queued
+  by its own interrupt handler, which needs `RECOMP_PGRAPH_TRAP=1`
+  (`[NV2A] PCRTC_START` stays 0 in the log without it). The toolkit's
+  `display-gamma` branch models the palette and applies it in the present.
 - Judge an image-quality change by switching it at the same spot (the F1
   menu), not by headless metrics: generated mips with a Kaiser filter once
   measured fine headless and looked worse in play.
