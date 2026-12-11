@@ -59,6 +59,7 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `RECOMP_FB_WINDOW=1` | The window, unless `--headless`. | all |
 | `RECOMP_VBLANK=paced` | 60 Hz vblanks. Unset means none at all. Without them BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX), and XDK 3925's Present waits for ever (Halo). | all |
 | `RECOMP_FLIP_PACING=1` | Holds each flip to the title's presentation interval; needs `RECOMP_VBLANK`. Without it the title runs at the monitor's rate (DOAX's attract mode, Burnout 3 in fast forward). | all (Splinter Cell and MechAssault 30 fps in play; Halo keeps its own 30 fps limiter) |
+| `RECOMP_PGRAPH_TRAP=1` | D3D's software methods reach the title's own graphics interrupt handler, as on the console. XDK 3925's Present waits for ever without it (Halo), and the flips it queues are also when a deferred gamma ramp reaches the DAC: Splinter Cell's brightness and contrast did nothing without it. | Halo, Burnout 1, Fable, Splinter Cell; the others boot-checked as they move to it |
 | `RECOMP_APU_SSL_ADVANCE=1` | A stream voice goes on through an empty segment list and never replays one it has played. Without it a late packet put a movie stream out of step for good (Burnout 3's attract trailer, XDK 5849), and Halo's dialogue popped at each line's end (XDK 3911). | all |
 | `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
 | `XR_FREEZE_DUMP=1` | Every thread's stack and the APU's voices when no flip comes for 3 s, so a 1-in-N hang in play leaves its cause in the log. Costs a 500 ms poll of one counter. | all |
@@ -75,7 +76,6 @@ before `xr_defaults_common()`:
 | Switch | When |
 |---|---|
 | `RECOMP_APU_SSL_TICK=0` | XDK 3911 DirectSound (Halo) resets the APU at every sample-limit interrupt; XDK 5849 needs the interrupt to finish initialising. |
-| `RECOMP_PGRAPH_TRAP=1` | XDK 3925 D3D (Halo) flips through a trapped software method. |
 
 `RECOMP_ACK_SLEEP=1` is set in every game for the `nv2a-ack-thread`
 toolkit branch; the pinned toolkit ignores it until that branch lands.

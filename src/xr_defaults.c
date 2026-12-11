@@ -38,6 +38,11 @@ void xr_defaults_common(int headless)
      * RECOMP_FLIP_PACING=0 runs unpaced; RECOMP_VBLANK=0 turns vblanks off. */
     xr_default("RECOMP_VBLANK", "paced", 0);
     xr_default("RECOMP_FLIP_PACING", "1", 0);
+    /* D3D's software methods reach its own interrupt handler, as on the
+     * console: XDK 3925 flips that way (Halo), and the flip it queues is also
+     * when a deferred gamma ramp reaches the DAC (Splinter Cell's brightness).
+     * RECOMP_PGRAPH_TRAP=0 turns it off. */
+    xr_default("RECOMP_PGRAPH_TRAP", "1", 0);
     /* A stream voice goes on through an empty segment list and never replays
      * one it has played, as DirectSound expects. Under the toolkit's default
      * (xemu's rule) a late packet put Burnout 3's movie stream out of step for
