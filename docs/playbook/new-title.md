@@ -9,7 +9,10 @@ Part of the [recompilation playbook](README.md).
    remap.
 3. Start the repository from an existing game's layout (Shrapnel Prison):
    `regen.sh` with the new `GAME_ID`, `CMakeLists.txt`, the
-   `common/static-cling` submodule, seeds in `config/seed_functions.json`.
+   `common/static-cling` submodule, seeds in `config/seed_functions.json`,
+   and the DirectSound effects images in `config/apu_gp_fx.txt` (regen
+   requires it; `tools/apu/gp_fx_gen.py --check <file>` in the toolkit
+   says whether a file holds any).
 4. Build `XR_DEBUG_SOURCES` in from day one: call `xr_debug_init()` at
    the top of `main()` and `xr_debug_start()` just before the entry point.
    That gives the crash report (generated function, guest registers, guest

@@ -8,9 +8,19 @@
 #   func_id       library-function identification (CRT, XDK)
 #   abi_analysis  calling convention / params / return type
 #   recomp        emits C into src/recomp/gen (gitignored)
+#   effects       the DirectSound effects images config/apu_gp_fx.txt lists,
+#                 translated for the APU's GP effects runtime
+#                 -> src/recomp/gen/recomp_apu_gp_fx.c
 #
-# Nothing produced here is committed: everything is rebuilt from the XBE.
-# Runs offline.
+# Nothing produced here is committed: everything is rebuilt from the XBE
+# and the disc's files. Runs offline.
+#
+# config/apu_gp_fx.txt is required: the effects images, one path per line
+# under the unpacked disc (an XBE or an effects .bin), # comments. A game
+# with none says so in a comment and lists nothing. The effects step runs
+# on every call, also when the rest needs no regen, and rewrites its file
+# only when the result changes; it is not in the stamp, so a change to it
+# never regenerates the game's code.
 #
 # Usage: tools/regen.sh <game repository> [--disasm]
 #
@@ -111,11 +121,49 @@ regen.sh $(file_hash "${BASH_SOURCE[0]}")"
 STAMP="$GEN/.regen-stamp"
 OLD_STAMP="$(cat "$STAMP" 2>/dev/null || true)"
 
+# The effects images config/apu_gp_fx.txt lists, translated to
+# $GEN/recomp_apu_gp_fx.c (the game's recomp_*.c glob builds it).
+FX_LIST="$ROOT/config/apu_gp_fx.txt"
+FX_OUT="$GEN/recomp_apu_gp_fx.c"
+FX_TOOL="$RECOMP/tools/apu/gp_fx_gen.py"
+FX_PATHS=()
+if [[ ! -f "$FX_LIST" ]]; then
+    echo "!! missing $FX_LIST: list the game's DirectSound effects images, one"
+    echo "   path per line under $EXTRACTED/$GAME_ID (# comments); a game with"
+    echo "   none says so in a comment"
+    exit 1
+fi
+[[ -f "$FX_TOOL" ]] || { echo "!! the toolkit at $RECOMP has no tools/apu/gp_fx_gen.py"; exit 1; }
+while IFS= read -r f; do
+    f="${f%%#*}"
+    f="${f%"${f##*[![:space:]]}"}"
+    [[ -z "$f" ]] && continue
+    [[ -f "$EXTRACTED/$GAME_ID/$f" ]] || { echo "!! missing $EXTRACTED/$GAME_ID/$f ($FX_LIST)"; exit 1; }
+    FX_PATHS+=("$EXTRACTED/$GAME_ID/$f")
+done < <(tr -d '\r' < "$FX_LIST")
+effects() {
+    echo "==> effects: ${#FX_PATHS[@]} file(s) from config/apu_gp_fx.txt"
+    mkdir -p "$GEN"
+    if (( ${#FX_PATHS[@]} == 0 )); then
+        rm -f "$FX_OUT"
+        return 0
+    fi
+    "${PY[@]}" -I "$FX_TOOL" -o "$FX_OUT.tmp" "${FX_PATHS[@]}" || { rm -f "$FX_OUT.tmp"; return 1; }
+    if cmp -s "$FX_OUT.tmp" "$FX_OUT"; then
+        rm -f "$FX_OUT.tmp"
+        echo "    $FX_OUT unchanged"
+    else
+        mv "$FX_OUT.tmp" "$FX_OUT"
+        echo "    wrote $FX_OUT"
+    fi
+}
+
 if [[ "${1:-}" != "--disasm" && "$OLD_STAMP" == "$MADE_FROM" && "$MADE_FROM" != *uncommitted* ]]; then
     echo "==> the generated C is current: same translator, XBE, seeds, recomp_manual.c,"
     echo "    SPLIT_FUNCTIONS and regen.sh as $STAMP records. No regen needed;"
     echo "    a toolkit change outside its translator needs a rebuild only."
     echo "    --disasm forces a regen."
+    effects || exit 1
     exit 0
 fi
 rm -f "$STAMP"                  # written again only when this run succeeds
@@ -164,4 +212,5 @@ if [ $st -ne 0 ]; then
     exit $st
 fi
 printf '%s\n' "$MADE_FROM" > "$STAMP"
+effects || exit 1
 echo "==> done. Now: cmake --build build --config Release"
