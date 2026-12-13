@@ -57,7 +57,6 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `RECOMP_USB=1`, `RECOMP_USB_PADS=1` | The pads. `2` for split screen. | all; Burnout 3: 2 |
 | `RECOMP_FB_WINDOW=1` | The window, unless `--headless`. | all |
 | `RECOMP_VBLANK=paced` | Vblanks at the display mode's rate. Unset means none at all. The title's own D3D completes its flips in its vblank routine and holds each to the interval it asked for, so without them nothing is shown, BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX). `RECOMP_FLIP_INTERVAL=1..3` forces another interval. | all |
-| `RECOMP_APU_SSL_ADVANCE=1` | A stream voice goes on through an empty segment list and never replays one it has played. Without it a late packet put a movie stream out of step for good (Burnout 3's attract trailer, XDK 5849), and Halo's dialogue popped at each line's end (XDK 3911). | all |
 | `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
 | `XR_FREEZE_DUMP=1` | Every thread's stack and the APU's voices when no flip comes for 3 s, so a 1-in-N hang in play leaves its cause in the log. Costs a 500 ms poll of one counter. | all |
 | `RECOMP_ASYNC_IO=1` | A read on a handle opened for asynchronous I/O reports pending and completes later, as on the console. Without it MechAssault's cache streamer read zeros (an empty menu); Burnout 2 needs it for its streamed files. | MechAssault, Burnout 2; the others boot-checked as they move to it |
@@ -67,12 +66,10 @@ Not set yet: `RECOMP_VIDEO` += `p`, 480p in the console's video settings
 widescreen); not yet run on our titles. The keyboard pad
 stays off (`RECOMP_KEYBOARD=1` turns it on).
 
-Set these only for the XDK or title that needs them, with `xr_default()`
-before `xr_defaults_common()`:
-
-| Switch | When |
-|---|---|
-| `RECOMP_APU_SSL_TICK=0` | XDK 3911 DirectSound (Halo) resets the APU at every sample-limit interrupt; XDK 5849 needs the interrupt to finish initialising. |
+A switch only one XDK or title needs is set in that game's `main.c`, with
+`xr_default()` before `xr_defaults_common()`. None is left: the last,
+`RECOMP_APU_SSL_TICK=0` for Halo, went when the toolkit stopped raising
+the sample-limit interrupt at all (6eb664b7).
 
 `RECOMP_ACK_SLEEP=1` is set in every game for the `nv2a-ack-thread`
 toolkit branch; the pinned toolkit ignores it until that branch lands.

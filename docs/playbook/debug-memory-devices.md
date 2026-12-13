@@ -68,10 +68,11 @@ pushbuffer).
   `RECOMP_AUDIO_WAV` and find the holes and jumps with a script, then
   `RECOMP_APU_TRACE_REGS` around one, then read the DirectSound
   disassembly. Halo (XDK 3911) re-ran its whole APU set-up, with a 10 ms
-  stall, on each sample-limit interrupt (ISTS bit 3, which later XDKs
-  need): 23 times a second, each leaving a silent gap.
-  `RECOMP_APU_SSL_TICK=0` (toolkit 1ee85ef) turns that
-  interrupt off; a headless WAV went from 579 holes to none.
+  stall, on each sample-limit interrupt (ISTS bit 3), which the toolkit
+  then raised every 2048 samples: 23 times a second, each leaving a silent
+  gap (579 holes in a headless WAV). DirectSound answers that bit as "the
+  DSPs fell behind" in every XDK read; the toolkit no longer raises it
+  (6eb664b7).
 - Crackle all the time, with a `dpc stall` (10 ms) and a `seq stop` many
   times a second in the Audio tab: DirectSound resetting the DSPs. Burnout
   Revenge (XDK 5849) checks, about 27 times a second, that the EP program
@@ -85,9 +86,10 @@ pushbuffer).
   `RECOMP_APU_SSL_LOG=<voice>` on that voice first, before building
   detectors. Halo's dialogue popped at each line's end: the voice replayed
   an earlier segment from a stale list count until DirectSound paused it.
-  `RECOMP_APU_SSL_ADVANCE=1` (in `xr_defaults_common()`) ends it;
-  a day of panels, probes and I/O timing came first and found nothing the
-  segment log did not show.
+  A played list now counts as empty until the title writes it again
+  (toolkit 2626dd80; first as `RECOMP_APU_SSL_ADVANCE=1`). A day of
+  panels, probes and I/O timing came first and found nothing the segment
+  log did not show.
 - A loud steady tone: DirectSound's silence buffers are image data, and a
   title can put its own window blocks on the same physical page numbers,
   so the APU read the window instead (Halo, classic model). Memory model 2
