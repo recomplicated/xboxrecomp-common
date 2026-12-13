@@ -71,7 +71,7 @@ before the work it covers.
 | Holes, crackle or a steady tone in the sound | [debug-memory-devices.md](debug-memory-devices.md) |
 | Crackle all the time, `dpc stall` + `seq stop` in the Audio tab | [debug-memory-devices.md](debug-memory-devices.md) |
 | Pops when a streamed sound ends, pauses or resumes | [debug-memory-devices.md](debug-memory-devices.md) |
-| Crash in `pb_walk_segment` | [debug-memory-devices.md](debug-memory-devices.md) |
+| Crash in the pushbuffer walk | [debug-memory-devices.md](debug-memory-devices.md) |
 | The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |
 | A live session looks hung | [debug-hangs.md](debug-hangs.md) |
 | A game frozen after a debugger script | [debug-hangs.md](debug-hangs.md) |

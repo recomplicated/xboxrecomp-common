@@ -95,9 +95,10 @@ pushbuffer).
 - Read a device model's state in a live game with `cdbX64 -pvr` and a
   script file (`-cf`). When a global's name is shared by two models (the
   APU's and the GPU's `g_state`), cast its address to the type instead.
-- A crash in the pushbuffer walker (`pb_walk_segment`) on an unmapped
+- A crash in the pushbuffer walk (`nv2a_pb_scan`) on an unmapped
   address: find out what it was walking before guarding the read. Print
-  the segment's bounds and the words around the CALL or JUMP it followed.
-  Halo's were map tag names: at each ring wrap the walker restarted at
+  the walk's last commands and the words around the CALL or JUMP it
+  followed. Halo's, under the segment scan (removed 2026-12-13), were map
+  tag names: at each ring wrap the scan restarted at
   the lowest PUT ever seen, the freed pushbuffer of the title's first
   device, and a float 1.0 (`3F800000`) there reads as a JUMP.
