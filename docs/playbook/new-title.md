@@ -23,19 +23,15 @@ Part of the [recompilation playbook](README.md).
    [defaults below](#defaults-in-mainc), each only when the variable is
    unset, so the environment can override it. Set the title's own
    switches with `xr_default()` just before it.
-6. Register D3D's fence: `xbox_Nv2aMirrorFence(g_pDevice_va, put_off,
-   get_ptr_off)`. Find it in the D3D section: the function that loads
-   `[g_pDevice]` and spins comparing `[[dev+get_ptr]]` with `[dev+put]`.
-   XDK 4928 (Splinter Cell): `0x001FD160, 0x30, 0x34`; XDK 5849 (Burnout
-   3): offsets `0x2C, 0x30`. Mirror only with `RECOMP_PB_EXEC=0`. With the
-   software GPU on, hand the fence word (`[[g_pDevice]+get_ptr]`, once the
-   device exists) to `nv2a_pb_set_semaphore_target`: the instant mirror
-   lets the CPU race the GPU (flashing, partial frames). Also hand
-   `nv2a_pb_set_wake_event` the KEVENT D3D's far fence wait sleeps on
-   (`D3D_BlockOnTime`, once the GPU is 0x2000 or more behind: it patches
-   software method 5 into the pushbuffer and waits on the miniport's
-   event at miniport + 0x1A4). Without it that wait never ends: a hang
-   under load. MechAssault (XDK 5849): device + 0x2564.
+6. Hand D3D's fence word to the executor: `[[g_pDevice]+get_ptr]`, once
+   the device exists, to `nv2a_pb_set_semaphore_target`. Find it in the
+   D3D section: the function that loads `[g_pDevice]` and spins comparing
+   `[[dev+get_ptr]]` with `[dev+put]`. XDK 4928 (Splinter Cell):
+   `0x001FD160, 0x30, 0x34`; XDK 5849 (Burnout 3): offsets `0x2C, 0x30`.
+   Nothing else of D3D's is registered: its flips, its frame counter and
+   the event its far fence wait sleeps on are moved by its own interrupt
+   handlers, which the toolkit calls as the console does (the toolkit's
+   `docs/technical/flip-completion.md`).
 7. Call `nv2a_hook_init(offset)` and route faults at
    0xFD000000-0xFDFFFFFF to `nv2a_hook_handle_mmio` in the exception
    handler: the video overlay (PVIDEO) needs it.
@@ -60,9 +56,7 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `RECOMP_AC97_READY=1` | The codec reports ready and the APU aperture reaches the APU model; without it no sound. | all |
 | `RECOMP_USB=1`, `RECOMP_USB_PADS=1` | The pads. `2` for split screen. | all; Burnout 3: 2 |
 | `RECOMP_FB_WINDOW=1` | The window, unless `--headless`. | all |
-| `RECOMP_VBLANK=paced` | 60 Hz vblanks. Unset means none at all. Without them BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX), and XDK 3925's Present waits for ever (Halo). | all |
-| `RECOMP_FLIP_PACING=1` | Holds each flip to the title's presentation interval; needs `RECOMP_VBLANK`. Without it the title runs at the monitor's rate (DOAX's attract mode, Burnout 3 in fast forward). | all (Splinter Cell and MechAssault 30 fps in play; Halo keeps its own 30 fps limiter) |
-| `RECOMP_PGRAPH_TRAP=1` | D3D's software methods reach the title's own graphics interrupt handler, as on the console. XDK 3925's Present waits for ever without it (Halo), and the flips it queues are also when a deferred gamma ramp reaches the DAC: Splinter Cell's brightness and contrast did nothing without it. | Halo, Burnout 1, Fable, Splinter Cell; the others boot-checked as they move to it |
+| `RECOMP_VBLANK=paced` | Vblanks at the display mode's rate. Unset means none at all. The title's own D3D completes its flips in its vblank routine and holds each to the interval it asked for, so without them nothing is shown, BlockUntilVerticalBlank returns at once and Sofdec movies stall (DOAX). `RECOMP_FLIP_INTERVAL=1..3` forces another interval. | all |
 | `RECOMP_APU_SSL_ADVANCE=1` | A stream voice goes on through an empty segment list and never replays one it has played. Without it a late packet put a movie stream out of step for good (Burnout 3's attract trailer, XDK 5849), and Halo's dialogue popped at each line's end (XDK 3911). | all |
 | `RECOMP_ETH_LINK=0` | No cable: there is no network card behind a link, and with one the network stack starts at boot (Burnout 3's DHCP held its loading screen 10 s). | all |
 | `XR_FREEZE_DUMP=1` | Every thread's stack and the APU's voices when no flip comes for 3 s, so a 1-in-N hang in play leaves its cause in the log. Costs a 500 ms poll of one counter. | all |

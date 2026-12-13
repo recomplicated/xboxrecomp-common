@@ -37,8 +37,8 @@ Part of the [recompilation playbook](README.md). For build-side speed
   120 Hz, but its period average drifted under G-Sync, its placement
   assumed a fixed refresh grid, and at a fixed 144 Hz a 30 fps title can
   only show 5-5-5-5-4. Under G-Sync, the timer clock without placement
-  felt right at 120 and 144 Hz. What stays: `RECOMP_VBLANK=paced` with the
-  flip hold.
+  felt right at 120 and 144 Hz. What stays: `RECOMP_VBLANK=paced`, the title's own
+  D3D holding its flips to it.
 - Measure a speed change as an A/B on a quiet machine. Keep a switch that
   turns the change off, replay a route to the spot, and profile once it
   arrives (run `route.py` with `python -u`, or its "arrived" line is
