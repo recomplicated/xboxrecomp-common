@@ -662,6 +662,8 @@ def play(root, cfg, name, args, extra):
             print(f'pressed all {len(steps)} after {time.time() - t_start:.0f} s')
             t_end, end_png = time.time(), None
             end_at = end_shot_time(rdir)
+            if end_at is not None:   # the route's end time is rounded: the picture still comes before it
+                end_at = min(end_at, max(0.0, after - 0.5))
             every = args.every
             next_at = every
             while time.time() - t_end < after and (args.keep or game.alive()):
