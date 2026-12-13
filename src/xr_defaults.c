@@ -30,12 +30,6 @@ void xr_defaults_common(int headless)
     /* The software NV2A: without it nothing is drawn. RECOMP_PB_EXEC=0 turns
      * it off for faster boot tracing. */
     xr_default("RECOMP_PB_EXEC", "1", 1);
-    /* The GPU walks the pushbuffer as the DMA engine does, following every
-     * JUMP; the segment scan ended at the first one, so a title replaying
-     * recorded pushbuffers (RunPushBuffer) lost the fence releases after it
-     * and D3D waited for ever (Fable). RECOMP_PB_WALK=segment restores the
-     * old behaviour. */
-    xr_default("RECOMP_PB_WALK", "dma", 0);
     /* Guest vblanks at the display mode's rate. The title's own D3D
      * completes each flip in its vblank routine, so without them nothing is
      * shown; BlockUntilVerticalBlank would return at once, too (DOAX's

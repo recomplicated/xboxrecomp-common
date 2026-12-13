@@ -94,5 +94,6 @@ Part of the [recompilation playbook](README.md).
   pushbuffers (`RunPushBuffer`, a JUMP out of the ring and back), and the
   old segment scan ended at the first JUMP; a buffer replayed while still
   queued gets its jump back patched by D3D's interrupt handler, so the
-  DMA walk needs the traps, which are always on. The walk is a
-  static-cling default since 85f0a1f (`RECOMP_PB_WALK=dma`).
+  DMA walk needs the traps, which are always on. The walk was a
+  static-cling default from 85f0a1f (`RECOMP_PB_WALK=dma`) and is the
+  toolkit's only walk since 2026-12-13.
