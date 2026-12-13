@@ -41,10 +41,10 @@ Part of the [recompilation playbook](README.md).
 - A glitch that comes and goes and never shows while capturing: suspect
   frame rate. Capturing slows the game, which hides anything it advances
   per frame. Compare at the console's rate: read the title's presentation
-  interval (render state 127; `80000002` is 30 fps) and hold to it with
-  `RECOMP_VBLANK=paced RECOMP_FLIP_PACING=1`. Flip pacing alone does
-  nothing without guest vblanks; check `[GPU] flip hold: holds` is
-  non-zero.
+  interval (render state 127; `80000002` is 30 fps). The title's own D3D
+  holds to it, given guest vblanks (`RECOMP_VBLANK=paced`); check the
+  log's `[GPU] ... fps` lines, and that `RECOMP_FLIP_INTERVAL` or a saved
+  frame-rate setting is not forcing another.
 - What the window shows: `RECOMP_NV2A_VK_PRESENT_DUMP=<prefix>`.
   Screenshots of the desktop are unreliable: the game window may not be in
   front.

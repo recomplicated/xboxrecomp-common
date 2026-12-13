@@ -7,7 +7,7 @@ Part of the [recompilation playbook](README.md).
 - No crash, kernel calls nearly stop, the run idles: `XR_SAMPLE=<seconds>`
   prints the main thread's hottest generated functions; read that
   function's disassembly. A spin on a device field is a missing hardware
-  hand-off (fence, frame counter), not a lifter bug.
+  hand-off (the fence word, an interrupt never delivered), not a lifter bug.
 - A hang the user hits in play, 1 run in N: have them play with
   `XR_FREEZE_DUMP=1`. When no flip comes for 3 s it prints every thread's
   host and guest stack, with no debugger attached, then the APU's voices
@@ -78,7 +78,8 @@ Part of the [recompilation playbook](README.md).
 - The first Present never returns on an early XDK (Halo, XDK 3925): there
   the flip is a software method (NO_OPERATION 0x300/0x304) that the GPU
   traps to D3D's interrupt handler, which queues it for the vblank DPC.
-  Set `RECOMP_PGRAPH_TRAP=1` and `RECOMP_VBLANK=paced`. The
+  The toolkit traps it the same way, and the vblanks need
+  `RECOMP_VBLANK=paced`. The
   handler closes NV_PGRAPH_FIFO (0x400720) while it works and reads
   registers after acknowledging the interrupt, so the pushbuffer stays
   held until the FIFO opens again, not just until the acknowledgement.
@@ -93,5 +94,5 @@ Part of the [recompilation playbook](README.md).
   pushbuffers (`RunPushBuffer`, a JUMP out of the ring and back), and the
   old segment scan ended at the first JUMP; a buffer replayed while still
   queued gets its jump back patched by D3D's interrupt handler, so the
-  DMA walk needs the traps. Both are static-cling defaults since 85f0a1f
-  (`RECOMP_PB_WALK=dma`, `RECOMP_PGRAPH_TRAP=1`).
+  DMA walk needs the traps, which are always on. The walk is a
+  static-cling default since 85f0a1f (`RECOMP_PB_WALK=dma`).
