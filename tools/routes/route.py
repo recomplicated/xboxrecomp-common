@@ -344,12 +344,14 @@ class Shots(threading.Thread):
                 try:
                     from PIL import Image
                     img = Image.open(bmp).convert('RGB')
-                    (img if full else img.resize(THUMB, Image.BILINEAR)).save(png)
+                    # Saved under another name, then renamed: the PNG is whole from the moment it is there
+                    # (a recording copies it as soon as it exists, and once copied it empty).
+                    part = png + '.part'
+                    (img if full else img.resize(THUMB, Image.BILINEAR)).save(part, 'PNG')
+                    os.replace(part, png)
                     os.remove(bmp)
                 except Exception as e:   # a picture is never worth stopping a route for
                     print(f'    picture {bmp}: {e}')
-                    if os.path.exists(png):   # a save that failed half way leaves an empty file
-                        os.remove(png)
             self.todo.task_done()
 
     def finish(self):
