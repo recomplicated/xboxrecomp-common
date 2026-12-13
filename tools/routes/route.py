@@ -348,6 +348,8 @@ class Shots(threading.Thread):
                     os.remove(bmp)
                 except Exception as e:   # a picture is never worth stopping a route for
                     print(f'    picture {bmp}: {e}')
+                    if os.path.exists(png):   # a save that failed half way leaves an empty file
+                        os.remove(png)
             self.todo.task_done()
 
     def finish(self):
@@ -377,7 +379,10 @@ def sheet(out, rows, labels):
         d.text((pad + 2, y + 3), text, fill=(230, 230, 230))
         for j, p in enumerate(row):
             if p and os.path.exists(p):
-                img.paste(Image.open(p).convert('RGB').resize(THUMB), (pad + j * (w + pad), y + label))
+                try:
+                    img.paste(Image.open(p).convert('RGB').resize(THUMB), (pad + j * (w + pad), y + label))
+                except Exception as e:   # an unreadable picture leaves its place empty
+                    print(f'    picture {p}: {e}')
     img.save(out)
 
 
@@ -712,7 +717,11 @@ def compare_end(rdir, run):
     a, b = os.path.join(rdir, 'shots', 'end.png'), os.path.join(run, 'shots', 'end.png')
     if not (os.path.exists(a) and os.path.exists(b)):
         return
-    d = unlike(a, b)
+    try:
+        d = unlike(a, b)
+    except Exception as e:
+        print(f'  the end pictures could not be compared: {e}')
+        return
     if d > END_DIFFER:
         print(f'  warning: the end picture is unlike the recording\'s ({d:.0f} of 255 apart): see the sheet')
     else:
