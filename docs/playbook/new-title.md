@@ -73,5 +73,5 @@ the sample-limit interrupt at all (6eb664b7).
 
 `RECOMP_ACK_SLEEP=1` is set in every game for the `nv2a-ack-thread`
 toolkit branch; the pinned toolkit ignores it until that branch lands.
-`RECOMP_CONTIG_AVOID_IMAGE` and `RECOMP_HEAP_RECLAIM` are not set: memory
-model 2, the default on Windows, ignores the first and always reclaims.
+Memory model 2 is the toolkit's only memory model: no memory switch but
+`RECOMP_EXT_VMA` (Fable) is left to set.

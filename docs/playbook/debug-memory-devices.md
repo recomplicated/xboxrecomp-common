@@ -17,12 +17,11 @@ pushbuffer).
   writes it, with the time.
 - Code zeroing live memory inside an allocation call: the toolkit's memory
   emulation is wrong, not the lifter.
-- One physical address used by two owners: memory model 2 (the default on
-  Windows) gives the window, the heap and the image numbers of their own,
-  so a device model reads the copy the title meant. The one case it still
-  guesses, an image address used as a physical number, prints `[PHYS]`.
-  Under the classic model (`RECOMP_MEM_MODEL=1`) a window block could land
-  on an image page: `RECOMP_CONTIG_AVOID_IMAGE=1`.
+- One physical address used by two owners: memory model 2 (the toolkit's
+  only model since 2026-12-13) gives the window, the heap and the
+  image numbers of their own, so a device model reads the copy the title
+  meant. The one case it still guesses, an image address used as a physical
+  number, prints `[PHYS]`.
 
 ## Devices
 
@@ -30,9 +29,9 @@ pushbuffer).
   wrong owner of a physical address. Splinter Cell's USB host controller
   sent XAPI's report buffer to the contiguous window once level textures
   raised the high-water mark; the game's copy froze (packet number
-  climbing, data constant). That was the classic model; under memory
-  model 2 device models resolve through `xbox_mem2_phys_to_guest`, so
-  suspect that first. Print what `XInputGetState` returns per caller (edit
+  climbing, data constant). That was the classic model, now deleted;
+  device models resolve through `xbox_mem2_phys_to_guest`, so suspect that
+  first. Print what `XInputGetState` returns per caller (edit
   the generated C, regen to remove it), not the host side.
 - Any audio glitch, before a trace: the Audio tab of the toolkit
   renderer's F1 menu (the audio smoke test, `apu_stats.c`). A row per
