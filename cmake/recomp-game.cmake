@@ -102,9 +102,19 @@ if(GIT_FOUND)
     endif()
 endif()
 
-# Clang/GCC: no fused multiply-add the guest's x87/SSE code never did.
+# Clang/GCC: no fused multiply-add the guest's x87/SSE code never did, and
+# none of the assumptions MSVC does not make (typed aliasing, no signed
+# overflow), which the generated C and the runtime were only tested without.
 if(NOT MSVC)
-    add_compile_options(-ffp-contract=off)
+    add_compile_options(-ffp-contract=off -fno-strict-aliasing -fwrapv)
+endif()
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT MSVC)
+    add_compile_options(-fms-volatile)      # MSVC's /volatile:ms, x86's default
+endif()
+# MinGW: what the games give MSVC's linker (no ASLR, 16 MB of stack), and the
+# C++ and thread runtimes inside the exe.
+if(MINGW)
+    add_link_options(-static -Wl,--disable-dynamicbase -Wl,--stack,16777216)
 endif()
 
 # Vulkan headers only: the loader (vulkan-1.dll) comes with the GPU driver and

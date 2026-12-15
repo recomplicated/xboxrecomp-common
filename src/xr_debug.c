@@ -379,17 +379,26 @@ static DWORD WINAPI shots(LPVOID arg)
 
 /* ── XR_FREEZE_DUMP ───────────────────────────────────────────────────── */
 
+/* name is fallback when nothing linked in defines it. */
+#if defined(_MSC_VER)
+#  define XR_STANDIN(ret, name, args, fallback) \
+    __pragma(comment(linker, "/alternatename:" #name "=" #fallback))
+#else
+#  define XR_STANDIN(ret, name, args, fallback) \
+    extern ret name args __attribute__((weak, alias(#fallback)));
+#endif
+
 /* The toolkit's flip count. An older toolkit lacks it: the linker then takes
  * the stand-in below, and the watcher says so instead of starting. */
 extern uint32_t nv2a_pb_flip_count(void);
 uint32_t xr_no_flip_count(void) { return 0; }
-#pragma comment(linker, "/alternatename:nv2a_pb_flip_count=xr_no_flip_count")
+XR_STANDIN(uint32_t, nv2a_pb_flip_count, (void), xr_no_flip_count)
 
 /* The APU's voice dump (every listed voice, and any active one no list
  * reaches, with its last command). An older toolkit lacks it: then nothing. */
 extern void mcpx_apu_debug_dump_voices(const char *why);
 void xr_no_apu_dump(const char *why) { (void)why; }
-#pragma comment(linker, "/alternatename:mcpx_apu_debug_dump_voices=xr_no_apu_dump")
+XR_STANDIN(void, mcpx_apu_debug_dump_voices, (const char *why), xr_no_apu_dump)
 
 #define FREEZE_THREADS 256
 static DWORD s_fz_tid[FREEZE_THREADS];
