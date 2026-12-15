@@ -13,6 +13,9 @@ The game repository describes itself in config/setup.json:
                 <ID>_GEN_DIR and <ID>_BIN_DIR say where the C and it go
     release     the release zip's name (tools/release.py)
     xbe_sha256  default.xbe's hash on the disc the port is made for
+    reference   a PC setup was timed on, its seconds from a disc image to the
+                game without the downloads, and its seconds per step (a tool's
+                name or a log's), shown so a player knows what to expect
 
 The generate step runs the same commands as tools/regen.sh, which needs Bash
 and Git: change both together.
@@ -40,9 +43,22 @@ def sha256(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+reference = {}      # config/setup.json's seconds per step, by the step's log name
+
+
+def duration(seconds):
+    seconds = round(seconds)
+    return f"{seconds // 60} min {seconds % 60:02} s" if seconds >= 60 else f"{seconds} s"
+
+
+def announce(what, step):
+    expected = reference.get(step)
+    print(f"==> {what}" + (f" (reference PC: {duration(expected)})" if expected else ""), flush=True)
+
+
 def run(what, cmd, log, cwd=None):
     """Runs one step with its output in a log file; stops setup if it fails."""
-    print(f"==> {what}", flush=True)
+    announce(what, os.path.splitext(os.path.basename(log))[0])
     start = time.monotonic()
     with open(log, "wb") as out:
         code = subprocess.run(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT).returncode
@@ -50,7 +66,7 @@ def run(what, cmd, log, cwd=None):
         with open(log, encoding="utf-8", errors="replace") as f:
             print("".join(f.readlines()[-25:]))
         fail(f"'{what}' failed (exit {code}). The whole log is {log}")
-    print(f"    {time.monotonic() - start:.0f} s", flush=True)
+    print(f"    took {duration(time.monotonic() - start)}", flush=True)
 
 
 def read_marker(path):
@@ -216,7 +232,7 @@ def compile_game(args, game, logs):
         define("XBOXRECOMP_IMGUI", os.path.join(source, "imgui")),
     ], os.path.join(logs, "configure.log"))
     jobs = compile_jobs()
-    run(f"compiling, {jobs} files at a time (several minutes on most PCs)",
+    run(f"compiling, {jobs} files at a time",
         [cmake, "--build", build, "--parallel", str(jobs)], os.path.join(logs, "compile.log"))
 
 
@@ -230,6 +246,9 @@ def main():
     args.version = os.path.join(args.root, "VERSION")
     with open(os.path.join(args.game, "config", "setup.json"), encoding="utf-8") as f:
         game = json.load(f)
+    timed = game.get("reference")
+    if timed:
+        reference.update(timed["seconds"])
 
     # Below-normal priority, inherited by every step: the PC stays usable.
     kernel32 = ctypes.windll.kernel32

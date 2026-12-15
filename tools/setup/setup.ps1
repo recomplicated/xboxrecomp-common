@@ -52,7 +52,8 @@ function Get-Archive([string]$Name, [string]$Url, [string]$File, [string]$Sha, [
         Remove-Item -LiteralPath $zip -Force
         Stop-Setup "$File is not the expected file (wrong SHA-256). Run setup again to download it afresh."
     }
-    Write-Host "==> unpacking $Name"
+    $expected = if ($reference) { $reference.seconds.$Name }
+    Write-Host ("==> unpacking $Name" + $(if ($expected) { " (reference PC: $expected s)" }))
     $tmp = "$To.part"
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
     New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -92,6 +93,12 @@ try {
         Write-Host 'Warning: this folder is on a spinning hard disk. Setup will be very slow; use an SSD if you can.' -ForegroundColor Yellow
     }
 } catch { }     # a drive Windows cannot say that of
+
+$reference = (Get-Content -LiteralPath (Join-Path $game 'config\setup.json') -Raw | ConvertFrom-Json).reference
+if ($reference) {
+    Write-Host ("Reference PC: $($reference.pc). It took {0} min {1:00} s in all, plus the downloads." -f
+        [math]::Floor($reference.total / 60), ($reference.total % 60))
+}
 
 $work = Join-Path $Root 'build'
 $downloads = Join-Path $work 'downloads'
