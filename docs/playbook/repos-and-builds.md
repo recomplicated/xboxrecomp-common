@@ -85,6 +85,19 @@ MSBuild node left over from an older build still shows as normal
   its own. Comments say what and why in one to three lines; toolkit
   comments carry no game-specific details (addresses, figures).
 
+## Releases
+
+`tools/release.py`, from the game's root: `tag 0.1` (refuses uncommitted
+changes), `build 0.1` (from the tags only, never the files on disk), then try
+that zip, then `publish 0.1`, which asks before it sends and makes a draft.
+
+- Try versions as `0.1-test1`: local tags in all three repositories, deleted
+  afterwards. Never move a tag that was pushed.
+- Unpack the zip to a fresh folder on another PC, best one without developer
+  tools, and run setup from a disc image there.
+- `tools/setup/build.py` repeats `tools/regen.sh`'s commands without Bash and
+  Git: change both together.
+
 ## Huge functions run unoptimized
 
 MSVC skips optimizing any function past a size limit (warning C4883,
