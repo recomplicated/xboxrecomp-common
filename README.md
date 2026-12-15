@@ -15,7 +15,14 @@ The games draw with the toolkit's pushbuffer Vulkan renderer.
 | [sink-or-swim](https://github.com/rtaranu/sink-or-swim) | Dead or Alive Xtreme Beach Volleyball (Xbox) |
 | [heavy-metal-feet](https://github.com/rtaranu/heavy-metal-feet) | MechAssault (Xbox) |
 | [combat-revolved](https://github.com/rtaranu/combat-revolved) | Halo: Combat Evolved (Xbox) |
+| [first-degree-burns](https://github.com/rtaranu/first-degree-burns) | Burnout (Xbox) |
+| [second-degree-burns](https://github.com/rtaranu/second-degree-burns) | Burnout 2: Point of Impact (Xbox) |
 | [third-degree-burns](https://github.com/rtaranu/third-degree-burns) | Burnout 3: Takedown (Xbox) |
+| [fourth-degree-burns](https://github.com/rtaranu/fourth-degree-burns) | Burnout Revenge (Xbox) |
+| [fork-in-the-road](https://github.com/rtaranu/fork-in-the-road) | OutRun 2 (Xbox) |
+| chicken-kicker (not on GitHub) | Fable (Xbox) |
+
+Only the Burnout repositories are public so far.
 
 No game data is in this repository, and none of the tools ships any: they
 read the user's own discs.
@@ -45,6 +52,8 @@ workspace/
    GAME_ID=<game id> exec "$here/common/static-cling/tools/regen.sh" "$here" "$@"
    ```
    The game also holds `TOOLKIT_COMMIT` (the pinned toolkit commit),
+   `config/apu_gp_fx.txt` (required: the disc's DirectSound effects images,
+   one path per line; a game with none says so in a `#` comment),
    `config/seed_functions.json` (optional) and
    `src/recomp/recomp_manual.c` (hand-written replacements).
 3. In `CMakeLists.txt`, after `project()`:
@@ -73,7 +82,7 @@ made from in `src/recomp/gen/.regen-stamp`:
 - the toolkit's translator, as git trees of the paths in
   `tools/translator-paths.txt`
 - the XBE, the seeds and `recomp_manual.c`
-- `SPLIT_FUNCTIONS`
+- `SPLIT_FUNCTIONS` and `BACK_EDGE_YIELD`
 - `regen.sh` itself
 
 With the same inputs it says so and stops. A toolkit change outside the
@@ -91,6 +100,7 @@ regenerates.
 | `GEN_DIR` | `<game>/src/recomp/gen` |
 | `PYTHON` | `py -3` |
 | `SPLIT_FUNCTIONS` | `1000`: the translator's `--split-functions`; `0` leaves functions whole |
+| `BACK_EDGE_YIELD` | `1`: a yield point at every loop back edge; `0` leaves them out |
 | `ALLOW_TOOLKIT_MISMATCH` | `1` runs with a different toolkit commit |
 
 ### recomp-game.cmake
