@@ -42,6 +42,15 @@ workspace/
   extracted/<game id>/         the unpacked disc: default.xbe and its data
 ```
 
+## Setup for players
+
+`tools/setup/setup.ps1` builds a game on a PC with no developer tools: it
+fetches a portable compiler (llvm-mingw, with its Python), CMake and Ninja into
+the game's `build-portable/`, and `tools/setup/build.py` checks the disc,
+generates the C and compiles it. A game has a `setup.cmd` that calls it and a
+`config/setup.json` (fields in `build.py`'s header). `build.py` repeats
+`tools/regen.sh`'s commands without Bash and Git: change both together.
+
 ## Using it in a game
 
 1. Add the submodule: `git submodule add <url> common/static-cling`.
