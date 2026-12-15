@@ -15,9 +15,9 @@ The game repository describes itself in config/setup.json:
     release     the release zip's name (tools/release.py)
     xbe_sha256  default.xbe's hash on the disc the port is made for
     disk_gb     free space a first setup needs, in whole GB
-    reference   a PC setup was timed on, its seconds from a disc image to the
-                game without the downloads, and its seconds per step (a tool's
-                name or a log's), shown so a player knows what to expect
+    reference   rough times on one PC, so a player knows what to expect: the
+                PC, the total without the downloads, and the longer steps (by
+                a tool's name or a log's). Round them up.
 
 The generate step runs the same commands as tools/regen.sh, which needs Bash
 and Git: change both together.
@@ -68,7 +68,7 @@ def sha256(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-reference = {}      # config/setup.json's seconds per step, by the step's log name
+reference = {}      # config/setup.json's rough times, by the step's log name
 
 
 def duration(seconds):
@@ -78,7 +78,7 @@ def duration(seconds):
 
 def announce(what, step):
     expected = reference.get(step)
-    print(f"==> {what}" + (f" (reference PC: {duration(expected)})" if expected else ""), flush=True)
+    print(f"==> {what}" + (f" (about {expected})" if expected else ""), flush=True)
 
 
 def what_failed(lines):
@@ -141,7 +141,7 @@ def get_disc(args, game, logs):
         if not os.path.isfile(xbe):
             fail(f"{args.disc} has no default.xbe, so it is not an unpacked disc")
         check_xbe(xbe, game)
-        print("==> copying the disc (a few GB)", flush=True)
+        print("==> copying the disc", flush=True)
         shutil.copytree(args.disc, part)
     else:
         os.makedirs(part)
@@ -150,7 +150,7 @@ def get_disc(args, game, logs):
         run("reading the disc image", xiso + ["get", args.disc, "default.xbe", "-o", part + os.sep],
             os.path.join(logs, "disc.log"), args.toolkit)
         check_xbe(os.path.join(part, "default.xbe"), game)
-        run("unpacking the disc (a few GB)", xiso + ["unpack", args.disc, "-o", part],
+        run("unpacking the disc", xiso + ["unpack", args.disc, "-o", part],
             os.path.join(logs, "unpack.log"), args.toolkit)
     os.rename(part, disc)
     return disc
@@ -287,7 +287,7 @@ def main():
         game = json.load(f)
     timed = game.get("reference")
     if timed:
-        reference.update(timed["seconds"])
+        reference.update(timed["steps"])
 
     # Below-normal priority, inherited by every step: the PC stays usable.
     kernel32 = ctypes.windll.kernel32

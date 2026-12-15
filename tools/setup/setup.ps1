@@ -74,8 +74,8 @@ function Get-Archive([string]$Name, [string]$Url, [string]$File, [string]$Sha, [
         Remove-Item -LiteralPath $zip -Force
         Stop-Setup "$File is not the expected file (wrong SHA-256). Run setup again to download it afresh."
     }
-    $expected = if ($reference) { $reference.seconds.$Name }
-    Write-Setup ("==> unpacking $Name" + $(if ($expected) { " (reference PC: $expected s)" }))
+    $expected = if ($reference) { $reference.steps.$Name }
+    Write-Setup ("==> unpacking $Name" + $(if ($expected) { " (about $expected)" }))
     $tmp = "$To.part"
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
     New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -142,8 +142,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $Root 'game-data'))) {
 }
 $reference = $about.reference
 if ($reference) {
-    Write-Setup ("Reference PC: $($reference.pc). It took {0} min {1:00} s in all, plus the downloads." -f
-        [math]::Floor($reference.total / 60), ($reference.total % 60))
+    Write-Setup "This takes about $($reference.total) on a $($reference.pc), plus the downloads. The times below are from that PC."
 }
 
 $work = Join-Path $Root 'build'
