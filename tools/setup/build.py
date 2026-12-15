@@ -2,6 +2,7 @@
 
     build.py --root <release folder> --game <its source/game>
              --work <root>/build [--disc <image or unpacked folder>]
+             [--log <file that also gets everything printed>]
 
 Checks the disc, unpacks it to game-data/, generates the C, compiles it to
 bin/ and writes <id>.cmd, which runs the game with its saves in saves/ and
@@ -27,10 +28,33 @@ import ctypes
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
+
+
+class Tee:
+    """The console and setup's log, without the user's folder name in the log."""
+
+    def __init__(self, console, log):
+        self.console, self.log = console, log
+
+    def write(self, text):
+        self.console.write(text)
+        home = os.environ.get("USERPROFILE")
+        if home:
+            for name in (home, home.replace("\\", "/")):
+                text = text.replace(name, "%USERPROFILE%")
+            # CMake's object names: C_/Users/<name>/...
+            text = text.replace(home[2:].replace("\\", "/") + "/", "/%USERPROFILE%/")
+        self.log.write(text)
+        self.log.flush()
+        return len(text)
+
+    def flush(self):
+        self.console.flush()
 
 
 def fail(message):
@@ -57,6 +81,16 @@ def announce(what, step):
     print(f"==> {what}" + (f" (reference PC: {duration(expected)})" if expected else ""), flush=True)
 
 
+def what_failed(lines):
+    """A failed step's errors with the lines after each, or else its last lines:
+    other files' warnings can follow the error."""
+    shown = []
+    for i, line in enumerate(lines):
+        if re.search(r"\berror:|^CMake Error|^Traceback", line):
+            shown += [n for n in range(i, min(i + 4, len(lines))) if n not in shown]
+    return [lines[n] for n in shown[:40]] + lines[-5 if shown else -25:]
+
+
 def run(what, cmd, log, cwd=None):
     """Runs one step with its output in a log file; stops setup if it fails."""
     announce(what, os.path.splitext(os.path.basename(log))[0])
@@ -65,8 +99,8 @@ def run(what, cmd, log, cwd=None):
         code = subprocess.run(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT).returncode
     if code:
         with open(log, encoding="utf-8", errors="replace") as f:
-            print("".join(f.readlines()[-25:]))
-        fail(f"'{what}' failed (exit {code}). The whole log is {log}")
+            print("".join(what_failed(f.readlines())))
+        fail(f"'{what}' failed (exit {code}). The whole log is {os.path.abspath(log)}")
     print(f"    took {duration(time.monotonic() - start)}", flush=True)
 
 
@@ -242,7 +276,11 @@ def main():
     for name in ("root", "game", "work"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--disc")
+    parser.add_argument("--log")
     args = parser.parse_args()
+    if args.log:
+        log = open(args.log, "a", encoding="utf-8", newline="\n")
+        sys.stdout, sys.stderr = Tee(sys.stdout, log), Tee(sys.stderr, log)
     args.toolkit = os.path.abspath(os.path.join(args.game, "..", "xboxrecomp"))
     args.version = os.path.join(args.root, "VERSION")
     with open(os.path.join(args.game, "config", "setup.json"), encoding="utf-8") as f:

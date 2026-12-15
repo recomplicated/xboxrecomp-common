@@ -6,7 +6,8 @@
 #
 #   setup.cmd <disc image, or the folder of an unpacked disc>
 #
-# With game-data/ there already, no disc is needed.
+# With game-data/ there already, no disc is needed. Everything printed also
+# goes to logs/setup.log, after what earlier runs left there.
 param([Parameter(Mandatory = $true)][string]$Root, [string]$Disc)
 
 $ErrorActionPreference = 'Stop'
@@ -30,9 +31,30 @@ $Tools = @(
 $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 
+$log = $null
+
+# To the log only, without the user's folder name.
+function Write-Log([string]$Text) {
+    if (-not $log) { return }
+    if ($env:USERPROFILE) { $Text = $Text.Replace($env:USERPROFILE, '%USERPROFILE%') }
+    [IO.File]::AppendAllText($log, "$Text`n")       # UTF-8, as build.py writes it
+}
+
+function Write-Setup([string]$Text, [ConsoleColor]$Color = [Console]::ForegroundColor) {
+    Write-Host $Text -ForegroundColor $Color
+    Write-Log $Text
+}
+
 function Stop-Setup([string]$Message) {
-    Write-Host ''
-    Write-Host "Setup stopped: $Message" -ForegroundColor Red
+    Write-Setup ''
+    Write-Setup "Setup stopped: $Message" Red
+    exit 1
+}
+
+# What no check below foresaw.
+trap {
+    Write-Setup ''
+    Write-Setup "Setup stopped: $_ (line $($_.InvocationInfo.ScriptLineNumber) of setup.ps1)" Red
     exit 1
 }
 
@@ -43,9 +65,9 @@ function Get-Archive([string]$Name, [string]$Url, [string]$File, [string]$Sha, [
     if (Test-Path -LiteralPath $To) { return }
     $zip = Join-Path $downloads $File
     if (-not (Test-Path -LiteralPath $zip)) {
-        Write-Host "==> downloading $Name"
+        Write-Setup "==> downloading $Name"
         & $curl --fail --location --retry 3 --progress-bar --output "$zip.part" $Url
-        if ($LASTEXITCODE -ne 0) { Stop-Setup "could not download $Name from $Url" }
+        if ($LASTEXITCODE -ne 0) { Stop-Setup "could not download $Name from $Url (curl error $LASTEXITCODE)" }
         Move-Item -LiteralPath "$zip.part" -Destination $zip -Force
     }
     if ($Sha -and (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $Sha) {
@@ -53,7 +75,7 @@ function Get-Archive([string]$Name, [string]$Url, [string]$File, [string]$Sha, [
         Stop-Setup "$File is not the expected file (wrong SHA-256). Run setup again to download it afresh."
     }
     $expected = if ($reference) { $reference.seconds.$Name }
-    Write-Host ("==> unpacking $Name" + $(if ($expected) { " (reference PC: $expected s)" }))
+    Write-Setup ("==> unpacking $Name" + $(if ($expected) { " (reference PC: $expected s)" }))
     $tmp = "$To.part"
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
     New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -70,6 +92,23 @@ function Get-Archive([string]$Name, [string]$Url, [string]$File, [string]$Sha, [
 }
 
 $Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\')
+try {
+    New-Item -ItemType Directory -Force -Path (Join-Path $Root 'logs') | Out-Null
+    $log = Join-Path $Root 'logs\setup.log'
+    Write-Log "`n===== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+} catch {
+    $log = $null
+    Stop-Setup "cannot write to $Root. Unpack the zip to a folder of your own and run setup there."
+}
+Write-Log ([IO.File]::ReadAllText((Join-Path $Root 'VERSION')).TrimEnd())
+try {
+    $os = Get-CimInstance Win32_OperatingSystem
+    Write-Log "$($os.Caption) $($os.Version), $([math]::Round($os.TotalVisibleMemorySize / 1MB)) GB of memory, $([math]::Round($os.FreePhysicalMemory / 1MB)) GB free"
+    Get-CimInstance Win32_Processor | ForEach-Object { Write-Log "$($_.Name.Trim()), $($_.NumberOfLogicalProcessors) threads" }
+    Get-CimInstance Win32_VideoController | ForEach-Object { Write-Log "$($_.Name), driver $($_.DriverVersion)" }
+    Write-Log ('{0:n1} GB free on {1}' -f ((New-Object IO.DriveInfo $Root.Substring(0, 1)).AvailableFreeSpace / 1GB), $Root.Substring(0, 2))
+} catch { Write-Log "system details: $_" }
+Write-Log "in $Root, disc: $Disc"
 if (-not [Environment]::Is64BitOperatingSystem) { Stop-Setup 'this needs 64-bit Windows.' }
 foreach ($t in $curl, $tar) {
     if (-not (Test-Path -LiteralPath $t)) { Stop-Setup "$t is missing: this needs Windows 10 1803 or later." }
@@ -83,14 +122,14 @@ if ($Disc) {
     $Disc = (Resolve-Path -LiteralPath $Disc).ProviderPath.TrimEnd('\')
 }
 if (-not (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\vulkan-1.dll'))) {
-    Write-Host 'Warning: no Vulkan on this PC. The game needs it; a current graphics driver brings it.' -ForegroundColor Yellow
+    Write-Setup 'Warning: no Vulkan on this PC. The game needs it; a current graphics driver brings it.' Yellow
 }
 
 # Thousands of small files are unpacked and read: slow on a spinning drive.
 try {
     $disk = (Get-Partition -DriveLetter $Root.Substring(0, 1) -ErrorAction Stop | Get-Disk -ErrorAction Stop).Number
     if ((Get-PhysicalDisk -ErrorAction Stop | Where-Object { $_.DeviceId -eq "$disk" }).MediaType -eq 'HDD') {
-        Write-Host 'Warning: this folder is on a spinning hard disk. Setup will be very slow; use an SSD if you can.' -ForegroundColor Yellow
+        Write-Setup 'Warning: this folder is on a spinning hard disk. Setup will be very slow; use an SSD if you can.' Yellow
     }
 } catch { }     # a drive Windows cannot say that of
 
@@ -103,7 +142,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $Root 'game-data'))) {
 }
 $reference = $about.reference
 if ($reference) {
-    Write-Host ("Reference PC: $($reference.pc). It took {0} min {1:00} s in all, plus the downloads." -f
+    Write-Setup ("Reference PC: $($reference.pc). It took {0} min {1:00} s in all, plus the downloads." -f
         [math]::Floor($reference.total / 60), ($reference.total % 60))
 }
 
@@ -120,7 +159,9 @@ foreach ($v in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'PYTHONHOME', 'PYTH
 }
 $env:PYTHONPATH = Join-Path $toolDir 'capstone'
 $env:PYTHONUTF8 = '1'
-$arguments = @('--root', $Root, '--game', $game, '--work', $work)
+$arguments = @('--root', $Root, '--game', $game, '--work', $work, '--log', $log)
 if ($Disc) { $arguments += '--disc', $Disc }
 & (Join-Path $toolDir 'llvm-mingw\python\bin\python3.exe') (Join-Path $PSScriptRoot 'build.py') @arguments
-exit $LASTEXITCODE
+$code = $LASTEXITCODE
+Write-Log "===== setup ended, exit $code"
+exit $code

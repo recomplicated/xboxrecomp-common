@@ -23,9 +23,14 @@ Folders
   saves\       your saves: keep this one
                (an emulated Xbox hard disk: its files say 5 GB but take up
                almost nothing, until a copy writes them out in full)
-  logs\        what the last run printed
+  logs\        what setup and the last run of the game printed
   build\       tools and intermediate files: safe to delete once the game runs
   source\      all the code, the licences included
+
+If setup fails
+  Send logs\setup.log with your report. It has everything setup printed and
+  this PC's Windows version, processor, memory and graphics card. It may
+  contain folder names.
 
 New version
   Delete source\, unpack the new zip over this folder and run setup.cmd again.
