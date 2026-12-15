@@ -1,0 +1,34 @@
+{name}, version {version}
+
+Builds and runs the game natively on this PC from your own disc. There is no
+game data in this download.
+
+You need
+  - 64-bit Windows 10 (1803 or later) or 11, and a graphics card with a
+    current Vulkan driver
+  - an image (.iso) of your own disc, or its unpacked folder
+  - an SSD with about 5 GB free
+  - an internet connection: setup downloads about 240 MB of build tools
+
+Install
+  1. Unpack this zip to a folder of its own.
+  2. Drag the disc image onto setup.cmd. It takes a few minutes, and installs
+     nothing outside this folder.
+  3. Start the game with {id}.cmd.
+
+Folders
+  game-data\   the unpacked disc
+  bin\         the game, its settings and its shader cache
+  saves\       your saves: keep this one
+               (an emulated Xbox hard disk: its files say 5 GB but take up
+               almost nothing, until a copy writes them out in full)
+  logs\        what the last run printed
+  build\       tools and intermediate files: safe to delete once the game runs
+  source\      all the code, the licences included
+
+New version
+  Delete source\, unpack the new zip over this folder and run setup.cmd again.
+  game-data\, saves\ and your settings stay.
+
+An unofficial fan project, not affiliated with or endorsed by the game's
+publisher or developer.

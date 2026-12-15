@@ -1,0 +1,252 @@
+"""Makes a game's release zip: all the source it is built from, at fixed versions.
+
+Run from the game repository's root:
+
+    release.py tag 0.1        tags what is checked out, in all three repositories
+    release.py build 0.1      makes dist/<release>-0.1.zip from those tags
+    release.py publish 0.1    pushes the tags and makes a draft GitHub release
+
+The tags are v0.1 in the game, and <game repository>-v0.1 in xboxrecomp-common
+(the submodule common/) and in the toolkit (XBOXRECOMP_DIR, or ../xboxrecomp),
+at the commit TOOLKIT_COMMIT names.
+
+build reads only the tags, never the files on disk, so the same tags always
+give the same zip. The third-party files are in tools/setup/third-party.txt,
+each with its hash. Only tracked files can get in: no game data.
+
+publish asks before it sends anything, refuses a version already published,
+and leaves the release a draft: publishing that is done on GitHub.
+"""
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.request
+import zipfile
+
+COMMON = "common"
+
+
+def fail(message):
+    sys.exit(f"release: {message}")
+
+
+def git(repo, *args, raw=False, ok=False):
+    r = subprocess.run(["git", "-C", repo, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode:
+        if ok:
+            return None
+        fail(f"git {' '.join(args)} in {repo}:\n{r.stderr.decode(errors='replace')}")
+    return r.stdout if raw else r.stdout.decode().strip()
+
+
+def commit_of(repo, name):
+    return git(repo, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}", ok=True)
+
+
+def slug(repo, remotes):
+    """owner/name on GitHub, from the first of these remotes the repository has."""
+    for remote in remotes:
+        url = git(repo, "remote", "get-url", remote, ok=True)
+        m = re.search(r"github\.com[/:]([^/]+/[^/]+?)(\.git)?$", url or "")
+        if m:
+            return remote, m.group(1)
+    fail(f"{repo} has no GitHub remote")
+
+
+class Release:
+    def __init__(self, game, version):
+        if not re.fullmatch(r"\d+\.\d+(\.\d+)?(-[a-z0-9.]+)?", version):
+            fail(f"'{version}' is not a version like 0.1 or 0.1-test1")
+        self.version = version
+        game = os.path.abspath(game)
+        if not os.path.isfile(os.path.join(game, "config", "setup.json")):
+            fail("run this from the root of a game repository that has config/setup.json")
+        toolkit = os.environ.get("XBOXRECOMP_DIR") or os.path.join(game, "..", "xboxrecomp")
+        # folder in source/, repository, its remote and GitHub name, its tag
+        _, name = slug(game, ["origin"])
+        shared = f"{name.split('/')[1]}-v{version}"
+        self.repos = {
+            "game": (game, *slug(game, ["origin"]), f"v{version}"),
+            "common": (os.path.join(game, COMMON), *slug(os.path.join(game, COMMON), ["origin"]), shared),
+            "xboxrecomp": (os.path.abspath(toolkit), *slug(toolkit, ["fork", "origin"]), shared),
+        }
+
+    def wanted(self, game_commit):
+        """The three commits that belong together, as the game's commit names them."""
+        game = self.repos["game"][0]
+        link = git(game, "ls-tree", game_commit, COMMON).split()
+        if not link or link[1] != "commit":
+            fail(f"{game_commit[:12]} has no {COMMON}/ submodule")
+        return {"game": game_commit, "common": link[2],
+                "xboxrecomp": git(game, "show", f"{game_commit}:TOOLKIT_COMMIT").split()[0]}
+
+    def tagged(self):
+        commits = {}
+        for part, (repo, _, _, tag) in self.repos.items():
+            commits[part] = commit_of(repo, f"refs/tags/{tag}")
+            if not commits[part]:
+                fail(f"{repo} has no tag {tag}: run 'release.py tag {self.version}' first")
+        for part, commit in self.wanted(commits["game"]).items():
+            if commits[part] != commit:
+                fail(f"tag {self.repos[part][3]} is at {commits[part][:12]}, "
+                     f"but the game's tag needs {commit[:12]}")
+        return commits
+
+
+def make_tags(release):
+    game = release.repos["game"][0]
+    for part in ("game", "common"):
+        dirty = git(release.repos[part][0], "status", "--short")
+        if dirty:
+            fail(f"uncommitted changes in {release.repos[part][0]}:\n{dirty}")
+    commits = release.wanted(commit_of(game, "HEAD"))
+    for part, (repo, _, _, tag) in release.repos.items():
+        if not commit_of(repo, commits[part]):
+            fail(f"{repo} does not have commit {commits[part]}")
+        if git(repo, "tag", "--list", tag):
+            fail(f"{repo} already has tag {tag}")
+    for part, (repo, _, _, tag) in release.repos.items():
+        git(repo, "tag", "-a", tag, commits[part], "-m", tag)
+        print(f"{tag:32} {commits[part][:12]}  {repo}")
+
+
+def third_party(listing, cache):
+    """source/ path -> bytes, each file checked against its git blob hash."""
+    files = {}
+    repo = commit = folder = None
+    for line in listing.splitlines():
+        words = line.split("#", 1)[0].split()
+        if not words:
+            continue
+        if len(words) == 3:
+            folder, repo, commit = words
+            continue
+        blob, path = words
+        saved = os.path.join(cache, blob)
+        if os.path.isfile(saved):
+            with open(saved, "rb") as f:
+                data = f.read()
+        else:
+            print(f"downloading {repo} {path}")
+            with urllib.request.urlopen(f"https://raw.githubusercontent.com/{repo}/{commit}/{path}") as r:
+                data = r.read()
+        if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != blob:
+            fail(f"{repo} {path} is not the expected file")
+        if not os.path.isfile(saved):
+            os.makedirs(cache, exist_ok=True)
+            with open(saved, "wb") as f:
+                f.write(data)
+        files[f"{folder}/{path}"] = data
+    return files
+
+
+def make_zip(release):
+    commits = release.tagged()
+    files = {}
+    for part, (repo, _, _, _) in release.repos.items():
+        # As a checkout writes them: .gitattributes decides the line endings.
+        tar = git(repo, "-c", "core.autocrlf=false", "archive", "--format=tar", commits[part], raw=True)
+        top = "source/game/common/" if part == "common" else f"source/{part}/"
+        with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+            for m in t:
+                if m.isfile():
+                    files[top + m.name] = t.extractfile(m).read()
+                elif not m.isdir():
+                    fail(f"{repo}: {m.name} is not a plain file")
+    setup = "source/game/common/tools/setup/"
+    for name in ("setup.cmd", "README.txt", "third-party.txt"):
+        if setup + name not in files:
+            fail(f"the tagged {COMMON}/ has no tools/setup/{name}")
+    game = release.repos["game"][0]
+    for name, data in third_party(files[setup + "third-party.txt"].decode(),
+                                  os.path.join(game, "dist", "cache")).items():
+        files["source/" + name] = data
+
+    about = json.loads(files["source/game/config/setup.json"])
+    files["setup.cmd"] = files[setup + "setup.cmd"]
+    readme = files[setup + "README.txt"].decode()
+    for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"])):
+        readme = readme.replace("{" + key + "}", value)
+    files["README.txt"] = readme.replace("\r\n", "\n").replace("\n", "\r\n").encode()
+    files["VERSION"] = (f"{about['release']} {release.version}\n" + "".join(
+        f"{release.repos[p][2]} {c}\n" for p, c in commits.items())).encode()
+
+    # One date for every file: a day before the game's commit. A zip has no time
+    # zone, and Ninja never finishes configuring with files from the future.
+    when = time.gmtime(int(git(game, "log", "-1", "--format=%ct", commits["game"])) - 86400)[:6]
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for name in sorted(files):
+            info = zipfile.ZipInfo(name, when)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, files[name], compresslevel=9)
+    return about, f"{about['release']}-{release.version}.zip", out.getvalue(), files["VERSION"].decode()
+
+
+def build(release):
+    _, name, data, version = make_zip(release)
+    dist = os.path.join(release.repos["game"][0], "dist")
+    os.makedirs(dist, exist_ok=True)
+    path = os.path.join(dist, name)
+    with open(path, "wb") as f:
+        f.write(data)
+    print(f"{version}\n{path}\n{len(data) / 1e6:.1f} MB, SHA-256 {hashlib.sha256(data).hexdigest()}")
+
+
+def publish(release):
+    about, name, data, version = make_zip(release)
+    path = os.path.join(release.repos["game"][0], "dist", name)
+    try:
+        with open(path, "rb") as f:
+            same = f.read() == data
+    except OSError:
+        fail(f"there is no {path}: build and try it first")
+    if not same:
+        fail(f"{path} is not what the tags give: build and try it again")
+    target, tag = release.repos["game"][2], release.repos["game"][3]
+    seen = subprocess.run(["gh", "release", "view", tag, "--repo", target], capture_output=True, text=True)
+    if seen.returncode == 0:
+        fail(f"{target} already has a release {tag}")
+    if "not found" not in seen.stderr:
+        fail(f"cannot ask GitHub about {target}: {seen.stderr.strip()}")
+    digest = hashlib.sha256(data).hexdigest()
+
+    order = ("xboxrecomp", "common", "game")
+    print(f"{version}\nThis sends, to GitHub:")
+    for part in order:
+        repo, remote, where, t = release.repos[part]
+        print(f"  tag {t}, with the commits it needs, to {where}")
+    print(f"  {name} ({len(data) / 1e6:.1f} MB), to a draft release {tag} of {target}\n"
+          "No branch is pushed.")
+    if input(f"Type {release.version} to send it: ").strip() != release.version:
+        fail("nothing sent")
+    for part in order:
+        repo, remote, _, t = release.repos[part]
+        # Not captured: the pre-push hook's answer must be seen.
+        if subprocess.run(["git", "-C", repo, "push", remote, f"refs/tags/{t}"]).returncode:
+            fail(f"could not push {t}; what came before it is already sent")
+    notes = f"{about['name']}. Download {name}; its README.txt says how to install it.\n\nSHA-256: `{digest}`\n"
+    if subprocess.run(["gh", "release", "create", tag, path, "--repo", target, "--verify-tag", "--draft",
+                       "--title", f"{about['release']} {release.version}", "--notes", notes]).returncode:
+        fail("the tags are pushed, but the release was not made")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("tag", "build", "publish"))
+    parser.add_argument("version")
+    args = parser.parse_args()
+    {"tag": make_tags, "build": build, "publish": publish}[args.command](Release(".", args.version))
+
+
+if __name__ == "__main__":
+    main()

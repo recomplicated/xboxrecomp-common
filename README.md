@@ -44,12 +44,15 @@ workspace/
 
 ## Setup for players
 
-`tools/setup/setup.ps1` builds a game on a PC with no developer tools: it
-fetches a portable compiler (llvm-mingw, with its Python), CMake and Ninja into
-the game's `build-portable/`, and `tools/setup/build.py` checks the disc,
-generates the C and compiles it. A game has a `setup.cmd` that calls it and a
-`config/setup.json` (fields in `build.py`'s header). `build.py` repeats
-`tools/regen.sh`'s commands without Bash and Git: change both together.
+`tools/release.py` makes a game's release zip from tags in the game, this
+repository and the toolkit (`tag`, `build`, then `publish`, which asks
+first). In it, `tools/setup/setup.ps1` builds the game on a PC with no
+developer tools: it downloads a portable compiler, CMake and Ninja into
+`build/`, and `tools/setup/build.py` checks the disc, unpacks it to
+`game-data/`, and generates and compiles the code. A game needs a
+`config/setup.json` (its fields are in `build.py`), `<ID>_GEN_DIR` and
+`<ID>_BIN_DIR` in its CMake project, `<ID>_SAVE_DIR` in its `main.c`, and a
+copy of `tools/setup/setup.cmd` at its root.
 
 ## Using it in a game
 

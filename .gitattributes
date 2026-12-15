@@ -3,3 +3,5 @@
 * text=auto eol=lf
 # The licence text as published, byte for byte.
 LICENSE -text
+# cmd.exe wants CRLF.
+*.cmd text eol=crlf

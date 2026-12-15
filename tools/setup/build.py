@@ -1,15 +1,17 @@
-"""Builds a game from its disc with the portable tools setup.ps1 fetched.
+"""Builds a released game from its disc with the portable tools setup.ps1 fetched.
 
-    build.py --root <game repository> --disc <image or unpacked folder>
-             --work <root>/build-portable --toolkit <xboxrecomp folder>
+    build.py --root <release folder> --game <its source/game>
+             --work <root>/build [--disc <image or unpacked folder>]
 
-Checks the disc, unpacks it, generates the C, compiles it and writes Play.cmd.
-Each step is skipped when its result is already there. The game repository
-describes itself in config/setup.json:
+Checks the disc, unpacks it to game-data/, generates the C, compiles it to
+bin/ and writes <id>.cmd, which runs the game with its saves in saves/ and
+its logs in logs/. Each step is skipped when its result is already there.
+The game repository describes itself in config/setup.json:
 
     name        shown to the user
-    id          the disc's folder name, GAME_ID in regen.sh
-    exe         what the build makes, relative to the repository
+    id          GAME_ID in regen.sh; the exe is <id>.exe, and CMake's
+                <ID>_GEN_DIR and <ID>_BIN_DIR say where the C and it go
+    release     the release zip's name (tools/release.py)
     xbe_sha256  default.xbe's hash on the disc the port is made for
 
 The generate step runs the same commands as tools/regen.sh, which needs Bash
@@ -71,44 +73,49 @@ def check_xbe(xbe, game):
 
 
 def get_disc(args, game, logs):
-    """The unpacked disc's folder, from an image or a folder."""
+    """game-data/, unpacked from an image or copied from a folder."""
+    disc = os.path.join(args.root, "game-data")
+    if os.path.isfile(os.path.join(disc, "default.xbe")):
+        check_xbe(os.path.join(disc, "default.xbe"), game)
+        print("==> the disc is already in game-data")
+        return disc
+    if os.path.lexists(disc):
+        fail(f"{disc} has no default.xbe. Delete or rename that folder, then run setup again.")
+    if not args.disc:
+        fail("no disc given")
+    part = disc + ".part"
+    shutil.rmtree(part, ignore_errors=True)
     if os.path.isdir(args.disc):
         xbe = os.path.join(args.disc, "default.xbe")
         if not os.path.isfile(xbe):
             fail(f"{args.disc} has no default.xbe, so it is not an unpacked disc")
         check_xbe(xbe, game)
-        return args.disc
-
-    disc = os.path.join(args.work, "disc")
-    if os.path.isdir(disc):
-        check_xbe(os.path.join(disc, "default.xbe"), game)
-        print("==> the disc is already unpacked")
-        return disc
-    part = disc + ".part"
-    shutil.rmtree(part, ignore_errors=True)
-    os.makedirs(part)
-    xiso = [sys.executable, "-m", "tools.xiso"]
-    # The executable first: a wrong disc is refused before gigabytes are copied.
-    run("reading the disc image", xiso + ["get", args.disc, "default.xbe", "-o", part + os.sep],
-        os.path.join(logs, "disc.log"), args.toolkit)
-    check_xbe(os.path.join(part, "default.xbe"), game)
-    run("unpacking the disc (a few GB)", xiso + ["unpack", args.disc, "-o", part],
-        os.path.join(logs, "unpack.log"), args.toolkit)
+        print("==> copying the disc (a few GB)", flush=True)
+        shutil.copytree(args.disc, part)
+    else:
+        os.makedirs(part)
+        xiso = [sys.executable, "-m", "tools.xiso"]
+        # The executable first: a wrong disc is refused before gigabytes are copied.
+        run("reading the disc image", xiso + ["get", args.disc, "default.xbe", "-o", part + os.sep],
+            os.path.join(logs, "disc.log"), args.toolkit)
+        check_xbe(os.path.join(part, "default.xbe"), game)
+        run("unpacking the disc (a few GB)", xiso + ["unpack", args.disc, "-o", part],
+            os.path.join(logs, "unpack.log"), args.toolkit)
     os.rename(part, disc)
     return disc
 
 
 def generate(args, game, disc, logs):
-    """tools/regen.sh's pipeline, into the folder the CMake project reads."""
-    root, work = args.root, args.work
+    """tools/regen.sh's pipeline, into build/gen."""
+    root, work = args.game, args.work
     xbe = os.path.join(disc, "default.xbe")
-    gen = os.path.join(root, "src", "recomp", "gen")
+    gen = os.path.join(work, "gen")
     manual = os.path.join(root, "src", "recomp", "recomp_manual.c")
     seeds = os.path.join(root, "config", "seed_functions.json")
     fx_list = os.path.join(root, "config", "apu_gp_fx.txt")
 
     made_from = "".join(f"{name} {value}\n" for name, value in [
-        ("toolkit", args.toolkit),
+        ("version", sha256(args.version)),
         ("xbe", sha256(xbe)),
         ("manual", sha256(manual)),
         ("seeds", sha256(seeds) if os.path.isfile(seeds) else "none"),
@@ -120,9 +127,6 @@ def generate(args, game, disc, logs):
         return
     if os.path.isfile(marker):
         os.remove(marker)
-    # regen.sh's stamp no longer describes what is in the folder.
-    if os.path.isfile(os.path.join(gen, ".regen-stamp")):
-        os.remove(os.path.join(gen, ".regen-stamp"))
 
     out = os.path.join(work, "analysis")
     os.makedirs(out, exist_ok=True)
@@ -177,20 +181,21 @@ def compile_jobs():
     return max(1, min(os.cpu_count() or 1, s.free >> 30))
 
 
-def compile_game(args, game, disc, logs):
+def compile_game(args, game, logs):
     tools = os.path.join(args.work, "tools")
     llvm = os.path.join(tools, "llvm-mingw", "bin")
-    build = os.path.join(args.work, "build")
+    build = os.path.join(args.work, "cmake")
+    source = os.path.join(args.game, "..")
+    gid = game["id"].upper()
 
-    # The CMake project finds the disc at <extracted>/<id>: a junction, which
-    # needs no administrator and no second copy.
-    extracted = os.path.join(args.work, "extracted")
-    link = os.path.join(extracted, game["id"])
-    os.makedirs(extracted, exist_ok=True)
-    if os.path.lexists(link):
-        os.rmdir(link)                      # the junction, never what it points at
-    import _winapi
-    _winapi.CreateJunction(disc, link)
+    # Another version starts afresh: a zip's files keep their old dates, which
+    # Ninja would take for unchanged.
+    marker = os.path.join(build, ".setup-version")
+    version = sha256(args.version)
+    if read_marker(marker) != version:
+        shutil.rmtree(build, ignore_errors=True)
+        os.makedirs(build, exist_ok=True)
+        write_marker(marker, version)
 
     def define(name, value):
         return f"-D{name}=" + value.replace("\\", "/")
@@ -198,16 +203,17 @@ def compile_game(args, game, disc, logs):
     cmake = os.path.join(tools, "cmake", "bin", "cmake.exe")
     triplet = os.path.join(llvm, "x86_64-w64-mingw32-")
     run("configuring", [
-        cmake, "-S", args.root, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+        cmake, "-S", args.game, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
         define("CMAKE_MAKE_PROGRAM", os.path.join(tools, "ninja", "ninja.exe")),
         define("CMAKE_C_COMPILER", triplet + "clang.exe"),
         define("CMAKE_CXX_COMPILER", triplet + "clang++.exe"),
         define("CMAKE_RC_COMPILER", triplet + "windres.exe"),
         define("Python3_EXECUTABLE", sys.executable),
         define("XBOXRECOMP_DIR", args.toolkit),
-        define("XR_EXTRACTED_DIR", extracted),
-        define("XR_VULKAN_INCLUDE_DIR", os.path.join(args.work, "deps", "vulkan", "include")),
-        define("XBOXRECOMP_IMGUI", os.path.join(args.work, "deps", "imgui")),
+        define(f"{gid}_GEN_DIR", os.path.join(args.work, "gen")),
+        define(f"{gid}_BIN_DIR", os.path.join(args.root, "bin")),
+        define("XR_VULKAN_INCLUDE_DIR", os.path.join(source, "vulkan", "include")),
+        define("XBOXRECOMP_IMGUI", os.path.join(source, "imgui")),
     ], os.path.join(logs, "configure.log"))
     jobs = compile_jobs()
     run(f"compiling, {jobs} files at a time (several minutes on most PCs)",
@@ -216,10 +222,13 @@ def compile_game(args, game, disc, logs):
 
 def main():
     parser = argparse.ArgumentParser()
-    for name in ("root", "disc", "work", "toolkit"):
+    for name in ("root", "game", "work"):
         parser.add_argument(f"--{name}", required=True)
+    parser.add_argument("--disc")
     args = parser.parse_args()
-    with open(os.path.join(args.root, "config", "setup.json"), encoding="utf-8") as f:
+    args.toolkit = os.path.abspath(os.path.join(args.game, "..", "xboxrecomp"))
+    args.version = os.path.join(args.root, "VERSION")
+    with open(os.path.join(args.game, "config", "setup.json"), encoding="utf-8") as f:
         game = json.load(f)
 
     # Below-normal priority, inherited by every step: the PC stays usable.
@@ -231,15 +240,20 @@ def main():
     os.makedirs(logs, exist_ok=True)
     disc = get_disc(args, game, logs)
     generate(args, game, disc, logs)
-    compile_game(args, game, disc, logs)
+    compile_game(args, game, logs)
 
-    exe = game["exe"].replace("/", "\\")
-    if not os.path.isfile(os.path.join(args.root, exe)):
-        fail(f"the build finished without making {exe}")
-    play = os.path.join(args.root, "Play.cmd")
-    with open(play, "w", encoding="ascii", newline="\r\n") as f:
-        f.write(f'@echo off\ncd /d "%~dp0"\n"{exe}" > play-out.log 2> play.log\n')
-    print(f"\n{game['name']} is ready. Start it with {play.replace(chr(47), chr(92))}")
+    gid = game["id"]
+    if not os.path.isfile(os.path.join(args.root, "bin", gid + ".exe")):
+        fail(f"the build finished without making bin\\{gid}.exe")
+    # Run from logs/, where the game leaves its own logs. Relative paths: the
+    # whole folder can be moved.
+    for folder in ("logs", "saves"):
+        os.makedirs(os.path.join(args.root, folder), exist_ok=True)
+    with open(os.path.join(args.root, gid + ".cmd"), "w", encoding="ascii", newline="\r\n") as f:
+        f.write(f'@echo off\nsetlocal\ncd /d "%~dp0logs"\nset {gid.upper()}_SAVE_DIR=..\\saves\n'
+                f'"..\\bin\\{gid}.exe" --game-dir ..\\game-data > game-out.log 2> game.log\n')
+    print(f"\n{game['name']} is ready. Start it with {gid}.cmd.\n"
+          "The build folder is no longer needed: you can delete it.")
 
 
 if __name__ == "__main__":

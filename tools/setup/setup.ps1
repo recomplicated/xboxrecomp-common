@@ -1,12 +1,12 @@
-# Builds a game from your own disc on a PC with no developer tools: a portable
-# compiler, CMake and Ninja are downloaded into <game>\build-portable, nothing
-# is installed, and deleting that folder removes them. tools/setup/build.py
-# does the rest. A game's setup.cmd calls this.
+# Builds a released game from your own disc on a PC with no developer tools.
+# A release (tools/release.py) is one folder: setup.cmd, which calls this,
+# and source/, all the code. A portable compiler, CMake and Ninja are
+# downloaded into build/, nothing is installed; build.py does the rest.
+# build/ can be deleted once the game is built.
 #
 #   setup.cmd <disc image, or the folder of an unpacked disc>
 #
-# XBOXRECOMP_DIR uses a toolkit folder you already have instead of downloading
-# the commit in TOOLKIT_COMMIT.
+# With game-data/ there already, no disc is needed.
 param([Parameter(Mandatory = $true)][string]$Root, [string]$Disc)
 
 $ErrorActionPreference = 'Stop'
@@ -27,11 +27,6 @@ $Tools = @(
        Url = 'https://files.pythonhosted.org/packages/50/e6/6f06fdb6a9ed32b2f7cd9c036b92d5324112c3ef7080f2c71efc367d40dd/capstone-5.0.9-py3-none-win_amd64.whl'
        Sha = '732cedbbb56d42e723f14d7af6387f1454194a820b4b96b56d1e53f865ef85d0' }
 )
-# Source archives, named by commit (GitHub makes these zips on request, so
-# they have no fixed hash).
-$ImGui = 'c1aaac65e896a45f81f47a4d68f9959e0f86c859'           # v1.93.0
-$VulkanHeaders = '6802bb4733b63ed5efd3adb308a6c885ef180ea1'   # v1.4.363
-
 $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 
@@ -78,31 +73,32 @@ if (-not [Environment]::Is64BitOperatingSystem) { Stop-Setup 'this needs 64-bit 
 foreach ($t in $curl, $tar) {
     if (-not (Test-Path -LiteralPath $t)) { Stop-Setup "$t is missing: this needs Windows 10 1803 or later." }
 }
-if (-not $Disc) { Stop-Setup 'drag your disc image (.iso) onto setup.cmd, or run: setup.cmd <image or unpacked folder>' }
-if (-not (Test-Path -LiteralPath $Disc)) { Stop-Setup "there is no $Disc" }
-$Disc = (Resolve-Path -LiteralPath $Disc).ProviderPath.TrimEnd('\')
+$game = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).ProviderPath
+if (-not $Disc -and -not (Test-Path -LiteralPath (Join-Path $Root 'game-data\default.xbe'))) {
+    Stop-Setup 'drag your disc image (.iso) onto setup.cmd, or run: setup.cmd <image or unpacked folder>'
+}
+if ($Disc) {
+    if (-not (Test-Path -LiteralPath $Disc)) { Stop-Setup "there is no $Disc" }
+    $Disc = (Resolve-Path -LiteralPath $Disc).ProviderPath.TrimEnd('\')
+}
 if (-not (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\vulkan-1.dll'))) {
     Write-Host 'Warning: no Vulkan on this PC. The game needs it; a current graphics driver brings it.' -ForegroundColor Yellow
 }
 
-$work = Join-Path $Root 'build-portable'
+# Thousands of small files are unpacked and read: slow on a spinning drive.
+try {
+    $disk = (Get-Partition -DriveLetter $Root.Substring(0, 1) -ErrorAction Stop | Get-Disk -ErrorAction Stop).Number
+    if ((Get-PhysicalDisk -ErrorAction Stop | Where-Object { $_.DeviceId -eq "$disk" }).MediaType -eq 'HDD') {
+        Write-Host 'Warning: this folder is on a spinning hard disk. Setup will be very slow; use an SSD if you can.' -ForegroundColor Yellow
+    }
+} catch { }     # a drive Windows cannot say that of
+
+$work = Join-Path $Root 'build'
 $downloads = Join-Path $work 'downloads'
 $toolDir = Join-Path $work 'tools'
-$deps = Join-Path $work 'deps'
-foreach ($d in $work, $downloads, $toolDir, $deps) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+foreach ($d in $work, $downloads, $toolDir) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 
 foreach ($t in $Tools) { Get-Archive $t.Name $t.Url $t.File $t.Sha (Join-Path $toolDir $t.Name) }
-Get-Archive 'Dear ImGui' "https://github.com/ocornut/imgui/archive/$ImGui.zip" 'imgui.zip' '' (Join-Path $deps 'imgui')
-Get-Archive 'Vulkan headers' "https://github.com/KhronosGroup/Vulkan-Headers/archive/$VulkanHeaders.zip" 'vulkan.zip' '' (Join-Path $deps 'vulkan')
-
-if ($env:XBOXRECOMP_DIR) {
-    $toolkit = (Resolve-Path -LiteralPath $env:XBOXRECOMP_DIR).ProviderPath
-    Write-Host "==> using the toolkit in $toolkit (XBOXRECOMP_DIR)"
-} else {
-    $commit = (Get-Content -LiteralPath (Join-Path $Root 'TOOLKIT_COMMIT') -TotalCount 1).Trim()
-    $toolkit = Join-Path $work "toolkit-$($commit.Substring(0, 12))"
-    Get-Archive 'the xboxrecomp toolkit' "https://github.com/rtaranu/xboxrecomp/archive/$commit.zip" 'toolkit.zip' '' $toolkit
-}
 
 # Only this build's tools: no compiler settings or Python paths from outside.
 foreach ($v in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'PYTHONHOME', 'PYTHONSTARTUP') {
@@ -110,6 +106,7 @@ foreach ($v in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'PYTHONHOME', 'PYTH
 }
 $env:PYTHONPATH = Join-Path $toolDir 'capstone'
 $env:PYTHONUTF8 = '1'
-& (Join-Path $toolDir 'llvm-mingw\python\bin\python3.exe') (Join-Path $PSScriptRoot 'build.py') `
-    --root $Root --disc $Disc --work $work --toolkit $toolkit
+$arguments = @('--root', $Root, '--game', $game, '--work', $work)
+if ($Disc) { $arguments += '--disc', $Disc }
+& (Join-Path $toolDir 'llvm-mingw\python\bin\python3.exe') (Join-Path $PSScriptRoot 'build.py') @arguments
 exit $LASTEXITCODE

@@ -1,0 +1,105 @@
+"""tools/release.py: a release comes only from tags that belong together."""
+import io
+import json
+import os
+import subprocess
+import sys
+import time
+import zipfile
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
+import release
+
+
+def git(repo, *args):
+    return subprocess.run(['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', *args],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit(repo, files):
+    for name, text in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode())
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'c')
+    return git(repo, 'rev-parse', 'HEAD')
+
+
+@pytest.fixture
+def game(tmp_path, monkeypatch):
+    for v in ('GIT_AUTHOR', 'GIT_COMMITTER'):
+        monkeypatch.setenv(v + '_NAME', 't')
+        monkeypatch.setenv(v + '_EMAIL', 't@t')
+    toolkit, game = tmp_path / 'toolkit', tmp_path / 'game'
+    for repo, url in ((toolkit, 'o/xboxrecomp'), (game, 'o/pun'), (game / 'common', 'o/xboxrecomp-common')):
+        repo.mkdir()
+        git(repo, 'init', '-q')
+        git(repo, 'remote', 'add', 'origin', f'https://github.com/{url}.git')
+    pin = commit(toolkit, {'t.c': 'toolkit\n'})
+    commit(game / 'common', {'tools/setup/setup.cmd': 'setup\n', 'tools/setup/third-party.txt': '# none\n',
+                             'tools/setup/README.txt': '{name} {version} {id}\n'})
+    commit(game, {'TOOLKIT_COMMIT': pin + '\n', '.gitignore': 'dist/\nsaves/\n',
+                  'config/setup.json': json.dumps({'name': 'A Game', 'id': 'ag', 'release': 'agame'})})
+    monkeypatch.setenv('XBOXRECOMP_DIR', str(toolkit))
+    return game
+
+
+def names(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return {n: z.read(n) for n in z.namelist()}
+
+
+def test_zip_holds_the_tagged_files_only(game):
+    r = release.Release(str(game), '0.1')
+    release.make_tags(r)
+    (game / 'saves').mkdir()
+    (game / 'saves' / 'mine').write_text('x')
+    (game / 'TOOLKIT_COMMIT').write_text('changed since\n')
+    _, name, data, _ = release.make_zip(r)
+    files = names(data)
+    assert name == 'agame-0.1.zip'
+    assert set(files) == {
+        'setup.cmd', 'README.txt', 'VERSION', 'source/xboxrecomp/t.c',
+        'source/game/.gitignore', 'source/game/TOOLKIT_COMMIT', 'source/game/config/setup.json',
+        'source/game/common/tools/setup/setup.cmd', 'source/game/common/tools/setup/README.txt',
+        'source/game/common/tools/setup/third-party.txt'}
+    assert files['README.txt'] == b'A Game 0.1 ag\r\n'
+    assert b'changed' not in files['source/game/TOOLKIT_COMMIT']
+    assert release.make_zip(r)[2] == data
+    with zipfile.ZipFile(io.BytesIO(data)) as z:      # in the past in every time zone
+        assert all(i.date_time < time.gmtime(time.time() - 12 * 3600)[:6] for i in z.infolist())
+
+
+def test_tag_refuses_uncommitted_changes_and_an_existing_tag(game):
+    r = release.Release(str(game), '0.1')
+    (game / 'common' / 'new').write_text('x')
+    with pytest.raises(SystemExit, match='uncommitted'):
+        release.make_tags(r)
+    (game / 'common' / 'new').unlink()
+    release.make_tags(r)
+    with pytest.raises(SystemExit, match='already has tag'):
+        release.make_tags(r)
+
+
+def test_build_refuses_missing_and_mismatched_tags(game):
+    r = release.Release(str(game), '0.1')
+    with pytest.raises(SystemExit, match='has no tag'):
+        release.make_zip(r)
+    release.make_tags(r)
+    commit(game / 'common', {'later': 'x'})
+    git(game / 'common', 'tag', '-f', 'pun-v0.1')
+    with pytest.raises(SystemExit, match="game's tag needs"):
+        release.make_zip(r)
+
+
+def test_third_party_file_must_match_its_hash(tmp_path):
+    blob = 'ce013625030ba8dba906f756967f9e9ca394464a'      # "hello\n"
+    (tmp_path / blob).write_bytes(b'hello\n')
+    listing = f'lib o/lib c0ffee   # v1\n{blob} a/b.h\n'
+    assert release.third_party(listing, str(tmp_path)) == {'lib/a/b.h': b'hello\n'}
+    (tmp_path / blob).write_bytes(b'other\n')
+    with pytest.raises(SystemExit, match='not the expected file'):
+        release.third_party(listing, str(tmp_path))
