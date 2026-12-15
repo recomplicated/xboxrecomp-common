@@ -9,7 +9,7 @@ Part of the [recompilation playbook](README.md).
    remap.
 3. Start the repository from an existing game's layout (Shrapnel Prison):
    `regen.sh` with the new `GAME_ID`, `CMakeLists.txt`, the
-   `common/static-cling` submodule, seeds in `config/seed_functions.json`,
+   `common` submodule, seeds in `config/seed_functions.json`,
    and the DirectSound effects images in `config/apu_gp_fx.txt` (regen
    requires it; `tools/apu/gp_fx_gen.py --check <file>` in the toolkit
    says whether a file holds any).

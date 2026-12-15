@@ -5,7 +5,7 @@ Part of the [recompilation playbook](README.md).
 ## Repositories and pinning
 
 - Each game is its own repository with one submodule,
-  `common/static-cling` (this one). Commit inside the submodule first,
+  `common` (this one). Commit inside the submodule first,
   then the new pointer in the game; push the submodule first.
 - `TOOLKIT_COMMIT` pins the toolkit; `regen.sh` refuses another commit and
   CMake warns. Toolkit fixes go on the toolkit fork's `integration` branch:

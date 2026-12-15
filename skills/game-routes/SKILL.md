@@ -10,7 +10,7 @@ the screen it was made on, and the replay waits for that screen before pressing.
 (`RECOMP_PAD_SCRIPT`) press blindly, so a save on disk, a slow load or a dropped press sends them to the wrong
 screen without telling anyone. Prefer a route.
 
-The tool is `common/static-cling/tools/routes/route.py`. Run it from the game repository's root with the
+The tool is `common/tools/routes/route.py`. Run it from the game repository's root with the
 workspace's Python (`-I`). The game needs `config/route.cfg` (its `--help` shows the format) and a renderer with
 `XD3D_VK_THUMB`.
 
@@ -47,7 +47,7 @@ workspace's Python (`-I`). The game needs `config/route.cfg` (its `--help` shows
 - **The user records.** This is best for anything long, and for crashes they have seen. Give them the PowerShell
   command, then wait for them to finish; they close the game when done:
   ```powershell
-  cd C:\workspace\<game>; & "C:\Users\Sysadmin\AppData\Local\Programs\Python\Python312\python.exe" -I common\static-cling\tools\routes\route.py record <name>
+  cd C:\workspace\<game>; & "C:\Users\Sysadmin\AppData\Local\Programs\Python\Python312\python.exe" -I common\tools\routes\route.py record <name>
   ```
   - `--from <save folder>` starts from another save. The default is a copy of the game's own.
   - Their pad is read through XInput, so the keyboard is not recorded.

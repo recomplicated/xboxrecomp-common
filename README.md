@@ -1,4 +1,4 @@
-# Static Cling
+# xboxrecomp-common
 
 Shared tooling for original Xbox games statically recompiled with
 [xboxrecomp](https://github.com/sp00nznet/xboxrecomp): the regeneration
@@ -6,7 +6,7 @@ script, the common CMake setup, shared crash reporting and debug hooks, a
 pre-push guard against leaking game data, analysis and debugging tools, and
 a bring-up playbook.
 
-Each game repository includes it as the submodule `common/static-cling`.
+Each game repository includes it as the submodule `common`.
 The games draw with the toolkit's pushbuffer Vulkan renderer.
 
 | Game repository | Game |
@@ -35,7 +35,7 @@ dependencies:
 ```
 workspace/
   <game>/                      the game repository
-    common/static-cling/       this repository (submodule)
+    common/                    this repository (submodule)
   xboxrecomp/                  the toolkit, at the commit in <game>/TOOLKIT_COMMIT
   deps/vulkan/include/         Vulkan-Headers
   deps/imgui/                  Dear ImGui, for the renderer's menu and panel
@@ -53,12 +53,12 @@ generates the C and compiles it. A game has a `setup.cmd` that calls it and a
 
 ## Using it in a game
 
-1. Add the submodule: `git submodule add <url> common/static-cling`.
+1. Add the submodule: `git submodule add <url> common`.
 2. A one-line `regen.sh` at the game's root:
    ```bash
    #!/usr/bin/env bash
    here="$(cd "$(dirname "$0")" && pwd)"
-   GAME_ID=<game id> exec "$here/common/static-cling/tools/regen.sh" "$here" "$@"
+   GAME_ID=<game id> exec "$here/common/tools/regen.sh" "$here" "$@"
    ```
    The game also holds `TOOLKIT_COMMIT` (the pinned toolkit commit),
    `config/apu_gp_fx.txt` (required: the disc's DirectSound effects images,
@@ -67,7 +67,7 @@ generates the C and compiles it. A game has a `setup.cmd` that calls it and a
    `src/recomp/recomp_manual.c` (hand-written replacements).
 3. In `CMakeLists.txt`, after `project()`:
    ```cmake
-   include(common/static-cling/cmake/recomp-game.cmake)
+   include(common/cmake/recomp-game.cmake)
    ```
    then add the executable from the generated C in `src/recomp/gen`, the
    game's own sources and `XR_DEBUG_SOURCES`; include

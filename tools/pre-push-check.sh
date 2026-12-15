@@ -1,7 +1,7 @@
 #!/bin/sh
 # Git pre-push hook: refuse to push game data or anything generated from it.
 #
-# Install it in every repository you push (each game, Static Cling, the toolkit fork, the
+# Install it in every repository you push (each game, xboxrecomp-common, the toolkit fork, the
 # renderer):
 #   printf '#!/bin/sh\nexec sh "<path to>/tools/pre-push-check.sh" "$@"\n' > .git/hooks/pre-push
 #
