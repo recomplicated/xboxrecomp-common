@@ -26,7 +26,8 @@
  *   XR_SAMPLE=N          N seconds in, sample the guest thread ~5 s and print
  *                        its hottest generated functions
  *   XR_SHOTS=N           every N seconds, save the software GPU's frame to
- *                        runs/shots/fNNN.bmp (needs the window)
+ *                        runs/shots/fNNN.bmp (needs the window and
+ *                        RECOMP_NV2A_VK=0: no picture under Vulkan)
  *   XR_FREEZE_DUMP=N     once frames have started, when no flip comes for N
  *                        seconds (1: 3 s), print every thread's host stack and
  *                        guest stack, once per stall (a long load prints one

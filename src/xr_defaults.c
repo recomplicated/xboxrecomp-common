@@ -27,8 +27,8 @@ void xr_defaults_common(int headless)
      * RECOMP_USB_PADS=2 before this call. */
     xr_default("RECOMP_USB", "1", 1);
     xr_default("RECOMP_USB_PADS", "1", 0);
-    /* The software NV2A: without it nothing is drawn. RECOMP_PB_EXEC=0 turns
-     * it off for faster boot tracing. */
+    /* The NV2A pushbuffer executor: without it nothing is drawn.
+     * RECOMP_PB_EXEC=0 turns it off for faster boot tracing. */
     xr_default("RECOMP_PB_EXEC", "1", 1);
     /* Guest vblanks at the display mode's rate. The title's own D3D
      * completes each flip in its vblank routine, so without them nothing is
@@ -53,8 +53,9 @@ void xr_defaults_common(int headless)
      * streamer read zeros (an empty menu), and Burnout 2 needs it for the
      * files it streams. Presence only: RECOMP_ASYNC_IO=0 turns it off. */
     xr_default("RECOMP_ASYNC_IO", "1", 1);
-    /* The toolkit's pushbuffer Vulkan renderer. RECOMP_NV2A_VK=0 turns it
-     * off. */
+    /* The toolkit's Vulkan renderer draws what the pushbuffer executor reads;
+     * RECOMP_NV2A_VK=0 draws in software. The toolkit ends the process when
+     * this is unset with RECOMP_PB_EXEC on, or when Vulkan cannot start. */
     xr_default("RECOMP_NV2A_VK", "1", 0);
     if (!headless)
         xr_default("RECOMP_FB_WINDOW", "1", 1);

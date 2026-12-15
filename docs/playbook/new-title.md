@@ -52,7 +52,7 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 
 | Switch | Why | Shown by |
 |---|---|---|
-| `RECOMP_PB_EXEC=1` | The software NV2A; without it nothing is drawn. The runtime tests only that it is set (as for `AC97_READY`, `USB` and `FB_WINDOW`), so `xr_default`'s `presence_only` maps `0` to unset. | all |
+| `RECOMP_PB_EXEC=1` | The NV2A pushbuffer executor; without it nothing is drawn. With it on, `RECOMP_NV2A_VK` must be set too (`1` Vulkan, `0` software), or the toolkit ends the process. The runtime tests only that it is set (as for `AC97_READY`, `USB` and `FB_WINDOW`), so `xr_default`'s `presence_only` maps `0` to unset. | all |
 | `RECOMP_AC97_READY=1` | The codec reports ready and the APU aperture reaches the APU model; without it no sound. | all |
 | `RECOMP_USB=1`, `RECOMP_USB_PADS=1` | The pads. `2` for split screen. | all; Burnout 3: 2 |
 | `RECOMP_FB_WINDOW=1` | The window, unless `--headless`. | all |

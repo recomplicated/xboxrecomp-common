@@ -4,6 +4,8 @@ Part of the [recompilation playbook](README.md).
 
 ## Software GPU
 
+- These need `RECOMP_NV2A_VK=0` (drawing in software). Under Vulkan the
+  window is the renderer's from its start, and `XR_SHOTS` gets no picture.
 - Black window on the software GPU: `XR_SHOTS=<seconds>` (windowed) saves
   numbered frames to `runs/shots`; `RECOMP_FB_VA=<va>` pins the window to
   one buffer; `XR_PEEK_AT=<seconds>` with `XR_PEEK` dumps memory mid-run.
@@ -12,6 +14,10 @@ Part of the [recompilation playbook](README.md).
 
 ## Vulkan renderer (the toolkit's `src/nv2a_vk`)
 
+- It never falls back to software: the game exits at start-up with one line
+  in the log when Vulkan cannot start, or when `RECOMP_PB_EXEC` is set and
+  `RECOMP_NV2A_VK` is not. What it cannot draw it drops and counts: run
+  with `RECOMP_NV2A_VK_STATS=1` and read the `since the start` lines.
 - Text or another texture the title fills itself shows a frame late, blank
   the first time, or stale: the renderer compares a texture with
   guest memory once a frame, at its first use. A title that draws with a
