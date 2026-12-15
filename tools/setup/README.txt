@@ -14,6 +14,7 @@ Install
   1. Unpack this zip to a folder of its own.
   2. Drag the disc image onto setup.cmd. It takes a few minutes, and installs
      nothing outside this folder.
+     If Windows warns that setup.cmd came from the internet, choose to run it.
   3. Start the game with {id}.cmd.
 
 Folders

@@ -13,6 +13,7 @@ The game repository describes itself in config/setup.json:
                 <ID>_GEN_DIR and <ID>_BIN_DIR say where the C and it go
     release     the release zip's name (tools/release.py)
     xbe_sha256  default.xbe's hash on the disc the port is made for
+    disk_gb     free space a first setup needs, in whole GB
     reference   a PC setup was timed on, its seconds from a disc image to the
                 game without the downloads, and its seconds per step (a tool's
                 name or a log's), shown so a player knows what to expect

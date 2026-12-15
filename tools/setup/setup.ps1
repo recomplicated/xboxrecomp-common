@@ -94,7 +94,14 @@ try {
     }
 } catch { }     # a drive Windows cannot say that of
 
-$reference = (Get-Content -LiteralPath (Join-Path $game 'config\setup.json') -Raw | ConvertFrom-Json).reference
+$about = Get-Content -LiteralPath (Join-Path $game 'config\setup.json') -Raw | ConvertFrom-Json
+if (-not (Test-Path -LiteralPath (Join-Path $Root 'game-data'))) {
+    $free = (New-Object IO.DriveInfo $Root.Substring(0, 1)).AvailableFreeSpace / 1GB
+    if ($free -lt $about.disk_gb) {
+        Stop-Setup ("this needs about {0} GB free on drive {1}, which has {2:n1} GB." -f $about.disk_gb, $Root.Substring(0, 2), $free)
+    }
+}
+$reference = $about.reference
 if ($reference) {
     Write-Host ("Reference PC: $($reference.pc). It took {0} min {1:00} s in all, plus the downloads." -f
         [math]::Floor($reference.total / 60), ($reference.total % 60))
