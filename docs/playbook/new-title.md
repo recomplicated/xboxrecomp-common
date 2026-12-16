@@ -43,6 +43,13 @@ Part of the [recompilation playbook](README.md).
    `unresolved`, run `tools/missed_prologues.py` and seed every hit.
 10. Build and run.
 
+## No console window
+
+`xr_windowed(<target>)` in the game's `CMakeLists.txt` links a windowed
+program. Its `main()` then calls `xr_log_open()` before anything prints, and
+reports startup errors with `xr_fail()`, which adds a message box when stderr
+is not redirected (`src/xr_host.h`).
+
 ## Defaults in main.c
 
 The toolkit's defaults are the other way round for every switch below, so
