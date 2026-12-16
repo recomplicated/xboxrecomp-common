@@ -18,7 +18,7 @@ Part of the [recompilation playbook](README.md).
   slowly, and every line a thread writes waits on it: MechAssault's audio
   thread spent 57% of its time in `WriteFile` under a trace switch, and
   the sound broke up.
-- A game linked with `xr_windowed()` (Burnout 3 so far) opens no console. With
+- Every game is linked with `xr_windowed()` and opens no console. With
   stderr redirected it logs there, as above; otherwise to `logs/<exe>.log`
   beside `bin/`, overwritten by the next start. Follow that one with
   `Get-Content logs\<exe>.log -Wait`. Typed at a prompt it returns at once and
