@@ -13,9 +13,10 @@
  * redirected, stdout follows it. */
 void xr_log_open(void);
 
-/* Whether the exe is in a release folder: its bin\ lies beside game-data\
- * (tools/setup). If so, logs\ becomes the current folder, the disc is in
- * ..\game-data, and save_dir_variable is set to ..\saves if it was unset.
+/* Whether the exe is in a release folder: its bin\ lies beside the VERSION file
+ * of the release zip (tools/release.py), whether or not game-data\ is there.
+ * If so, logs\ becomes the current folder, the disc is in ..\game-data, and
+ * save_dir_variable is set to ..\saves if it was unset.
  * The toolkit relaunches a title by its command line, so one that relaunches
  * itself must not be started here by a relative path (bin\x.exe at a prompt). */
 int xr_installed(const char *save_dir_variable);

@@ -78,7 +78,7 @@ int xr_installed(const char *save_dir_variable)
 
     if (!root_folder(root, name))
         return 0;
-    _snwprintf(path, 2 * MAX_PATH, L"%lsgame-data\\default.xbe", root);
+    _snwprintf(path, 2 * MAX_PATH, L"%lsVERSION", root);
     if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
         return 0;
     _snwprintf(path, 2 * MAX_PATH, L"%lslogs", root);
