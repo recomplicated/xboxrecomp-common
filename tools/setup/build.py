@@ -5,8 +5,9 @@
              [--log <file that also gets everything printed>]
 
 Checks the disc, unpacks it to game-data/, generates the C, compiles it to
-bin/ and writes <id>.cmd, which runs the game with its saves in saves/ and
-its logs in logs/. Each step is skipped when its result is already there.
+bin/. Started from there, the game finds game-data/ and keeps its saves in
+saves/ and its log in logs/ (src/xr_host.c). Each step is skipped when its
+result is already there.
 The game repository describes itself in config/setup.json:
 
     name        shown to the user
@@ -303,14 +304,13 @@ def main():
     gid = game["id"]
     if not os.path.isfile(os.path.join(args.root, "bin", gid + ".exe")):
         fail(f"the build finished without making bin\\{gid}.exe")
-    # Run from logs/, where the game leaves its own logs. Relative paths: the
-    # whole folder can be moved.
     for folder in ("logs", "saves"):
         os.makedirs(os.path.join(args.root, folder), exist_ok=True)
-    with open(os.path.join(args.root, gid + ".cmd"), "w", encoding="ascii", newline="\r\n") as f:
-        f.write(f'@echo off\nsetlocal\ncd /d "%~dp0logs"\nset {gid.upper()}_SAVE_DIR=..\\saves\n'
-                f'"..\\bin\\{gid}.exe" --game-dir ..\\game-data > game-out.log 2> game.log\n')
-    print(f"\n{game['name']} is ready. Start it with {gid}.cmd.\n"
+    # Versions 0.1 and 0.2 wrote this to start the game, in a console window.
+    old = os.path.join(args.root, gid + ".cmd")
+    if os.path.isfile(old):
+        os.remove(old)
+    print(f"\n{game['name']} is ready. Start it with bin\\{gid}.exe.\n"
           "The build folder is no longer needed: you can delete it.")
 
 

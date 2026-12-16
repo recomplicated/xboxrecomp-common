@@ -51,7 +51,8 @@ developer tools: it downloads a portable compiler, CMake and Ninja into
 `build/`, and `tools/setup/build.py` checks the disc, unpacks it to
 `game-data/`, and generates and compiles the code. A game needs a
 `config/setup.json` (its fields are in `build.py`), `<ID>_GEN_DIR` and
-`<ID>_BIN_DIR` in its CMake project, `<ID>_SAVE_DIR` in its `main.c`, and a
+`<ID>_BIN_DIR` in its CMake project, `<ID>_SAVE_DIR` and `xr_installed()` in
+its `main.c`, and a
 copy of `tools/setup/setup.cmd` at its root.
 
 ## Using it in a game

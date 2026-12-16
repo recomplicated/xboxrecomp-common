@@ -15,7 +15,7 @@ Install
   2. Drag the disc image onto setup.cmd. It takes a few minutes, and installs
      nothing outside this folder.
      If Windows warns that setup.cmd came from the internet, choose to run it.
-  3. Start the game with {id}.cmd.
+  3. Start the game with bin\{id}.exe (a shortcut to it works too).
 
 Folders
   game-data\   the unpacked disc
