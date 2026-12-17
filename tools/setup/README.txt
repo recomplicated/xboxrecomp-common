@@ -4,8 +4,9 @@ Builds and runs the game natively on this PC from your own disc. There is no
 game data in this download.
 
 You need
-  - 64-bit Windows 10 (1803 or later) or 11, and a graphics card with a
-    current Vulkan driver
+  - 64-bit Windows 10 (1803 or later) or 11
+  - a graphics card with a driver from 2023 or later: an NVIDIA GTX 745, an
+    AMD RX 400 or newer. Older Intel built-in graphics do not work
   - an image (.iso) of your own disc, or its unpacked folder
   - an SSD with about 5 GB free
   - an internet connection: setup downloads about 240 MB of build tools
@@ -16,6 +17,8 @@ Install
      nothing outside this folder.
      If Windows warns that setup.cmd came from the internet, choose to run it.
   3. Start the game with bin\{id}.exe (a shortcut to it works too).
+     The first start compiles shaders, for about half a minute on an older
+     PC. So does the first one after a driver update.
 
 Folders
   game-data\   the unpacked disc
