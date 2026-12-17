@@ -69,3 +69,29 @@ Part of the [recompilation playbook](README.md).
   handler closes NV_PGRAPH_FIFO (0x400720) while it works and reads
   registers after acknowledging the interrupt, so the pushbuffer stays
   held until the FIFO opens again, not just until the acknowledgement.
+
+## Sound: waiting for a voice to stop
+
+DirectSound stops a voice, then waits until the idle-voice trap has let its
+interrupt routine take the voice out of its list. A voice lost from its list
+never traps, and the title waits for ever.
+
+- Look for `[APU] BUG: ... links to itself but` in the log first. `is still
+  listed`: the list broke earlier, and the voices behind that one are lost.
+  `was taken out while the lists were walked`: the title and our frame thread
+  were in the lists at once, so a hand-off is missing.
+- Finish the hand-off; do not mend the list. Three repairs of broken lists in
+  four days all had one cause: `PIO_FREE` said the method queue was empty
+  while a start waited in it.
+- What DirectSound waits for, from the code of ten titles: `PIO_FREE` back at
+  0x80 before it takes a voice out; a trapped front end, or method 0x10C = 0
+  (pause the lists) and 0x104 = 2 (sync: the first notifier at `FENADDR`
+  turns from 0x80 to 1, polled for 667 us), before it changes a list by
+  itself. Method 0x10C = 1 resumes. Shutting down pauses and never resumes.
+- `[APU] the title paused its voice lists (n)` counts the pauses. Splinter
+  Cell pauses twice at every start, as it sets its sound up twice. The other
+  user, the forced removal of a voice 0.5 s after its stop, never runs on a
+  healthy build. To run it, hold each idle trap back until 0.7 s after the
+  voice's last command (a scratch edit in `mcpx_apu_vp_frame`) and play
+  Burnout 3's route `race`. With no trap at all the title hangs, rightly.
+- `[APU] front-end method 0x... is not known` names what the model skips.
