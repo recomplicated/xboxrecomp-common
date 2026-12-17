@@ -4,7 +4,8 @@
 
 The build runs this from the unpacked disc into the build folder, so the image
 (game data) never enters a repository. Pure Python: XPR0 textures in DXT1,
-DXT3 or DXT5, written as 32-bit BMP icon entries at 128, 64, 48, 32 and 16.
+DXT3 or DXT5, written as 32-bit BMP icon entries at 256, 128, 64, 48, 32 and 16.
+Title images are 128 x 128; 256, for Explorer's largest view, is enlarged from that.
 """
 import struct
 import sys
@@ -101,6 +102,28 @@ def scale(w, h, px, n):
     return out
 
 
+def double(w, h, px):
+    """Twice as wide and high, Catmull-Rom (premultiplied, as scale())."""
+    near, far = (-9, 111, 29, -3), (-3, 29, 111, -9)     # of 128, a quarter pixel either side
+
+    def line(row):
+        out = []
+        for i in range(len(row)):
+            four = [row[min(max(i + k, 0), len(row) - 1)] for k in (-2, -1, 0, 1, 2)]
+            for p, weights in ((four[:4], far), (four[1:], near)):
+                out.append([sum(c * v for c, v in zip(weights, vs)) / 128 for vs in zip(*p)])
+        return out
+
+    rows = [line([(r * a, g * a, b * a, a) for r, g, b, a in px[y * w:(y + 1) * w]]) for y in range(h)]
+    columns = [line(list(column)) for column in zip(*rows)]
+    out = []
+    for r, g, b, a in (p for row in zip(*columns) for p in row):
+        a = min(a, 255)
+        out.append(tuple(min(max(round(c / a), 0), 255) for c in (r, g, b)) + (round(a),)
+                   if a >= 0.5 else (0, 0, 0, 0))
+    return out
+
+
 def bmp_entry(n, px):
     hdr = struct.pack("<IiiHHIIiiII", 40, n, 2 * n, 1, 32, 0, 0, 0, 0, 0, 0)
     rows = b"".join(bytes(v for p in px[y * n:(y + 1) * n] for v in (p[2], p[1], p[0], p[3]))
@@ -120,6 +143,9 @@ def main():
     w, h, px = decode_xpr(x)
     sizes = [s for s in (128, 64, 48, 32, 16) if s <= min(w, h)]
     entries = [bmp_entry(s, px if s == w == h else scale(w, h, px, s)) for s in sizes]
+    if w == h == 128:
+        sizes.insert(0, 256)
+        entries.insert(0, bmp_entry(256, double(w, h, px)))
     out = struct.pack("<HHH", 0, 1, len(entries))
     offset = 6 + 16 * len(entries)
     for s, e in zip(sizes, entries):
