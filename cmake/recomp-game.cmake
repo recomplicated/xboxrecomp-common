@@ -209,7 +209,9 @@ function(_xr_launcher)
     # Built under a plain name and copied: MinGW's link line splits a name
     # with a comma, such as "(Xbox, USA)", in -Wl,--out-implib.
     add_executable(xr_launcher WIN32 "${_xr_common}/src/xr_launcher.c"
-                   "${_xr_common}/tools/setup/files.c" "${_xr_common}/src/xr_launcher.rc")
+                   "${_xr_common}/tools/setup/files.c" "${_xr_common}/src/xr_launcher.rc"
+                   "${XBOXRECOMP_DIR}/src/platform/xr_ini.c")      # settings.ini's text
+    target_include_directories(xr_launcher PRIVATE "${XBOXRECOMP_DIR}/src/platform")
     set_source_files_properties("${_xr_common}/src/xr_launcher.rc" PROPERTIES
         OBJECT_DEPENDS "${_xr_common}/src/xr_launcher.manifest")
     target_link_libraries(xr_launcher PRIVATE comctl32 shell32 ole32 uuid)

@@ -4,11 +4,11 @@
  * release (XR_LAUNCHER_NAME in cmake/recomp-game.cmake); XR_GAME_EXE is the game's
  * file name in bin\.
  *
- * The graphics settings are the game's own: it describes them (bin\<game>.exe
- * --settings, nv2a_vk_settings_describe() in the toolkit) and keeps them in
- * bin\nv2a.ini, which its in-game menu writes too. The switches that act only at a
- * start (keyboard, sound, rumble) are kept in bin\launcher.ini and passed to the
- * game as environment variables. Nothing is changed while the game runs.
+ * Everything it sets is in bin\settings.ini, which the game reads itself (the
+ * toolkit's xr_settings.h): the graphics settings, as the game describes them
+ * (bin\<game>.exe --settings, nv2a_vk_settings_describe()), in [video], which its
+ * in-game menu writes too; keyboard and rumble in [input], sound in [sound].
+ * Nothing is changed while the game runs.
  *
  * With arguments it starts the game at once and passes them on (--play alone:
  * none), as before it had a window.
@@ -30,6 +30,7 @@
 #include <wchar.h>
 
 #include "../tools/setup/files.h"
+#include "xr_ini.h"            /* the toolkit's: settings.ini's text, as the game reads it */
 
 #define WIDEN2(s) L##s
 #define WIDEN(s) WIDEN2(s)
@@ -105,117 +106,51 @@ static BOOL game_running(void)
     return GetLastError() == ERROR_SHARING_VIOLATION;
 }
 
-/* ---- name=value files: bin\nv2a.ini (the game's) and bin\launcher.ini ---- */
+/* ---- bin\settings.ini ---- */
 
-#define MAX_LINES 128
-struct ini {
+struct settings {
     wchar_t path[MAX_PATH];
-    char *line[MAX_LINES];
-    int lines;
+    XrIni ini;
 };
 
-static void ini_read(struct ini *ini, const wchar_t *name)
+static void settings_read(struct settings *s)
 {
-    char *text, *p, *end;
+    char *text;
 
-    memset(ini, 0, sizeof *ini);
-    path(ini->path, L"%lsbin\\%ls", g_root, name);
-    if (!(text = read_file(ini->path, NULL)))
-        return;
-    for (p = text; *p && ini->lines < MAX_LINES; p = end) {
-        size_t n;
-
-        end = p + strcspn(p, "\n");
-        n = (size_t)(end - p);
-        if (n && p[n - 1] == '\r')
-            n--;
-        if ((ini->line[ini->lines] = malloc(n + 1))) {
-            memcpy(ini->line[ini->lines], p, n);
-            ini->line[ini->lines++][n] = 0;
-        }
-        if (*end)
-            end++;
-    }
+    path(s->path, L"%lsbin\\settings.ini", g_root);
+    text = read_file(s->path, NULL);
+    xr_ini_parse(&s->ini, text);
     free(text);
 }
 
-static void ini_free(struct ini *ini)
+/* Whole, or the old one stays: written beside it, then moved over it. Freed. */
+static BOOL settings_write(struct settings *s)
 {
-    while (ini->lines)
-        free(ini->line[--ini->lines]);
-}
-
-static const char *ini_get(const struct ini *ini, const char *name)
-{
-    size_t n = strlen(name);
-    int i;
-
-    for (i = 0; i < ini->lines; i++)
-        if (!strncmp(ini->line[i], name, n) && ini->line[i][n] == '=')
-            return ini->line[i] + n + 1;
-    return NULL;
-}
-
-static void ini_set(struct ini *ini, const char *name, const char *value)
-{
-    size_t n = strlen(name), size = n + strlen(value) + 2;
-    char *line = malloc(size);
-    int i;
-
-    if (!line)
-        return;
-    snprintf(line, size, "%s=%s", name, value);
-    for (i = 0; i < ini->lines; i++)
-        if (!strncmp(ini->line[i], name, n) && ini->line[i][n] == '=') {
-            free(ini->line[i]);
-            ini->line[i] = line;
-            return;
-        }
-    if (ini->lines < MAX_LINES)
-        ini->line[ini->lines++] = line;
-    else
-        free(line);
-}
-
-static void ini_remove(struct ini *ini, const char *name)
-{
-    size_t n = strlen(name);
-    int i;
-
-    for (i = 0; i < ini->lines; i++)
-        if (!strncmp(ini->line[i], name, n) && ini->line[i][n] == '=') {
-            free(ini->line[i]);
-            memmove(&ini->line[i], &ini->line[i + 1], (size_t)(--ini->lines - i) * sizeof *ini->line);
-            return;
-        }
-}
-
-/* Whole, or the old one stays: written beside it, then moved over it. */
-static BOOL ini_write(const struct ini *ini, const char *header)
-{
+    static const char kHeader[] = "# This game's settings, written by its menus and the launcher.\n"
+                                  "# An environment variable wins over its setting.\n";
     wchar_t part[MAX_PATH + 8];
+    char *text = xr_ini_text(&s->ini);
     FILE *f;
-    int i, ok;
+    int ok;
 
-    _snwprintf(part, MAX_PATH + 8, L"%ls.new", ini->path);
+    xr_ini_free(&s->ini);
+    _snwprintf(part, MAX_PATH + 8, L"%ls.new", s->path);
     part[MAX_PATH + 7] = 0;
-    if (!(f = _wfopen(part, L"wb")))
+    if (!text || !(f = _wfopen(part, L"wb"))) {
+        free(text);
         return FALSE;
-    if (!ini->lines || ini->line[0][0] != '#')
-        fputs(header, f);
-    for (i = 0; i < ini->lines; i++)
-        fprintf(f, "%s\n", ini->line[i]);
+    }
+    if (text[0] != '#')
+        fputs(kHeader, f);
+    fputs(text, f);
+    free(text);
     ok = !ferror(f);
     ok = !fclose(f) && ok;
-    if (ok && MoveFileExW(part, ini->path, MOVEFILE_REPLACE_EXISTING))
+    if (ok && MoveFileExW(part, s->path, MOVEFILE_REPLACE_EXISTING))
         return TRUE;
     DeleteFileW(part);
     return FALSE;
 }
-
-static const char kGameHeader[] = "# The renderer's settings, written when one changes in the game.\n"
-                                  "# Their environment variables win over them.\n";
-static const char kLauncherHeader[] = "# What the launcher passes to the game at its start.\n";
 
 /* ---- the game's settings, as it describes them ---- */
 
@@ -362,40 +297,16 @@ static void describe(void)
 /* ---- the switches the launcher passes at a start ---- */
 
 static const struct {
-    const char *name;
+    const char *section, *name;
     const wchar_t *label;
     const char *word[3];
     const wchar_t *value[3];
 } kSwitch[] = {
-    { "sound", L"Sound",
+    { "sound", "channels", L"Sound",
       { "5.1", "stereo" }, { L"5.1 surround", L"Stereo" } },
-    { "rumble", L"Rumble",
+    { "input", "rumble", L"Rumble",
       { "on", "console", "off" }, { L"On", L"Like the console", L"Off" } } };
 enum { SWITCH_SOUND, SWITCH_RUMBLE, SWITCHES };
-
-/* Each switch's variable, unless it is set already: the player's own wins. */
-static void put(const char *name, const char *value)
-{
-    if (!getenv(name))
-        _putenv_s(name, value);
-}
-
-static void switches_to_environment(void)
-{
-    struct ini ini;
-    const char *v;
-
-    ini_read(&ini, L"launcher.ini");
-    if ((v = ini_get(&ini, "keyboard")) && !strcmp(v, "on"))
-        put("RECOMP_KEYBOARD", "1");
-    if ((v = ini_get(&ini, "sound")) && !strcmp(v, "stereo"))
-        put("RECOMP_AUDIO_CHANNELS", "2");
-    if ((v = ini_get(&ini, "rumble")) && !strcmp(v, "off"))
-        put("RECOMP_RUMBLE", "0");
-    else if (v && !strcmp(v, "console"))
-        put("RECOMP_RUMBLE_MAP", "1");
-    ini_free(&ini);
-}
 
 /* ---- starting the game ---- */
 
@@ -423,7 +334,6 @@ static BOOL start_game(const wchar_t *args, HWND owner)
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
 
-    switches_to_environment();
     path(dir, L"%lsbin", g_root);
     _snwprintf(line, 32768, L"\"%ls\" %ls", g_exe, args);
     line[32767] = 0;
@@ -677,15 +587,15 @@ static void show_page(int page)
         ShowWindow(g_page_of[i].h, g_page_of[i].page == page ? SW_SHOW : SW_HIDE);
 }
 
-/* The rows' values from bin\nv2a.ini, or their defaults. */
+/* The rows' values from [video], or their defaults. */
 static void graphics_read(void)
 {
-    struct ini ini;
+    struct settings s;
     int i, v;
 
-    ini_read(&ini, L"nv2a.ini");
+    settings_read(&s);
     for (i = 0; i < g_rows; i++) {
-        const char *is = ini_get(&ini, g_row[i].name);
+        const char *is = xr_ini_get(&s.ini, "video", g_row[i].name);
         int chosen = 0;
 
         for (v = 0; v < g_row[i].values; v++)
@@ -693,69 +603,70 @@ static void graphics_read(void)
                 chosen = v;
         SendMessageW(g_row[i].combo, CB_SETCURSEL, chosen, 0);
     }
-    ini_free(&ini);
+    xr_ini_free(&s.ini);
 }
 
-/* One row's choice into bin\nv2a.ini, or (row -1) every row back to its default,
- * as the game keeps the file: what a player chose, and the "first" rows, which it
- * writes when it makes the file; a row left out follows the game's defaults. */
+/* One row's choice into [video], or (row -1) every row back to its default, as the
+ * game keeps it: what a player chose, and the "first" rows, which it writes when it
+ * makes the section; a row left out follows the game's defaults. */
 static void graphics_write(int row)
 {
-    struct ini ini;
+    struct settings s;
     BOOL fresh;
     int i;
 
-    ini_read(&ini, L"nv2a.ini");
-    fresh = !exists(ini.path);
+    settings_read(&s);
+    fresh = !xr_ini_has(&s.ini, "video");
     for (i = 0; i < g_rows; i++)
         if (g_row[i].first && (fresh || row < 0))
-            ini_set(&ini, g_row[i].name, g_row[i].def);
+            xr_ini_set(&s.ini, "video", g_row[i].name, g_row[i].def);
         else if (row < 0)
-            ini_remove(&ini, g_row[i].name);
+            xr_ini_set(&s.ini, "video", g_row[i].name, NULL);
     if (row >= 0) {
         LRESULT v = SendMessageW(g_row[row].combo, CB_GETCURSEL, 0, 0);
         if (v >= 0 && v < g_row[row].values)
-            ini_set(&ini, g_row[row].name, g_row[row].word[v]);
+            xr_ini_set(&s.ini, "video", g_row[row].name, g_row[row].word[v]);
     }
-    if (!ini_write(&ini, kGameHeader))
-        MessageBoxW(g_win, L"Could not save the settings in bin\\nv2a.ini.", g_name, MB_OK | MB_ICONERROR);
-    ini_free(&ini);
+    if (!settings_write(&s))
+        MessageBoxW(g_win, L"Could not save the settings in bin\\settings.ini.", g_name,
+                    MB_OK | MB_ICONERROR);
 }
 
 static void switches_read(void)
 {
-    struct ini ini;
+    struct settings s;
     const char *v;
-    int s, i;
+    int i, n;
 
-    ini_read(&ini, L"launcher.ini");
-    v = ini_get(&ini, "keyboard");
+    settings_read(&s);
+    v = xr_ini_get(&s.ini, "input", "keyboard");
     SendMessageW(g_keyboard, BM_SETCHECK, v && !strcmp(v, "on") ? BST_CHECKED : BST_UNCHECKED, 0);
-    for (s = 0; s < SWITCHES; s++) {
-        v = ini_get(&ini, kSwitch[s].name);
-        SendMessageW(g_switch[s], CB_SETCURSEL, 0, 0);
-        for (i = 0; v && i < 3 && kSwitch[s].word[i]; i++)
-            if (!strcmp(v, kSwitch[s].word[i]))
-                SendMessageW(g_switch[s], CB_SETCURSEL, i, 0);
+    for (n = 0; n < SWITCHES; n++) {
+        v = xr_ini_get(&s.ini, kSwitch[n].section, kSwitch[n].name);
+        SendMessageW(g_switch[n], CB_SETCURSEL, 0, 0);
+        for (i = 0; v && i < 3 && kSwitch[n].word[i]; i++)
+            if (!strcmp(v, kSwitch[n].word[i]))
+                SendMessageW(g_switch[n], CB_SETCURSEL, i, 0);
     }
-    ini_free(&ini);
+    xr_ini_free(&s.ini);
 }
 
 static void switches_write(void)
 {
-    struct ini ini;
-    int s;
+    struct settings s;
+    int n;
 
-    ini_read(&ini, L"launcher.ini");
-    ini_set(&ini, "keyboard", SendMessageW(g_keyboard, BM_GETCHECK, 0, 0) == BST_CHECKED ? "on" : "off");
-    for (s = 0; s < SWITCHES; s++) {
-        LRESULT v = SendMessageW(g_switch[s], CB_GETCURSEL, 0, 0);
-        if (v >= 0 && v < 3 && kSwitch[s].word[v])
-            ini_set(&ini, kSwitch[s].name, kSwitch[s].word[v]);
+    settings_read(&s);
+    xr_ini_set(&s.ini, "input", "keyboard",
+               SendMessageW(g_keyboard, BM_GETCHECK, 0, 0) == BST_CHECKED ? "on" : "off");
+    for (n = 0; n < SWITCHES; n++) {
+        LRESULT v = SendMessageW(g_switch[n], CB_GETCURSEL, 0, 0);
+        if (v >= 0 && v < 3 && kSwitch[n].word[v])
+            xr_ini_set(&s.ini, kSwitch[n].section, kSwitch[n].name, kSwitch[n].word[v]);
     }
-    if (!ini_write(&ini, kLauncherHeader))
-        MessageBoxW(g_win, L"Could not save the settings in bin\\launcher.ini.", g_name, MB_OK | MB_ICONERROR);
-    ini_free(&ini);
+    if (!settings_write(&s))
+        MessageBoxW(g_win, L"Could not save the settings in bin\\settings.ini.", g_name,
+                    MB_OK | MB_ICONERROR);
 }
 
 static void saves_refresh(void)
