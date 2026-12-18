@@ -3,6 +3,8 @@
  * xr_host.h).
  */
 #include "xr_host.h"
+#include "../nv2a_vk/nv2a_vk_settings.h"   /* beside kernel.h's folder in the toolkit */
+#include "../input/keyboard.h"
 
 #include <windows.h>
 #include <io.h>
@@ -41,10 +43,41 @@ static int usable(FILE *f)
     return _fileno(f) >= 0 && _get_osfhandle(_fileno(f)) != -1;
 }
 
+/* Whether the command line, after the program's own name, is just this. */
+static int only_argument(const wchar_t *wanted)
+{
+    const wchar_t *line = GetCommandLineW();
+
+    if (*line == L'"') {
+        for (line++; *line && *line != L'"'; line++)
+            ;
+        if (*line)
+            line++;
+    } else {
+        while (*line && *line != L' ' && *line != L'\t')
+            line++;
+    }
+    while (*line == L' ' || *line == L'\t')
+        line++;
+    return !wcscmp(line, wanted);
+}
+
 void xr_log_open(void)
 {
     wchar_t root[MAX_PATH], name[MAX_PATH], path[2 * MAX_PATH];
     int again = GetEnvironmentVariableW(OWN_LOG, NULL, 0) != 0;
+
+    /* The launcher's question (xr_launcher.c): the settings it offers, on stdout,
+     * and nothing else started. */
+    if (only_argument(L"--settings")) {
+        size_t i;
+
+        nv2a_vk_settings_describe(stdout);
+        for (i = 0; i < xbox_key_map_count; i++)        /* RECOMP_KEYBOARD's keys */
+            printf("key\t%s\t%s\n", xbox_key_map[i].keys, xbox_key_map[i].guest);
+        fflush(stdout);
+        ExitProcess(0);
+    }
 
     if (again || !usable(stderr)) {
         if (!root_folder(root, name))
