@@ -186,14 +186,17 @@ def build_setup(files, cache):
     same sources give the same bytes."""
     setup = f"source/game/{COMMON}/tools/setup/"
     tools = os.path.join(llvm_mingw(files[setup + "tools.json"], cache), "bin", "x86_64-w64-mingw32-")
+    names = sorted(n[len(setup):] for n in files if n.startswith(setup) and "/" not in n[len(setup):]
+                   and n.endswith((".c", ".h", ".rc", ".ico", ".manifest")))
     with tempfile.TemporaryDirectory() as tmp:
-        for name in ("setup.c", "setup.rc", "setup.ico", "setup.manifest"):
+        for name in names:
             with open(os.path.join(tmp, name), "wb") as f:
                 f.write(files[setup + name])
         for cmd in ([tools + "windres.exe", "setup.rc", "-O", "coff", "-o", "setup.res.o"],
                     [tools + "clang.exe", "-O2", "-Wall", "-municode", "-mwindows", "-s",
-                     "-Wl,--no-insert-timestamp", "-o", "setup.exe", "setup.c", "setup.res.o",
-                     "-lcomctl32", "-lcomdlg32", "-lshell32", "-lole32", "-luuid"]):
+                     "-Wl,--no-insert-timestamp", "-o", "setup.exe", *[n for n in names if n.endswith(".c")],
+                     "setup.res.o", "-lcomctl32", "-lcomdlg32", "-lshell32", "-lole32", "-luuid",
+                     "-lwinhttp", "-lbcrypt"]):
             r = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True)
             if r.returncode or r.stderr.strip():
                 fail(f"building setup.exe, {os.path.basename(cmd[0])}:\n{r.stdout}{r.stderr}")

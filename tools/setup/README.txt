@@ -23,14 +23,16 @@ Install
      older PC. So does the first one after a driver update.
 
 Folders
-  game-data\   the unpacked disc
-  bin\         the game, its settings and its shader cache
-  saves\       your saves: keep this one
-               (an emulated Xbox hard disk: its files say 5 GB but take up
-               almost nothing, until a copy writes them out in full)
-  logs\        what setup and the last run of the game printed
-  build\       tools and intermediate files: safe to delete once the game runs
-  source\      all the code, the licences included
+  game-data\     the unpacked disc
+  bin\           the game, its settings and its shader cache
+  saves\         your saves: keep this one (setup's Saves folder button
+                 opens it). An emulated Xbox hard disk: its files say 5 GB
+                 but take up almost nothing, until a plain copy writes them
+                 out in full
+  saves-backup\  a copy of saves\ from before each update
+  logs\          what setup and the last run of the game printed
+  build\         tools and intermediate files: safe to delete once the game runs
+  source\        all the code, the licences included
 
 If setup fails
   Send logs\setup.log with your report. It has everything setup printed and
@@ -38,8 +40,11 @@ If setup fails
   contain folder names.
 
 New version
-  Delete source\, unpack the new zip over this folder and run setup.exe again.
-  game-data\, saves\ and your settings stay.
+  Setup looks for one each time it starts, and shows what is new in it.
+  Update downloads it, backs up your saves to saves-backup\, replaces the
+  code and rebuilds the game. game-data\, saves\ and your settings stay.
+  By hand: delete source\, unpack the new zip over this folder and run
+  setup.exe again.
 
 An unofficial fan project, not affiliated with or endorsed by the game's
 publisher or developer.

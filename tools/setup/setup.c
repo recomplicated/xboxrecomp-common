@@ -3,46 +3,47 @@
  * game. It runs source\game\common\tools\setup\setup.ps1, which downloads
  * the build tools and runs build.py, with no console window, and shows what
  * it prints. The game's name comes from source\game\config\setup.json.
+ * It also updates the folder to the game's latest release (update.c).
  * tools/release.py builds it with the llvm-mingw that setup downloads.
  *
  *   setup.exe [disc image or unpacked folder]    (dragging one onto it works too)
+ *   setup.exe --updated <old setup's process id> <old version>
+ *                        the new version, started by the old one after an update
  */
-#define WIN32_LEAN_AND_MEAN
-#define COBJMACROS
-#define _WIN32_WINNT 0x0A00
-#define WINVER 0x0A00
-#include <windows.h>
+#include "setup.h"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 
-enum { ID_DISC = 100, ID_BROWSE, ID_SHORTCUT, ID_OUTPUT, ID_PLAY, ID_LABEL, ID_HINT, ID_STATUS };
+enum {
+    ID_DISC = 100, ID_BROWSE, ID_SHORTCUT, ID_OUTPUT, ID_PLAY, ID_LABEL, ID_HINT, ID_STATUS,
+    ID_ABOUT, ID_UPDATE, ID_SAVES
+};
 #define ID_INSTALL IDOK         /* Enter */
 #define ID_CLOSE IDCANCEL       /* Esc */
-#define WM_APP_OUTPUT (WM_APP + 1)      /* lParam: struct chunk *, freed here */
-#define WM_APP_DONE (WM_APP + 2)        /* wParam: setup.ps1's exit code */
 
-struct chunk {
-    DWORD size;
-    char data[];
-};
-
-static HWND g_win, g_label, g_disc, g_browse, g_hint, g_shortcut, g_output, g_status;
-static HWND g_install, g_play, g_close;
+HWND g_win;
+wchar_t g_root[MAX_PATH];
+wchar_t g_version[64];
+wchar_t g_release_name[64];
+wchar_t g_repo[256];
+static HWND g_about, g_update, g_label, g_disc, g_browse, g_hint, g_shortcut, g_output, g_status;
+static HWND g_saves, g_install, g_play, g_close;
 static HFONT g_font, g_mono;
 static UINT g_dpi = 96;
-static wchar_t g_root[MAX_PATH];        /* the release folder, ending in \ */
 static wchar_t g_script[MAX_PATH];
 static wchar_t g_launcher[MAX_PATH];    /* "<title>.exe", once built */
 static wchar_t g_name[256] = L"the game";
-static wchar_t g_version[64];
+static wchar_t g_id[64];                /* bin\<id>.exe is the game */
 static HANDLE g_job, g_process;
-static BOOL g_running, g_ready;
+static BOOL g_running, g_ready, g_updating;
 /* The output: UTF-8 bytes of a character not yet whole, where the last line
  * starts, and a \r seen (the next text overwrites that line: download progress). */
 static char g_pending[4];
@@ -51,7 +52,42 @@ static BOOL g_cr;
 
 static int scale(int v) { return MulDiv(v, g_dpi, 96); }
 
-static BOOL exists(const wchar_t *path) { return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES; }
+BOOL exists(const wchar_t *path) { return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES; }
+
+void say(const wchar_t *format, ...)
+{
+    wchar_t text[2048];
+    struct chunk *c;
+    va_list args;
+    int n;
+
+    va_start(args, format);
+    _vsnwprintf(text, 2048, format, args);
+    va_end(args);
+    text[2047] = 0;
+    n = WideCharToMultiByte(CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL);
+    if (n <= 1 || !(c = malloc(sizeof *c + n)))
+        return;
+    c->size = WideCharToMultiByte(CP_UTF8, 0, text, -1, c->data, n, NULL, NULL) - 1;
+    if (!PostMessageW(g_win, WM_APP_OUTPUT, 0, (LPARAM)c))
+        free(c);
+}
+
+/* The game holds its exe open while it runs: no build or update then. */
+static BOOL game_running(void)
+{
+    wchar_t exe[MAX_PATH];
+    HANDLE f;
+
+    _snwprintf(exe, MAX_PATH, L"%lsbin\\%ls.exe", g_root, g_id);
+    exe[MAX_PATH - 1] = 0;
+    f = CreateFileW(exe, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f != INVALID_HANDLE_VALUE) {
+        CloseHandle(f);
+        return FALSE;
+    }
+    return GetLastError() == ERROR_SHARING_VIOLATION;
+}
 
 /* A whole file, NUL-terminated; NULL if it cannot be read. */
 static char *read_file(const wchar_t *path)
@@ -75,28 +111,15 @@ static char *read_file(const wchar_t *path)
     return data;
 }
 
-/* The string value of "key" in a small JSON file such as setup.json. */
-static BOOL json_string(const char *json, const char *key, wchar_t *out, int n)
+/* A JSON string value as wide text in out. */
+static void json_text(const char *json, const char *key, wchar_t *out, int n)
 {
-    char quoted[64], value[512];
-    const char *p;
-    int i = 0;
-
-    wsprintfA(quoted, "\"%s\"", key);
-    if (!(p = strstr(json, quoted)))
-        return FALSE;
-    p += strlen(quoted);
-    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == ':')
-        p++;
-    if (*p++ != '"')
-        return FALSE;
-    while (*p && *p != '"' && i < (int)sizeof value - 1) {
-        if (*p == '\\' && p[1])
-            p++;
-        value[i++] = *p++;
+    char *value = json_string(json, key, NULL);
+    if (value) {
+        MultiByteToWideChar(CP_UTF8, 0, value, -1, out, n);
+        out[n - 1] = 0;
+        free(value);
     }
-    value[i] = 0;
-    return MultiByteToWideChar(CP_UTF8, 0, value, -1, out, n) > 0;
 }
 
 static void make_fonts(void)
@@ -133,6 +156,9 @@ static void layout(void)
     GetClientRect(g_win, &r);
     w = r.right - 2 * m;
     y = m;
+    MoveWindow(g_about, m, y, w - scale(150) - gap, row, TRUE);
+    MoveWindow(g_update, r.right - m - scale(150), y, scale(150), row, TRUE);
+    y += row + scale(10);
     MoveWindow(g_label, m, y, w, scale(18), TRUE);
     y += scale(22);
     MoveWindow(g_disc, m, y, w - button - gap, row, TRUE);
@@ -144,7 +170,8 @@ static void layout(void)
     y += scale(28);
     bottom = r.bottom - m - row;
     MoveWindow(g_output, m, y, w, bottom - gap - y, TRUE);
-    MoveWindow(g_status, m, bottom, w - 2 * (button + gap), row, TRUE);
+    MoveWindow(g_saves, m, bottom, button, row, TRUE);
+    MoveWindow(g_status, m + button + gap, bottom, w - 3 * (button + gap), row, TRUE);
     MoveWindow(g_install, r.right - m - 2 * button - gap, bottom, button, row, TRUE);
     MoveWindow(g_play, r.right - m - 2 * button - gap, bottom, button, row, TRUE);
     MoveWindow(g_close, r.right - m - button, bottom, button, row, TRUE);
@@ -227,7 +254,16 @@ static void enable_choice(BOOL on)
     EnableWindow(g_browse, on);
     EnableWindow(g_shortcut, on);
     EnableWindow(g_install, on);
+    EnableWindow(g_update, on);
     DragAcceptFiles(g_win, on);
+}
+
+static void saves_button(void)
+{
+    wchar_t saves[MAX_PATH];
+    _snwprintf(saves, MAX_PATH, L"%lssaves", g_root);
+    saves[MAX_PATH - 1] = 0;
+    EnableWindow(g_saves, exists(saves));
 }
 
 static DWORD WINAPI reader(void *pipe)
@@ -372,6 +408,7 @@ static void finished(DWORD code)
     CloseHandle(g_process);
     g_process = NULL;
     FlashWindowEx(&flash);
+    saves_button();
     if (code == 0 && find_launcher()) {
         g_ready = TRUE;
         if (SendMessageW(g_shortcut, BM_GETCHECK, 0, 0) == BST_CHECKED && !make_shortcut()) {
@@ -413,6 +450,10 @@ static void install(void)
         set_status(L"That disc image is not there: choose it again.");
         return;
     }
+    if (game_running()) {
+        set_status(L"Close the game first: it cannot be rebuilt while it runs.");
+        return;
+    }
     SetWindowTextW(g_output, L"");
     g_line_start = g_npending = 0;
     g_cr = FALSE;
@@ -432,6 +473,89 @@ static void browse(void)
     o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER | OFN_HIDEREADONLY;
     if (GetOpenFileNameW(&o))
         SetWindowTextW(g_disc, file);
+}
+
+static void update(void)
+{
+    if (g_running || g_updating)
+        return;
+    if (game_running()) {
+        set_status(L"Close the game first: it cannot be updated while it runs.");
+        return;
+    }
+    SetWindowTextW(g_output, L"");
+    g_line_start = g_npending = 0;
+    g_cr = FALSE;
+    g_updating = TRUE;
+    enable_choice(FALSE);
+    set_status(L"Updating\u2026");
+    CloseHandle(CreateThread(NULL, 0, update_thread, NULL, 0, NULL));
+}
+
+/* The new setup.exe, which carries on: it rebuilds the game. */
+static void updated(BOOL ok)
+{
+    wchar_t exe[MAX_PATH], line[2 * MAX_PATH];
+    STARTUPINFOW si = { sizeof si };
+    PROCESS_INFORMATION pi;
+
+    g_updating = FALSE;
+    if (ok) {
+        _snwprintf(exe, MAX_PATH, L"%lssetup.exe", g_root);
+        exe[MAX_PATH - 1] = 0;
+        _snwprintf(line, 2 * MAX_PATH, L"\"%ls\" --updated %lu %ls", exe, GetCurrentProcessId(), g_version);
+        line[2 * MAX_PATH - 1] = 0;
+        if (CreateProcessW(exe, line, NULL, NULL, FALSE, 0, NULL, g_root, &si, &pi)) {
+            AllowSetForegroundWindow(pi.dwProcessId);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            DestroyWindow(g_win);
+            return;
+        }
+        say(L"The new version is in place, but setup.exe did not start (error %lu): start it yourself.\n",
+            GetLastError());
+    }
+    set_status(L"The update stopped: see above.");
+    enable_choice(TRUE);
+}
+
+/* check_thread's answer: the version line, and an Update button with the
+ * release notes when there is a newer release. */
+static void checked(enum checked result)
+{
+    wchar_t text[300];
+
+    if (result == CHECK_NEWER) {
+        _snwprintf(text, 300, L"Version %ls. Version %ls is out.", g_version, g_latest.version);
+        text[299] = 0;
+        SetWindowTextW(g_about, text);
+        _snwprintf(text, 300, L"Update to %ls", g_latest.version);
+        text[299] = 0;
+        SetWindowTextW(g_update, text);
+        ShowWindow(g_update, SW_SHOW);
+        EnableWindow(g_update, !g_running && !g_ready);
+        if (!g_running && !g_ready && g_latest.notes) {
+            char heading[200];
+            _snprintf(heading, 200, "\nWhat's new in %ls:\n", g_latest.version);
+            heading[199] = 0;
+            show_output(heading, (DWORD)strlen(heading));
+            show_output(g_latest.notes, (DWORD)strlen(g_latest.notes));
+            show_output("\n", 1);
+        }
+        return;
+    }
+    _snwprintf(text, 300, result == CHECK_LATEST ? L"Version %ls, the latest."
+                                                 : L"Version %ls. Could not check for a newer one.", g_version);
+    text[299] = 0;
+    SetWindowTextW(g_about, text);
+}
+
+static void open_saves(void)
+{
+    wchar_t saves[MAX_PATH];
+    _snwprintf(saves, MAX_PATH, L"%lssaves", g_root);
+    saves[MAX_PATH - 1] = 0;
+    ShellExecuteW(g_win, L"open", saves, NULL, NULL, SW_SHOWNORMAL);
 }
 
 static void play(void)
@@ -454,6 +578,9 @@ static void create_controls(void)
     _snwprintf(xbe, MAX_PATH, L"%lsgame-data\\default.xbe", g_root);
     xbe[MAX_PATH - 1] = 0;
     unpacked = exists(xbe);
+    g_about = control(L"STATIC", L"", SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, ID_ABOUT);
+    g_update = control(L"BUTTON", L"Update", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_UPDATE);
+    ShowWindow(g_update, SW_HIDE);
     g_label = control(L"STATIC", unpacked
                       ? L"The disc is already unpacked in game-data. To use another, choose its image:"
                       : L"Your disc image (.iso), or the folder of an unpacked disc:", SS_LEFT | SS_ENDELLIPSIS, 0, ID_LABEL);
@@ -465,6 +592,7 @@ static void create_controls(void)
     g_output = control(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
                        WS_EX_CLIENTEDGE, ID_OUTPUT);
     SendMessageW(g_output, EM_SETLIMITTEXT, 0, 0);
+    g_saves = control(L"BUTTON", L"Saves folder", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_SAVES);
     g_status = control(L"STATIC", L"", SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, ID_STATUS);
     g_install = control(L"BUTTON", L"Install", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_INSTALL);
     g_play = control(L"BUTTON", L"Play", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_PLAY);
@@ -473,7 +601,8 @@ static void create_controls(void)
     _snwprintf(intro, 1024,
                L"Setup builds %ls %ls on this PC from your own disc, in this folder. It takes several "
                L"minutes and downloads about 240 MB of build tools. Nothing is installed outside this "
-               L"folder, and your saves stay in its saves folder.\r\n",
+               L"folder, and your saves stay in its saves folder. Updates keep them, and back them up "
+               L"to saves-backup first.\r\n",
                g_name, g_version);
     intro[1023] = 0;
     SetWindowTextW(g_output, intro);
@@ -487,7 +616,7 @@ static LRESULT CALLBACK window(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_GETMINMAXINFO:
         ((MINMAXINFO *)lp)->ptMinTrackSize.x = scale(520);
-        ((MINMAXINFO *)lp)->ptMinTrackSize.y = scale(380);
+        ((MINMAXINFO *)lp)->ptMinTrackSize.y = scale(420);
         return 0;
     case WM_DPICHANGED: {
         RECT *r = (RECT *)lp;
@@ -521,6 +650,12 @@ static LRESULT CALLBACK window(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         case ID_PLAY:
             play();
             return 0;
+        case ID_UPDATE:
+            update();
+            return 0;
+        case ID_SAVES:
+            open_saves();
+            return 0;
         case ID_CLOSE:
             SendMessageW(w, WM_CLOSE, 0, 0);
             return 0;
@@ -535,7 +670,17 @@ static LRESULT CALLBACK window(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     case WM_APP_DONE:
         finished((DWORD)wp);
         return 0;
+    case WM_APP_CHECKED:
+        checked((enum checked)wp);
+        return 0;
+    case WM_APP_UPDATED:
+        updated((BOOL)wp);
+        return 0;
     case WM_CLOSE:
+        if (g_updating) {
+            MessageBoxW(w, L"Wait for the update to finish: it takes a minute at most.", g_name, MB_OK | MB_ICONINFORMATION);
+            return 0;
+        }
         if (g_running) {
             if (MessageBoxW(w, L"Setup is still working. Stop it?\n\nRun it again later: it carries on where it stopped.",
                             g_name, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
@@ -549,6 +694,32 @@ static LRESULT CALLBACK window(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     }
     return DefWindowProcW(w, msg, wp, lp);
+}
+
+/* After an update: the old setup.exe has exited; its leftovers go, and the
+ * game is rebuilt from the new sources. */
+static void carry_on(DWORD old_process, const wchar_t *old_version)
+{
+    wchar_t work[MAX_PATH], xbe[MAX_PATH];
+    HANDLE old = OpenProcess(SYNCHRONIZE, FALSE, old_process);
+
+    if (old) {
+        WaitForSingleObject(old, 10000);
+        CloseHandle(old);
+    }
+    _snwprintf(work, MAX_PATH, L"%lsbuild\\update", g_root);
+    work[MAX_PATH - 1] = 0;
+    delete_tree(work);
+    SetWindowTextW(g_output, L"");
+    say(L"Updated from version %ls to %ls.\n\n", old_version, g_version);
+    /* The first install made one if the player wanted it: never a new one. */
+    SendMessageW(g_shortcut, BM_SETCHECK, BST_UNCHECKED, 0);
+    _snwprintf(xbe, MAX_PATH, L"%lsgame-data\\default.xbe", g_root);
+    xbe[MAX_PATH - 1] = 0;
+    if (exists(xbe))
+        install();      /* game-data is there: no disc needed */
+    else
+        set_status(L"Now choose your disc image and press Install.");
 }
 
 static void fail(const wchar_t *text)
@@ -588,17 +759,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     _snwprintf(path, MAX_PATH, L"%lssource\\game\\config\\setup.json", g_root);
     path[MAX_PATH - 1] = 0;
     if ((text = read_file(path))) {
-        json_string(text, "name", g_name, 256);
+        json_text(text, "name", g_name, 256);
+        json_text(text, "id", g_id, 64);
         free(text);
     }
     _snwprintf(path, MAX_PATH, L"%lsVERSION", g_root);
     path[MAX_PATH - 1] = 0;
-    if ((text = read_file(path))) {     /* "<release> <version>" first */
-        char *space = strchr(text, ' '), *end;
-        if (space && (end = strpbrk(space + 1, " \r\n")))
-            *end = 0;
-        if (space)
-            MultiByteToWideChar(CP_UTF8, 0, space + 1, -1, g_version, 64);
+    /* "<release> <version>", then "<owner/game repository> <commit>" (release.py) */
+    if ((text = read_file(path))) {
+        char release[64], version[64], repo[256];
+        if (sscanf(text, "%63s %63s %255s", release, version, repo) == 3) {
+            MultiByteToWideChar(CP_UTF8, 0, release, -1, g_release_name, 64);
+            MultiByteToWideChar(CP_UTF8, 0, version, -1, g_version, 64);
+            MultiByteToWideChar(CP_UTF8, 0, repo, -1, g_repo, 256);
+        }
         free(text);
     }
 
@@ -628,10 +802,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     create_controls();
     EnumChildWindows(g_win, set_font, (LPARAM)g_font);
 
-    /* 720 x 500 at 100 %, centred on its screen. */
+    /* 720 x 540 at 100 %, centred on its screen. */
     r.left = r.top = 0;
     r.right = scale(720);
-    r.bottom = scale(500);
+    r.bottom = scale(540);
     AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_CONTROLPARENT, g_dpi);
     monitor = MonitorFromWindow(g_win, MONITOR_DEFAULTTONEAREST);
     GetMonitorInfoW(monitor, &mi);
@@ -642,11 +816,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     layout();
 
     argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    if (argv && argc > 1)
-        SetWindowTextW(g_disc, argv[1]);
-    LocalFree(argv);
     DragAcceptFiles(g_win, TRUE);
+    saves_button();
     ShowWindow(g_win, show);
+    if (argv && argc == 4 && !wcscmp(argv[1], L"--updated")) {
+        carry_on((DWORD)wcstoul(argv[2], NULL, 10), argv[3]);
+    } else if (argv && argc > 1) {
+        SetWindowTextW(g_disc, argv[1]);
+    }
+    LocalFree(argv);
+    SetWindowTextW(g_about, L"Checking for a newer version\u2026");
+    CloseHandle(CreateThread(NULL, 0, check_thread, NULL, 0, NULL));
 
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         if (!IsDialogMessageW(g_win, &msg)) {
