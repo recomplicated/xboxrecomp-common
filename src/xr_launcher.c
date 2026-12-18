@@ -1042,12 +1042,14 @@ static void create_controls(void)
             SendMessageW(g_row[i].combo, CB_ADDSTRING, 0, (LPARAM)g_row[i].value[v]);
         y += S(30);
     }
+    v = page.bottom - S(8 + 28 + 8) - y - S(6);   /* the tip fills what is left, 40 at least */
     g_tip = control(WC_EDITW, L"Choose a setting to see what it does. They take effect from the next "
                               L"start; the in-game menu changes most of them while you play.",
                     WS_BORDER | ES_MULTILINE | ES_READONLY | WS_VSCROLL, PAGE_GRAPHICS, 0, x, y + S(6), w,
-                    S(78));
+                    v > S(40) ? v : S(40));
+    /* As far above the panel's bottom as the first row is below its top. */
     g_defaults = control(L"BUTTON", L"Defaults", WS_TABSTOP | BS_PUSHBUTTON, PAGE_GRAPHICS, ID_DEFAULTS, x,
-                         y + S(92), S(110), S(28));
+                         page.bottom - S(8 + 28), S(110), S(28));
 
     /* Controls and sound: what acts only from a start. */
     y = page.top + S(8);
@@ -1218,6 +1220,8 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
         if (((NMHDR *)l)->hwndFrom == g_tabs && ((NMHDR *)l)->code == TCN_SELCHANGE)
             show_page((int)SendMessageW(g_tabs, TCM_GETCURSEL, 0, 0));
         return 0;
+    case WM_CTLCOLORBTN:                /* a button's corners, on a page the panel's colour */
+        return (LRESULT)(on_page((HWND)l) ? pane_brush() : GetSysColorBrush(COLOR_WINDOW));
     case WM_CTLCOLORSTATIC:
         if ((HWND)l == g_tip)
             break;
