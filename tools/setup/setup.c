@@ -52,8 +52,6 @@ static BOOL g_cr;
 
 static int scale(int v) { return MulDiv(v, g_dpi, 96); }
 
-BOOL exists(const wchar_t *path) { return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES; }
-
 void say(const wchar_t *format, ...)
 {
     wchar_t text[2048];
