@@ -4,7 +4,8 @@
 
 The build runs this from the unpacked disc into the build folder, so the image
 (game data) never enters a repository. Pure Python: XPR0 textures in DXT1,
-DXT3 or DXT5, written as 32-bit BMP icon entries at 128, 64, 48, 32 and 16.
+DXT3, DXT5 or swizzled A8R8G8B8/X8R8G8B8, written as 32-bit BMP icon
+entries at 128, 64, 48, 32 and 16.
 Title images are 128 x 128. No 256 size: one enlarged from the 128 looked no
 different from Windows' own enlarging in Explorer's largest view.
 """
@@ -57,6 +58,20 @@ def alpha_dxt5(blk):
     return [pal[(v >> (3 * i)) & 7] for i in range(16)]
 
 
+def swizzle(x, y, w, h):
+    """A pixel's place in a swizzled texture: the bits of x and y interleaved,
+    x first, while both still have bits left."""
+    i, bit, xm, ym = 0, 1, w >> 1, h >> 1
+    while xm or ym:
+        if xm:
+            i |= bit if x & 1 else 0
+            x >>= 1; xm >>= 1; bit <<= 1
+        if ym:
+            i |= bit if y & 1 else 0
+            y >>= 1; ym >>= 1; bit <<= 1
+    return i
+
+
 def decode_xpr(x):
     if x[:4] != b"XPR0":
         sys.exit("title image is not XPR0")
@@ -64,11 +79,18 @@ def decode_xpr(x):
     _, data, _, fmt = struct.unpack_from("<4I", x, 12)
     kind = (fmt >> 8) & 0xFF
     w, h = 1 << ((fmt >> 20) & 15), 1 << ((fmt >> 24) & 15)
+    src = x[header_size + data:]
+    if kind in (0x06, 0x07):     # A8R8G8B8, X8R8G8B8: 32 bits a pixel, swizzled (Burnout)
+        px = [(0, 0, 0, 0)] * (w * h)
+        for y in range(h):
+            for xx in range(w):
+                b, g, r, a = src[4 * swizzle(xx, y, w, h):][:4]
+                px[y * w + xx] = (r, g, b, a if kind == 0x06 else 255)
+        return w, h, px
     blocks = {0x0C: 8, 0x0E: 16, 0x0F: 16}   # DXT1, DXT3, DXT5
     if kind not in blocks:
-        sys.exit("title image format 0x%02X is not DXT1/3/5" % kind)
+        sys.exit("title image format 0x%02X is not A8R8G8B8, X8R8G8B8 or DXT1/3/5" % kind)
     step = blocks[kind]
-    src = x[header_size + data:]
     px = [(0, 0, 0, 0)] * (w * h)
     o = 0
     for by in range(0, h, 4):
