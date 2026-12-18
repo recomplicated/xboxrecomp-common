@@ -149,19 +149,27 @@ if(MSVC)
 endif()
 
 # ── The exe's icon: the XBE's title image, the one the dashboard shows ──
-# xr_title_icon(<target> <xbe>) converts it at build time into the build
-# folder (it is game data, so it never enters the repository) and links it
-# as icon resource 1, which Explorer shows and the window class loads.
+# Every game gets it from xr_windowed(), with nothing to ask for. The XBE is
+# the release's game-data\ (two folders above source\game), else
+# XR_EXTRACTED_DIR/<target>: a game's target is named as its extracted
+# folder. Converted at build time into the build folder (game data never
+# enters a repository) and linked as icon resource 1, which Explorer shows
+# and the window class loads.
 find_package(Python3 QUIET COMPONENTS Interpreter)
 set(_XR_ICON_TOOL "${CMAKE_CURRENT_LIST_DIR}/../tools/xbe_icon.py")
-function(xr_title_icon target xbe)
+function(_xr_title_icon target)
     if(NOT WIN32)
         return()
     endif()
+    set(xbe "${CMAKE_SOURCE_DIR}/../../game-data/default.xbe")
+    if(NOT EXISTS "${xbe}")
+        set(xbe "${XR_EXTRACTED_DIR}/${target}/default.xbe")
+    endif()
     if(NOT Python3_Interpreter_FOUND OR NOT EXISTS "${xbe}")
-        message(WARNING "xr_title_icon: no Python 3 or no ${xbe}; ${target} keeps the default icon")
+        message(WARNING "No Python 3 or no ${xbe}: ${target} keeps the default icon")
         return()
     endif()
+    get_filename_component(xbe "${xbe}" ABSOLUTE)
     _xr_icon(${target} "${xbe}")
     set_property(TARGET ${target} PROPERTY XR_TITLE_XBE "${xbe}")    # for the launcher
 endfunction()
@@ -185,7 +193,7 @@ endfunction()
 # ── A release's launcher: "<game name>.exe" beside bin\ ──────────
 # setup (tools/setup/build.py) sets XR_LAUNCHER_NAME to the game's name and
 # XR_LAUNCHER_FOR to its target. src/xr_launcher.c starts bin\<exe>; it has the
-# game's icon when xr_title_icon gave the game one. Made once the game's
+# game's icon when the game has one. Made once the game's
 # CMakeLists has run, so no game needs to call anything.
 set(XR_LAUNCHER_NAME "" CACHE STRING "A release's launcher name (setup sets it)")
 set(XR_LAUNCHER_FOR "" CACHE STRING "The game target the launcher starts")
@@ -219,12 +227,13 @@ cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _xr_launcher)
 
 # ── A windowed program: Windows opens no console for it ────────
 # main() stays the entry point; it calls xr_log_open() (src/xr_host.h) first,
-# or everything printed is lost.
+# or everything printed is lost. The game's exe: it also gets the title icon.
 function(xr_windowed target)
     set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE ON)
     if(MSVC)
         target_link_options(${target} PRIVATE /ENTRY:mainCRTStartup)
     endif()
+    _xr_title_icon(${target})
 endfunction()
 
 # ── Shared debugging support, defaults and log file (src/xr_*.c) ──
