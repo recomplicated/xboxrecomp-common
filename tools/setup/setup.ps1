@@ -30,13 +30,18 @@ $Tools = @(
 )
 $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+# Windows' curl fails when a certificate's revocation server cannot be reached
+# (some company and school networks). The option needs curl 7.70.
+$revoke = @()
 
 $log = $null
 
 # To the log only, without the user's folder name.
 function Write-Log([string]$Text) {
     if (-not $log) { return }
-    if ($env:USERPROFILE) { $Text = $Text.Replace($env:USERPROFILE, '%USERPROFILE%') }
+    if ($env:USERPROFILE) {     # in any case: paths can come as C:\users\<name>
+        $Text = [regex]::Replace($Text, [regex]::Escape($env:USERPROFILE), '%USERPROFILE%', 'IgnoreCase')
+    }
     [IO.File]::AppendAllText($log, "$Text`n")       # UTF-8, as build.py writes it
 }
 
@@ -66,8 +71,11 @@ function Get-Archive([string]$Name, [string]$Url, [string]$File, [string]$Sha, [
     $zip = Join-Path $downloads $File
     if (-not (Test-Path -LiteralPath $zip)) {
         Write-Setup "==> downloading $Name"
-        & $curl --fail --location --retry 3 --progress-bar --output "$zip.part" $Url
-        if ($LASTEXITCODE -ne 0) { Stop-Setup "could not download $Name from $Url (curl error $LASTEXITCODE)" }
+        & $curl --fail --location --retry 3 --progress-bar @revoke --output "$zip.part" $Url
+        if ($LASTEXITCODE -ne 0) {
+            Stop-Setup ("could not download $Name (curl error $LASTEXITCODE).`n" +
+                "Download $Url in your browser, save it in $downloads as $File, then run setup again.")
+        }
         Move-Item -LiteralPath "$zip.part" -Destination $zip -Force
     }
     if ($Sha -and (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $Sha) {
@@ -112,8 +120,22 @@ try {
 } catch { Write-Log "system details: $_" }
 Write-Log "in $Root, disc: $Disc"
 if (-not [Environment]::Is64BitOperatingSystem) { Stop-Setup 'this needs 64-bit Windows.' }
+$move = "Move this folder to this PC's own drive, outside OneDrive (for example C:\Games), and run setup there."
+if ($Root.StartsWith('\\') -or (New-Object IO.DriveInfo $Root.Substring(0, 1)).DriveType -eq 'Network') {
+    Stop-Setup "this folder is on a network drive. $move"
+}
+# OneDrive would upload the game's files to the cloud, and locks files while it syncs.
+foreach ($v in 'OneDrive', 'OneDriveConsumer', 'OneDriveCommercial') {
+    $sync = [Environment]::GetEnvironmentVariable($v)
+    if ($sync -and "$Root\".StartsWith($sync.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        Stop-Setup "this folder is in OneDrive, which would upload the game's files to your cloud storage. $move"
+    }
+}
 foreach ($t in $curl, $tar) {
     if (-not (Test-Path -LiteralPath $t)) { Stop-Setup "$t is missing: this needs Windows 10 1803 or later." }
+}
+if ((& $curl --version | Select-Object -First 1) -match '^curl (\d+\.\d+)' -and [version]$Matches[1] -ge [version]'7.70') {
+    $revoke = @('--ssl-revoke-best-effort')
 }
 $game = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).ProviderPath
 if (-not $Disc -and -not (Test-Path -LiteralPath (Join-Path $Root 'game-data\default.xbe'))) {
@@ -161,9 +183,14 @@ foreach ($d in $work, $downloads, $toolDir) { New-Item -ItemType Directory -Forc
 foreach ($t in $Tools) { Get-Archive $t.Name $t.Url $t.File $t.Sha (Join-Path $toolDir $t.Name) }
 
 # Only this build's tools: no compiler settings or Python paths from outside.
-foreach ($v in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'PYTHONHOME', 'PYTHONSTARTUP') {
+foreach ($v in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'CPATH', 'C_INCLUDE_PATH',
+        'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH', 'CMAKE_TOOLCHAIN_FILE', 'CMAKE_GENERATOR',
+        'CMAKE_GENERATOR_PLATFORM', 'CMAKE_GENERATOR_TOOLSET', 'CMAKE_GENERATOR_INSTANCE',
+        'CMAKE_C_COMPILER_LAUNCHER', 'CMAKE_CXX_COMPILER_LAUNCHER', 'CMAKE_BUILD_TYPE',
+        'PYTHONHOME', 'PYTHONSTARTUP', 'PYTHONSAFEPATH') {
     Remove-Item -LiteralPath "Env:$v" -ErrorAction SilentlyContinue
 }
+$env:PYTHONNOUSERSITE = '1'
 $env:PYTHONPATH = Join-Path $toolDir 'capstone'
 $env:PYTHONUTF8 = '1'
 $arguments = @('--root', $Root, '--game', $game, '--work', $work, '--log', $log)

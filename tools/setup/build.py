@@ -45,11 +45,11 @@ class Tee:
     def write(self, text):
         self.console.write(text)
         home = os.environ.get("USERPROFILE")
-        if home:
+        if home:      # in any case: paths can come as C:\users\<name>
             for name in (home, home.replace("\\", "/")):
-                text = text.replace(name, "%USERPROFILE%")
+                text = re.sub(re.escape(name), "%USERPROFILE%", text, flags=re.I)
             # CMake's object names: C_/Users/<name>/...
-            text = text.replace(home[2:].replace("\\", "/") + "/", "/%USERPROFILE%/")
+            text = re.sub(re.escape(home[2:].replace("\\", "/") + "/"), "/%USERPROFILE%/", text, flags=re.I)
         self.log.write(text)
         self.log.flush()
         return len(text)
