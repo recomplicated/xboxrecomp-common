@@ -17,19 +17,24 @@ Install
      and press Install. It takes a few minutes, and installs nothing outside
      this folder. If Windows warns that setup.exe came from the internet,
      choose More info, then Run anyway.
-  3. Press Play, or start the game with the exe named after it in this
-     folder (it starts bin\{id}.exe), or with the desktop shortcut setup
-     makes. The first start compiles shaders, for about half a minute on an
-     older PC. So does the first one after a driver update.
+  3. Press Play. From then on, start the exe named after the game in this
+     folder, or the desktop shortcut setup makes. The first start compiles
+     shaders, for about half a minute on an older PC. So does the first one
+     after a driver update.
+
+Playing
+  The exe named after the game opens a window with Play, the graphics
+  settings, the keyboard keys, sound and rumble, the saves and help. In the
+  game, press F1 or hold Back on the pad for its own settings menu.
 
 Folders
   game-data\     the unpacked disc
   bin\           the game, its settings and its shader cache
-  saves\         your saves: keep this one (setup's Saves folder button
-                 opens it). An emulated Xbox hard disk: its files say 5 GB
-                 but take up almost nothing, until a plain copy writes them
-                 out in full
-  saves-backup\  a copy of saves\ from before each update
+  saves\         your saves: keep this one. An emulated Xbox hard disk: its
+                 files say 5 GB but take up almost nothing, until a plain
+                 copy writes them out in full. The game's window copies
+                 saves from another install, on its Saves tab
+  saves-backup\  copies of saves\ from before each update, copy or restore
   logs\          what setup and the last run of the game printed
   build\         tools and intermediate files: safe to delete once the game runs
   source\        all the code, the licences included

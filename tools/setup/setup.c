@@ -24,7 +24,7 @@
 
 enum {
     ID_DISC = 100, ID_BROWSE, ID_SHORTCUT, ID_OUTPUT, ID_PLAY, ID_LABEL, ID_HINT, ID_STATUS,
-    ID_ABOUT, ID_UPDATE, ID_SAVES
+    ID_ABOUT, ID_UPDATE
 };
 #define ID_INSTALL IDOK         /* Enter */
 #define ID_CLOSE IDCANCEL       /* Esc */
@@ -35,7 +35,7 @@ wchar_t g_version[64];
 wchar_t g_release_name[64];
 wchar_t g_repo[256];
 static HWND g_about, g_update, g_label, g_disc, g_browse, g_hint, g_shortcut, g_output, g_status;
-static HWND g_saves, g_install, g_play, g_close;
+static HWND g_install, g_play, g_close;
 static HFONT g_font, g_mono;
 static UINT g_dpi = 96;
 static wchar_t g_script[MAX_PATH];
@@ -168,8 +168,7 @@ static void layout(void)
     y += scale(28);
     bottom = r.bottom - m - row;
     MoveWindow(g_output, m, y, w, bottom - gap - y, TRUE);
-    MoveWindow(g_saves, m, bottom, button, row, TRUE);
-    MoveWindow(g_status, m + button + gap, bottom, w - 3 * (button + gap), row, TRUE);
+    MoveWindow(g_status, m, bottom, w - 2 * (button + gap), row, TRUE);
     MoveWindow(g_install, r.right - m - 2 * button - gap, bottom, button, row, TRUE);
     MoveWindow(g_play, r.right - m - 2 * button - gap, bottom, button, row, TRUE);
     MoveWindow(g_close, r.right - m - button, bottom, button, row, TRUE);
@@ -254,14 +253,6 @@ static void enable_choice(BOOL on)
     EnableWindow(g_install, on);
     EnableWindow(g_update, on);
     DragAcceptFiles(g_win, on);
-}
-
-static void saves_button(void)
-{
-    wchar_t saves[MAX_PATH];
-    _snwprintf(saves, MAX_PATH, L"%lssaves", g_root);
-    saves[MAX_PATH - 1] = 0;
-    EnableWindow(g_saves, exists(saves));
 }
 
 static DWORD WINAPI reader(void *pipe)
@@ -406,7 +397,6 @@ static void finished(DWORD code)
     CloseHandle(g_process);
     g_process = NULL;
     FlashWindowEx(&flash);
-    saves_button();
     if (code == 0 && find_launcher()) {
         g_ready = TRUE;
         if (SendMessageW(g_shortcut, BM_GETCHECK, 0, 0) == BST_CHECKED && !make_shortcut()) {
@@ -548,17 +538,10 @@ static void checked(enum checked result)
     SetWindowTextW(g_about, text);
 }
 
-static void open_saves(void)
-{
-    wchar_t saves[MAX_PATH];
-    _snwprintf(saves, MAX_PATH, L"%lssaves", g_root);
-    saves[MAX_PATH - 1] = 0;
-    ShellExecuteW(g_win, L"open", saves, NULL, NULL, SW_SHOWNORMAL);
-}
-
 static void play(void)
 {
-    if ((INT_PTR)ShellExecuteW(g_win, NULL, g_launcher, NULL, g_root, SW_SHOWNORMAL) > 32)
+    /* --play: the game itself, not the launcher's window */
+    if ((INT_PTR)ShellExecuteW(g_win, NULL, g_launcher, L"--play", g_root, SW_SHOWNORMAL) > 32)
         DestroyWindow(g_win);
 }
 
@@ -590,7 +573,6 @@ static void create_controls(void)
     g_output = control(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
                        WS_EX_CLIENTEDGE, ID_OUTPUT);
     SendMessageW(g_output, EM_SETLIMITTEXT, 0, 0);
-    g_saves = control(L"BUTTON", L"Saves folder", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_SAVES);
     g_status = control(L"STATIC", L"", SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, ID_STATUS);
     g_install = control(L"BUTTON", L"Install", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_INSTALL);
     g_play = control(L"BUTTON", L"Play", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_PLAY);
@@ -650,9 +632,6 @@ static LRESULT CALLBACK window(HWND w, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         case ID_UPDATE:
             update();
-            return 0;
-        case ID_SAVES:
-            open_saves();
             return 0;
         case ID_CLOSE:
             SendMessageW(w, WM_CLOSE, 0, 0);
@@ -832,7 +811,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
 
     argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     DragAcceptFiles(g_win, TRUE);
-    saves_button();
     ShowWindow(g_win, show);
     if (argv && argc == 4 && !wcscmp(argv[1], L"--updated")) {
         carry_on((DWORD)wcstoul(argv[2], NULL, 10), argv[3]);
