@@ -79,7 +79,9 @@ function Get-Archive([string]$Name, [string]$Url, [string]$File, [string]$Sha, [
     $tmp = "$To.part"
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
     New-Item -ItemType Directory -Path $tmp | Out-Null
-    & $tar -xf $zip -C $tmp
+    # -m: no file times. Ninja's zip dates creation to 1601, which exFAT
+    # refuses, and tar then fails.
+    & $tar -m -xf $zip -C $tmp
     if ($LASTEXITCODE -ne 0) { Stop-Setup "could not unpack $File" }
     $top = @(Get-ChildItem -LiteralPath $tmp -Force)
     if ($top.Count -eq 1 -and $top[0].PSIsContainer) {
