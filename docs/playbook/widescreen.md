@@ -24,7 +24,7 @@ widens what that frame shows, and the renderer shows the frame 16:9
 2. **Tell the renderer.** `nv2a_vk_aspect(NV2A_VK_ASPECT_16_9)` (the
    toolkit's `nv2a_vk/nv2a_vk.h`) shows the frame 16:9. Call it only while
    `nv2a_vk_aspect_is()` is `NV2A_VK_ASPECT_AUTO`, so an aspect the player
-   chose in the settings menu (Esc) or `nv2a.ini` stays. The whole frame is stretched:
+   chose in the settings menu (Esc) or `settings.ini` stays. The whole frame is stretched:
    the HUD, menus and text with the picture.
 3. **Remove what was there for 4:3.** Halo's cutscene letterbox bars: its
    rectangle fill is skipped when it returns to the two bar calls (it
@@ -34,8 +34,7 @@ widens what that frame shows, and the renderer shows the frame 16:9
    and a small hook; see below.
 
 Switch it on from the console setting that titles read at boot
-(`RECOMP_VIDEO` with `w`, or `RECOMP_VIDEO_WIDESCREEN=1`: the renderer's
-widescreen setting), with a game variable to turn it off
+(`RECOMP_VIDEO_WIDESCREEN=on`, or the renderer's widescreen setting), with a game variable to turn it off
 (`HALO_WIDESCREEN=0`, `SC_WIDESCREEN=0`). A title with its own widescreen
 mode needs none of this: with the aspect on auto the renderer shows 16:9
 when the title sets a widescreen display mode.
@@ -62,4 +61,4 @@ when the title sets a widescreen display mode.
 
 - The user checks it in play.
 - Routes replay with the settings they were recorded with: one recorded in
-  4:3 gets stuck with `RECOMP_VIDEO=w`.
+  4:3 gets stuck with `RECOMP_VIDEO_WIDESCREEN=on`.

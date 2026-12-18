@@ -142,7 +142,7 @@ def make_env(cfg, run, extra):
     env[cfg['save_var']] = os.path.join(run, 'save')
     env['RECOMP_PAD_LIVE'] = os.path.join(run, 'pad.txt')
     env['RECOMP_NV2A_VK_SHOT'] = os.path.join(run, 'shot.txt')
-    env['RECOMP_NV2A_VK_SETTINGS'] = '0'   # what someone chose in the window would change the run
+    env['RECOMP_SETTINGS'] = '0'   # what someone chose in the window would change the run
     for name in ('pad.txt', 'shot.txt'):
         open(os.path.join(run, name), 'w').close()
     for kv in extra:

@@ -30,8 +30,8 @@ Part of the [recompilation playbook](README.md).
   single check passes, still one run at a time.
 - Mute scripted and headless runs: `RECOMP_AUDIO_MUTE=1` sets the master
   volume to 0 on the same XAudio2 clock, so timing does not change.
-- Scripted runs use `RECOMP_NV2A_VK_SETTINGS=0`, so renderer settings saved
-  from play (`nv2a.ini` beside the exe) do not leak in.
+- Scripted runs use `RECOMP_SETTINGS=0`, so settings saved from play
+  (`settings.ini` beside the exe) do not leak in.
 - Run scripted tests from a renamed exe copy (`bin/<game>-t.exe`), so a
   `taskkill //IM` by image name cannot end a game someone is playing.
 - Two copies run from one game folder share its emulated disk: the second

@@ -69,9 +69,8 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `RECOMP_ASYNC_IO=1` | A read on a handle opened for asynchronous I/O reports pending and completes later, as on the console. Without it MechAssault's cache streamer read zeros (an empty menu); Burnout 2 needs it for its streamed files. | MechAssault, Burnout 2; the others boot-checked as they move to it |
 
 Not set yet: `RECOMP_VIDEO` += `p`, 480p in the console's video settings
-(add the letter to the value, which may already hold `w` for
-widescreen); not yet run on our titles. The keyboard pad
-stays off (`RECOMP_KEYBOARD=1` turns it on).
+(add the letter to the value); not yet run on our titles. The keyboard pad
+stays off (`RECOMP_KEYBOARD=on` turns it on).
 
 A switch only one XDK or title needs is set in that game's `main.c`, with
 `xr_default()` before `xr_defaults_common()`. None is left: the last,

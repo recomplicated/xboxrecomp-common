@@ -19,7 +19,7 @@ workspace's Python (`-I`). The game needs `config/route.cfg` (its `--help` shows
    cannot be played; ask the user to record them again.
 2. `route.py play <name> [VAR=value ...]` runs the game in a window that never takes focus, moved off-screen,
    muted, from the route's own copy of the save, with saved renderer settings ignored
-   (`RECOMP_NV2A_VK_SETTINGS=0`). `VAR=value` arguments go to the game: the switches of the run you want to
+   (`RECOMP_SETTINGS=0`). `VAR=value` arguments go to the game: the switches of the run you want to
    measure. Exit status:
    - 0: every press was made, and the game ran the route's end time after the last one;
    - 2: a relaunch the route expects never came;
