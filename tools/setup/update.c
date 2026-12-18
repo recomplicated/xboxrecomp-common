@@ -540,8 +540,13 @@ DWORD WINAPI update_thread(void *unused)
     say(L"==> unpacking it\n");
     path(fresh, L"%ls\\new", work);
     path(check, L"%ls\\setup.exe", fresh);
-    if (!unpack(zip, fresh) || !exists(check)) {
+    if (!unpack(zip, fresh)) {
         say(L"Setup stopped: could not unpack %ls.\n", name);
+        goto done;
+    }
+    if (!exists(check)) {
+        say(L"Setup stopped: %ls has no setup.exe, so it cannot update this folder. "
+            L"Update by hand instead, as README.txt says. Nothing was changed.\n", name);
         goto done;
     }
 
