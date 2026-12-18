@@ -121,7 +121,8 @@ if (-not $Disc -and -not (Test-Path -LiteralPath (Join-Path $Root 'game-data\def
 }
 if ($Disc) {
     if (-not (Test-Path -LiteralPath $Disc)) { Stop-Setup "there is no $Disc" }
-    $Disc = (Resolve-Path -LiteralPath $Disc).ProviderPath.TrimEnd('\')
+    $Disc = (Resolve-Path -LiteralPath $Disc).ProviderPath
+    if ($Disc -notmatch '^[A-Za-z]:\\$') { $Disc = $Disc.TrimEnd('\') }     # E:\ stays: E: is a folder on E
 }
 if (-not (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\vulkan-1.dll'))) {
     Write-Setup 'Warning: no Vulkan on this PC. The game needs it; a current graphics driver brings it.' Yellow
@@ -138,8 +139,13 @@ try {
 $about = Get-Content -LiteralPath (Join-Path $game 'config\setup.json') -Raw | ConvertFrom-Json
 if (-not (Test-Path -LiteralPath (Join-Path $Root 'game-data'))) {
     $free = (New-Object IO.DriveInfo $Root.Substring(0, 1)).AvailableFreeSpace / 1GB
-    if ($free -lt $about.disk_gb) {
-        Stop-Setup ("this needs about {0} GB free on drive {1}, which has {2:n1} GB." -f $about.disk_gb, $Root.Substring(0, 2), $free)
+    # disk_gb is on NTFS. Setup writes about 20,000 files, mostly the tools,
+    # and each takes a whole cluster: 256 KB on a large exFAT drive.
+    $cluster = 4096
+    try { $cluster = (Get-Volume -DriveLetter $Root.Substring(0, 1) -ErrorAction Stop).AllocationUnitSize } catch { }
+    $need = [math]::Ceiling($about.disk_gb + 20000 * [math]::Max($cluster - 4096, 0) / 1GB)
+    if ($free -lt $need) {
+        Stop-Setup ("this needs about {0} GB free on drive {1}, which has {2:n1} GB." -f $need, $Root.Substring(0, 2), $free)
     }
 }
 $reference = $about.reference
