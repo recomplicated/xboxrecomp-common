@@ -983,18 +983,29 @@ static void create_controls(void)
     static const wchar_t *const kTabs[PAGES] = { L"Graphics", L"Controls and sound", L"Saves", L"Help" };
     LVCOLUMNW col = { LVCF_TEXT | LVCF_WIDTH };
 
+    HICON icon;
+    int X;
+
     GetClientRect(g_win, &c);
     W = c.right;
     H = c.bottom;
     M = S(16);
 
-    SendMessageW(control(L"STATIC", g_name, SS_NOPREFIX, -1, 0, M, S(12), W - 2 * M, S(30)),
+    /* The game's title image (icon 1, a release's), beside the header's lines. */
+    icon = (HICON)LoadImageW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1), IMAGE_ICON, S(64), S(64), 0);
+    X = M;
+    if (icon) {
+        SendMessageW(control(L"STATIC", L"", SS_ICON | SS_REALSIZECONTROL, -1, 0, M, S(16), S(64),
+                             S(64)), STM_SETICON, (WPARAM)icon, 0);
+        X = M + S(64) + S(14);
+    }
+    SendMessageW(control(L"STATIC", g_name, SS_NOPREFIX, -1, 0, X, S(12), W - M - X, S(30)),
                  WM_SETFONT, (WPARAM)g_big, FALSE);
-    g_about = control(L"STATIC", L"", SS_NOPREFIX, -1, 0, M, S(48), W - 2 * M - S(130), S(20));
+    g_about = control(L"STATIC", L"", SS_NOPREFIX, -1, 0, X, S(48), W - M - X - S(130), S(20));
     g_update = control(L"BUTTON", L"Update\u2026", WS_TABSTOP | BS_PUSHBUTTON, -1, ID_UPDATE,
                        W - M - S(120), S(43), S(120), S(28));
     control(L"STATIC", L"In the game, press Esc or hold Back on the pad for its settings menu. "
-                       L"Quit game is there too.", SS_NOPREFIX, -1, 0, M, S(76), W - 2 * M, S(20));
+                       L"Quit game is there too.", SS_NOPREFIX, -1, 0, X, S(76), W - M - X, S(20));
 
     g_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, -1, ID_TABS, S(10), S(106),
                      W - S(20), H - S(106) - S(54));
