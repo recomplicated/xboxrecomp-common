@@ -25,7 +25,7 @@ Install
 Playing
   The exe named after the game opens a window with Play, the graphics
   settings, the keyboard keys, sound and rumble, the saves and help. In the
-  game, press F1 or hold Back on the pad for its own settings menu.
+  game, press Esc or hold Back on the pad for its own settings menu.
 
 Folders
   game-data\     the unpacked disc

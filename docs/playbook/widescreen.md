@@ -24,7 +24,7 @@ widens what that frame shows, and the renderer shows the frame 16:9
 2. **Tell the renderer.** `nv2a_vk_aspect(NV2A_VK_ASPECT_16_9)` (the
    toolkit's `nv2a_vk/nv2a_vk.h`) shows the frame 16:9. Call it only while
    `nv2a_vk_aspect_is()` is `NV2A_VK_ASPECT_AUTO`, so an aspect the player
-   chose in the F1 menu or `nv2a.ini` stays. The whole frame is stretched:
+   chose in the settings menu (Esc) or `nv2a.ini` stays. The whole frame is stretched:
    the HUD, menus and text with the picture.
 3. **Remove what was there for 4:3.** Halo's cutscene letterbox bars: its
    rectangle fill is skipped when it returns to the two bar calls (it

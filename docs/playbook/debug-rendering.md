@@ -43,8 +43,8 @@ Part of the [recompilation playbook](README.md).
   by its own interrupt handler (`[NV2A] PCRTC_START` stays 0 in the log
   when that never runs). The toolkit's
   `display-gamma` branch models the palette and applies it in the present.
-- Judge an image-quality change by switching it at the same spot (the F1
-  menu), not by headless metrics: generated mips with a Kaiser filter once
+- Judge an image-quality change by switching it at the same spot (the
+  settings menu, Esc), not by headless metrics: generated mips with a Kaiser filter once
   measured fine headless and looked worse in play.
 
 ## Glitches and capturing
@@ -71,7 +71,7 @@ Every option: the toolkit's `docs/technical/nv2a-replay.md`, or
 `git log --all -S` in the toolkit: per-frame output was written twice on
 side branches before it was integrated.
 
-- F8 (or the F1 menu, Debug, Frame capture) saves `bin/capture-<n>.nvcap`;
+- F8 (or the settings menu (Esc), Advanced, Frame capture) saves `bin/capture-<n>.nvcap`;
   the menu sets how many frames and one in how many. Game data.
 - Build the replay from the toolkit commit the game pins (`tests/nv2a_capture`,
   target `nv2a-replay`): an older one stops at `bad record N`.

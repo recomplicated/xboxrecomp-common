@@ -1082,7 +1082,7 @@ static void create_controls(void)
     g_about = control(L"STATIC", L"", SS_NOPREFIX, -1, 0, M, S(48), W - 2 * M - S(130), S(20));
     g_update = control(L"BUTTON", L"Update\u2026", WS_TABSTOP | BS_PUSHBUTTON, -1, ID_UPDATE,
                        W - M - S(120), S(43), S(120), S(28));
-    control(L"STATIC", L"In the game, press F1 or hold Back on the pad for its settings menu. "
+    control(L"STATIC", L"In the game, press Esc or hold Back on the pad for its settings menu. "
                        L"Quit game is there too.", SS_NOPREFIX, -1, 0, M, S(76), W - 2 * M, S(20));
 
     g_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, -1, ID_TABS, S(10), S(106),
