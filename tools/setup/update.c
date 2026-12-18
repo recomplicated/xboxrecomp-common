@@ -350,11 +350,64 @@ done:
 
 /* ---- the update check ---- */
 
+/* Past the end of the JSON object or array starting at *p; NULL if cut short. */
+static const char *json_skip(const char *p)
+{
+    int depth = 0;
+
+    for (; *p; p++) {
+        if (*p == '"') {
+            for (p++; *p && *p != '"'; p++)
+                if (*p == '\\' && p[1])
+                    p++;
+            if (!*p)
+                return NULL;
+        } else if (*p == '{' || *p == '[') {
+            depth++;
+        } else if ((*p == '}' || *p == ']') && --depth == 0) {
+            return p + 1;
+        }
+    }
+    return NULL;
+}
+
+/* The asset whose download URL ends in wanted8: its URL and SHA-256, read
+ * from its own object in "assets", whatever order its keys come in. */
+static BOOL find_asset(const char *json, const char *wanted8)
+{
+    const char *p = strstr(json, "\"assets\""), *end;
+    size_t w = strlen(wanted8);
+    BOOL found = FALSE;
+
+    if (!p || !(p = strchr(p, '[')))
+        return FALSE;
+    for (p++; !found && (p = strpbrk(p, "{]")) && *p == '{'; p = end) {
+        char *asset, *url, *digest;
+
+        if (!(end = json_skip(p)) || !(asset = malloc(end - p + 1)))
+            return FALSE;
+        memcpy(asset, p, end - p);
+        asset[end - p] = 0;
+        url = json_string(asset, "browser_download_url", NULL);
+        if (url && strlen(url) > w && !strcmp(url + strlen(url) - w, wanted8)) {
+            found = TRUE;
+            MultiByteToWideChar(CP_UTF8, 0, url, -1, g_latest.url, 2048);
+            g_latest.url[2047] = 0;
+            digest = json_string(asset, "digest", NULL);
+            if (digest && !strncmp(digest, "sha256:", 7) && strlen(digest) == 7 + 64)
+                strcpy(g_latest.sha256, digest + 7);
+            free(digest);
+        }
+        free(url);
+        free(asset);
+    }
+    return found;
+}
+
 DWORD WINAPI check_thread(void *unused)
 {
     wchar_t api[512], wanted[256], *tag;
     char *json = NULL, *value, wanted8[256];
-    const char *p, *last_url_end, *after;
     enum checked result = CHECK_FAILED;
     int n;
 
@@ -375,31 +428,13 @@ DWORD WINAPI check_thread(void *unused)
         result = CHECK_LATEST;
         goto done;
     }
-    /* The asset <release>-<version>.zip, and the digest in its own entry:
-     * after the entry before's download URL, before its own. */
+    /* The asset <release>-<version>.zip */
     _snwprintf(wanted, 256, L"/%ls-%ls.zip", g_release_name, g_latest.version);
     wanted[255] = 0;
     WideCharToMultiByte(CP_UTF8, 0, wanted, -1, wanted8, sizeof wanted8, NULL, NULL);
-    last_url_end = json;
-    for (p = json; (value = json_string(p, "browser_download_url", &after)); p = last_url_end = after) {
-        size_t len = strlen(value), w = strlen(wanted8);
-        const char *url_at = strstr(p, "\"browser_download_url\"");
-        if (len > w && !strcmp(value + len - w, wanted8)) {
-            const char *d = last_url_end, *digest = NULL;
-            while ((d = strstr(d, "\"digest\"")) && d < url_at)
-                digest = d++;
-            MultiByteToWideChar(CP_UTF8, 0, value, -1, g_latest.url, 2048);
-            free(value);
-            if (digest && (value = json_string(digest, "digest", NULL))) {
-                if (!strncmp(value, "sha256:", 7) && strlen(value) == 7 + 64)
-                    strcpy(g_latest.sha256, value + 7);
-                free(value);
-            }
-            g_latest.notes = json_string(json, "body", NULL);
-            result = CHECK_NEWER;
-            break;
-        }
-        free(value);
+    if (find_asset(json, wanted8)) {
+        g_latest.notes = json_string(json, "body", NULL);
+        result = CHECK_NEWER;
     }
 done:
     free(json);
