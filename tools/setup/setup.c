@@ -745,15 +745,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     wcsrchr(g_root, L'\\')[1] = 0;
     _snwprintf(g_script, MAX_PATH, L"%lssource\\game\\common\\tools\\setup\\setup.ps1", g_root);
     g_script[MAX_PATH - 1] = 0;
-    if (!exists(g_script))
-        fail(L"This is not the release download: part of the code is missing here.\n\n"
-             L"Get the release zip from the project's Releases page and unpack all of it. "
-             L"The \"Source code\" archives that GitHub adds there do not work.");
-    /* Older versions ran setup from setup.cmd, in a console window: a new
-     * version unpacked over one leaves it behind. */
-    _snwprintf(path, MAX_PATH, L"%lssetup.cmd", g_root);
-    path[MAX_PATH - 1] = 0;
-    DeleteFileW(path);
     _snwprintf(path, MAX_PATH, L"%lssource\\game\\config\\setup.json", g_root);
     path[MAX_PATH - 1] = 0;
     if ((text = read_file(path))) {
@@ -773,6 +764,32 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
         }
         free(text);
     }
+    /* The launcher's question (src/xr_launcher.c): a newer version's number on
+     * stdout, or nothing. No window. */
+    argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv && argc == 2 && !wcscmp(argv[1], L"--latest")) {
+        char version[64];
+        DWORD n;
+
+        check_thread(NULL);
+        if (g_latest.url[0]) {
+            n = (DWORD)WideCharToMultiByte(CP_UTF8, 0, g_latest.version, -1, version, sizeof version,
+                                           NULL, NULL);
+            if (n > 1)
+                WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), version, n - 1, &n, NULL);
+        }
+        return 0;
+    }
+    LocalFree(argv);
+    if (!exists(g_script))
+        fail(L"This is not the release download: part of the code is missing here.\n\n"
+             L"Get the release zip from the project's Releases page and unpack all of it. "
+             L"The \"Source code\" archives that GitHub adds there do not work.");
+    /* Older versions ran setup from setup.cmd, in a console window: a new
+     * version unpacked over one leaves it behind. */
+    _snwprintf(path, MAX_PATH, L"%lssetup.cmd", g_root);
+    path[MAX_PATH - 1] = 0;
+    DeleteFileW(path);
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     InitCommonControls();
