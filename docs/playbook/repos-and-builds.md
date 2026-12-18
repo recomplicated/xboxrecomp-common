@@ -100,7 +100,9 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
 - `setup.exe` is compiled by `release.py` from the tagged `tools/setup/setup.c`
   with `tools.json`'s llvm-mingw (unpacked once in the game's `dist/cache`).
   Look at its window in your own test runs by capturing it with
-  `PrintWindow`, never a desktop screenshot.
+  `PrintWindow`, never a desktop screenshot. A window opened without focus
+  can come out half drawn with `PW_RENDERFULLCONTENT` (flag 2) though it
+  has painted; capture it with flag 0, which has it draw itself.
 
 ## Huge functions run unoptimized
 

@@ -58,6 +58,16 @@ generates and compiles the code. A game needs a `config/setup.json` (its
 fields are in `build.py`), `<ID>_GEN_DIR` and `<ID>_BIN_DIR` in its CMake
 project, and `<ID>_SAVE_DIR` and `xr_installed()` in its `main.c`.
 
+The build also makes `<game name>.exe` in the folder (`src/xr_launcher.c`):
+a window with Play, the renderer's Basic settings, keyboard, sound and
+rumble switches, the saves and help. It asks the game for its settings
+(`bin\<id>.exe --settings`, answered in `xr_log_open()` from the toolkit's
+`nv2a_vk_settings_describe()`), writes them to `bin\nv2a.ini` as the
+game's menu does, keeps the start-only switches in `bin\launcher.ini` and
+passes them as environment variables. `setup.exe --latest` tells it about
+a newer release. With arguments it starts the game at once (`--play`:
+none).
+
 ## Using it in a game
 
 1. Add the submodule: `git submodule add <url> common`.

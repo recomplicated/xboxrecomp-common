@@ -208,7 +208,14 @@ function(_xr_launcher)
     get_filename_component(_root "${_bin}/.." ABSOLUTE)
     # Built under a plain name and copied: MinGW's link line splits a name
     # with a comma, such as "(Xbox, USA)", in -Wl,--out-implib.
-    add_executable(xr_launcher WIN32 "${_xr_common}/src/xr_launcher.c")
+    add_executable(xr_launcher WIN32 "${_xr_common}/src/xr_launcher.c"
+                   "${_xr_common}/tools/setup/files.c" "${_xr_common}/src/xr_launcher.rc")
+    set_source_files_properties("${_xr_common}/src/xr_launcher.rc" PROPERTIES
+        OBJECT_DEPENDS "${_xr_common}/src/xr_launcher.manifest")
+    target_link_libraries(xr_launcher PRIVATE comctl32 shell32 ole32 uuid)
+    if(MSVC)
+        target_link_options(xr_launcher PRIVATE /MANIFEST:NO)   # xr_launcher.rc has it
+    endif()
     add_custom_command(TARGET xr_launcher POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:xr_launcher>"
                 "${_root}/${XR_LAUNCHER_NAME}.exe"
