@@ -31,6 +31,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -233,6 +234,24 @@ def compile_jobs():
     return max(1, min(os.cpu_count() or 1, s.free >> 30))
 
 
+def xbe_title(xbe):
+    """The title name in the XBE's certificate, the one the dashboard shows."""
+    with open(xbe, "rb") as f:
+        head = f.read(0x10000)
+    base, cert = struct.unpack_from("<II", head, 0x104)[0], struct.unpack_from("<I", head, 0x118)[0]
+    at = cert - base + 0xC
+    if not 0 <= at <= len(head) - 80:
+        return ""
+    return head[at:at + 80].decode("utf-16-le", errors="replace").split("\0")[0].strip()
+
+
+def launcher_name(game):
+    """The release folder's "<title>.exe", which starts bin\\<id>.exe: the
+    game's own name from its XBE, else setup.json's."""
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", game.get("title") or "").strip(" .")
+    return (name or re.sub(r'[<>:"/\\|?*]', "", game["name"])) + ".exe"
+
+
 def compile_game(args, game, logs):
     tools = os.path.join(args.work, "tools")
     llvm = os.path.join(tools, "llvm-mingw", "bin")
@@ -264,6 +283,8 @@ def compile_game(args, game, logs):
         define("XBOXRECOMP_DIR", args.toolkit),
         define(f"{gid}_GEN_DIR", os.path.join(args.work, "gen")),
         define(f"{gid}_BIN_DIR", os.path.join(args.root, "bin")),
+        define("XR_LAUNCHER_NAME", os.path.splitext(launcher_name(game))[0]),
+        define("XR_LAUNCHER_FOR", game["id"]),
         define("XR_VULKAN_INCLUDE_DIR", os.path.join(source, "vulkan", "include")),
         define("XBOXRECOMP_IMGUI", os.path.join(source, "imgui")),
     ], os.path.join(logs, "configure.log"))
@@ -298,6 +319,7 @@ def main():
     logs = os.path.join(args.work, "logs")
     os.makedirs(logs, exist_ok=True)
     disc = get_disc(args, game, logs)
+    game["title"] = xbe_title(os.path.join(disc, "default.xbe"))
     generate(args, game, disc, logs)
     compile_game(args, game, logs)
 
@@ -310,7 +332,10 @@ def main():
     old = os.path.join(args.root, gid + ".cmd")
     if os.path.isfile(old):
         os.remove(old)
-    print(f"\n{game['name']} is ready. Start it with bin\\{gid}.exe.\n"
+    launcher = launcher_name(game)
+    if not os.path.isfile(os.path.join(args.root, launcher)):
+        fail(f"the build finished without making {launcher}")
+    print(f"\n{game['name']} is ready. Start it with {launcher} in this folder.\n"
           "The build folder is no longer needed: you can delete it.")
 
 

@@ -16,7 +16,8 @@ Install
   2. Drag the disc image onto setup.cmd. It takes a few minutes, and installs
      nothing outside this folder.
      If Windows warns that setup.cmd came from the internet, choose to run it.
-  3. Start the game with bin\{id}.exe (a shortcut to it works too).
+  3. Start the game with the exe named after it, which setup puts next to
+     setup.cmd (it starts bin\{id}.exe). A shortcut to either works too.
      The first start compiles shaders, for about half a minute on an older
      PC. So does the first one after a driver update.
 

@@ -176,6 +176,42 @@ function(xr_title_icon target xbe)
     target_sources(${target} PRIVATE "${_rc}" "${_ico}")
 endfunction()
 
+# ── A release's launcher: "<game name>.exe" beside bin\ ──────────
+# setup (tools/setup/build.py) sets XR_LAUNCHER_NAME to the game's name and
+# XR_LAUNCHER_FOR to its target. src/xr_launcher.c starts bin\<exe>; it has the
+# game's icon when xr_title_icon gave the game one. Made once the game's
+# CMakeLists has run, so no game needs to call anything.
+set(XR_LAUNCHER_NAME "" CACHE STRING "A release's launcher name (setup sets it)")
+set(XR_LAUNCHER_FOR "" CACHE STRING "The game target the launcher starts")
+function(_xr_launcher)
+    if(NOT XR_LAUNCHER_NAME OR NOT WIN32)
+        return()
+    endif()
+    if(NOT TARGET "${XR_LAUNCHER_FOR}")
+        message(FATAL_ERROR "XR_LAUNCHER_FOR: no target '${XR_LAUNCHER_FOR}'")
+    endif()
+    get_target_property(_bin "${XR_LAUNCHER_FOR}" RUNTIME_OUTPUT_DIRECTORY)
+    get_filename_component(_root "${_bin}/.." ABSOLUTE)
+    # Built under a plain name and copied: MinGW's link line splits a name
+    # with a comma, such as "(Xbox, USA)", in -Wl,--out-implib.
+    add_executable(xr_launcher WIN32 "${_xr_common}/src/xr_launcher.c")
+    add_custom_command(TARGET xr_launcher POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:xr_launcher>"
+                "${_root}/${XR_LAUNCHER_NAME}.exe"
+        VERBATIM)
+    target_compile_definitions(xr_launcher PRIVATE
+        XR_GAME_EXE="$<TARGET_FILE_NAME:${XR_LAUNCHER_FOR}>" UNICODE _UNICODE)
+    if(MINGW)
+        target_link_options(xr_launcher PRIVATE -municode)
+    endif()
+    set(_rc "${CMAKE_BINARY_DIR}/${XR_LAUNCHER_FOR}_icon.rc")
+    get_target_property(_game_sources "${XR_LAUNCHER_FOR}" SOURCES)
+    if(_rc IN_LIST _game_sources)
+        target_sources(xr_launcher PRIVATE "${_rc}" "${CMAKE_BINARY_DIR}/${XR_LAUNCHER_FOR}_icon.ico")
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _xr_launcher)
+
 # ── A windowed program: Windows opens no console for it ────────
 # main() stays the entry point; it calls xr_log_open() (src/xr_host.h) first,
 # or everything printed is lost.
