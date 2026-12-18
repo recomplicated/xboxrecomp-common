@@ -13,13 +13,14 @@ You need
 
 Install
   1. Unpack this zip to a folder of its own.
-  2. Drag the disc image onto setup.cmd. It takes a few minutes, and installs
-     nothing outside this folder.
-     If Windows warns that setup.cmd came from the internet, choose to run it.
-  3. Start the game with the exe named after it, which setup puts next to
-     setup.cmd (it starts bin\{id}.exe). A shortcut to either works too.
-     The first start compiles shaders, for about half a minute on an older
-     PC. So does the first one after a driver update.
+  2. Start setup.exe, choose your disc image (or drag it onto the window)
+     and press Install. It takes a few minutes, and installs nothing outside
+     this folder. If Windows warns that setup.exe came from the internet,
+     choose More info, then Run anyway.
+  3. Press Play, or start the game with the exe named after it in this
+     folder (it starts bin\{id}.exe), or with the desktop shortcut setup
+     makes. The first start compiles shaders, for about half a minute on an
+     older PC. So does the first one after a driver update.
 
 Folders
   game-data\   the unpacked disc
@@ -37,7 +38,7 @@ If setup fails
   contain folder names.
 
 New version
-  Delete source\, unpack the new zip over this folder and run setup.cmd again.
+  Delete source\, unpack the new zip over this folder and run setup.exe again.
   game-data\, saves\ and your settings stay.
 
 An unofficial fan project, not affiliated with or endorsed by the game's

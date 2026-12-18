@@ -39,11 +39,15 @@ def game(tmp_path, monkeypatch):
         git(repo, 'init', '-q')
         git(repo, 'remote', 'add', 'origin', f'https://github.com/{url}.git')
     pin = commit(toolkit, {'t.c': 'toolkit\n'})
-    commit(game / 'common', {'tools/setup/setup.cmd': 'setup\n', 'tools/setup/third-party.txt': '# none\n',
+    commit(game / 'common', {'tools/setup/setup.c': 'setup\n', 'tools/setup/setup.ps1': 'setup\n',
+                             'tools/setup/tools.json': '{}\n', 'tools/setup/third-party.txt': '# none\n',
                              'tools/setup/README.txt': '{name} {version} {id}\n'})
     commit(game, {'TOOLKIT_COMMIT': pin + '\n', '.gitignore': 'dist/\nsaves/\n',
                   'config/setup.json': json.dumps({'name': 'A Game', 'id': 'ag', 'release': 'agame'})})
     monkeypatch.setenv('XBOXRECOMP_DIR', str(toolkit))
+    # The compiler is a 170 MB download: the tagged setup.c stands for the exe.
+    monkeypatch.setattr(release, 'build_setup',
+                        lambda files, cache: b'exe of ' + files['source/game/common/tools/setup/setup.c'])
     return game
 
 
@@ -62,10 +66,12 @@ def test_zip_holds_the_tagged_files_only(game):
     files = names(data)
     assert name == 'agame-0.1.zip'
     assert set(files) == {
-        'setup.cmd', 'README.txt', 'VERSION', 'source/xboxrecomp/t.c',
+        'setup.exe', 'README.txt', 'VERSION', 'source/xboxrecomp/t.c',
         'source/game/.gitignore', 'source/game/TOOLKIT_COMMIT', 'source/game/config/setup.json',
-        'source/game/common/tools/setup/setup.cmd', 'source/game/common/tools/setup/README.txt',
+        'source/game/common/tools/setup/setup.c', 'source/game/common/tools/setup/setup.ps1',
+        'source/game/common/tools/setup/tools.json', 'source/game/common/tools/setup/README.txt',
         'source/game/common/tools/setup/third-party.txt'}
+    assert files['setup.exe'] == b'exe of setup\n'
     assert files['README.txt'] == b'A Game 0.1 ag\r\n'
     assert b'changed' not in files['source/game/TOOLKIT_COMMIT']
     assert release.make_zip(r)[2] == data

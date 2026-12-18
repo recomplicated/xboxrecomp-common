@@ -1,33 +1,22 @@
 # Builds a released game from your own disc on a PC with no developer tools.
-# A release (tools/release.py) is one folder: setup.cmd, which calls this,
-# and source/, all the code. A portable compiler, CMake and Ninja are
-# downloaded into build/, nothing is installed; build.py does the rest.
+# A release (tools/release.py) is one folder: setup.exe (setup.c), whose
+# window runs this with its output in a text box, and source/, all the code.
+# A portable compiler, CMake and Ninja are downloaded into build/, nothing is
+# installed; build.py does the rest.
 # build/ can be deleted once the game is built.
 #
-#   setup.cmd <disc image, or the folder of an unpacked disc>
+#   setup.ps1 -Root <release folder> [-Disc <disc image, or the folder of an unpacked disc>]
 #
 # With game-data/ there already, no disc is needed. Everything printed also
 # goes to logs/setup.log, after what earlier runs left there.
 param([Parameter(Mandatory = $true)][string]$Root, [string]$Disc)
 
 $ErrorActionPreference = 'Stop'
+# setup.exe reads the output as UTF-8: paths can have any letters.
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 
-# Release files, each checked against its SHA-256. The compiler's zip has the
-# Python that runs the translator.
-$Tools = @(
-    @{ Name = 'llvm-mingw'; File = 'llvm-mingw-20260922-ucrt-x86_64.zip'
-       Url = 'https://github.com/mstorsjo/llvm-mingw/releases/download/20260922/llvm-mingw-20260922-ucrt-x86_64.zip'
-       Sha = 'e3ad77d117a4bea19a7a3b333341824d79a5a371004a10e25b8504e7b3047666' }
-    @{ Name = 'cmake'; File = 'cmake-4.5.1-windows-x86_64.zip'
-       Url = 'https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-x86_64.zip'
-       Sha = 'bfe6eadb245dc8213e0d3feea316b520cb2aae92f5667ffd76059ba6b05c430c' }
-    @{ Name = 'ninja'; File = 'ninja-win-1.13.2.zip'
-       Url = 'https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip'
-       Sha = '07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65' }
-    @{ Name = 'capstone'; File = 'capstone-5.0.9-py3-none-win_amd64.zip'
-       Url = 'https://files.pythonhosted.org/packages/50/e6/6f06fdb6a9ed32b2f7cd9c036b92d5324112c3ef7080f2c71efc367d40dd/capstone-5.0.9-py3-none-win_amd64.whl'
-       Sha = '732cedbbb56d42e723f14d7af6387f1454194a820b4b96b56d1e53f865ef85d0' }
-)
+# The build tools, each checked against its SHA-256 (also read by tools/release.py).
+$Tools = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'tools.json') -Raw | ConvertFrom-Json).tools
 $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
 $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 # Windows' curl fails when a certificate's revocation server cannot be reached
@@ -139,7 +128,7 @@ if ((& $curl --version | Select-Object -First 1) -match '^curl (\d+\.\d+)' -and 
 }
 $game = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).ProviderPath
 if (-not $Disc -and -not (Test-Path -LiteralPath (Join-Path $Root 'game-data\default.xbe'))) {
-    Stop-Setup 'drag your disc image (.iso) onto setup.cmd, or run: setup.cmd <image or unpacked folder>'
+    Stop-Setup 'choose your disc image (.iso) first.'
 }
 if ($Disc) {
     if (-not (Test-Path -LiteralPath $Disc)) { Stop-Setup "there is no $Disc" }
@@ -180,7 +169,7 @@ $downloads = Join-Path $work 'downloads'
 $toolDir = Join-Path $work 'tools'
 foreach ($d in $work, $downloads, $toolDir) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 
-foreach ($t in $Tools) { Get-Archive $t.Name $t.Url $t.File $t.Sha (Join-Path $toolDir $t.Name) }
+foreach ($t in $Tools) { Get-Archive $t.name $t.url $t.file $t.sha256 (Join-Path $toolDir $t.name) }
 
 # Only this build's tools: no compiler settings or Python paths from outside.
 foreach ($v in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'CPATH', 'C_INCLUDE_PATH',

@@ -46,14 +46,14 @@ workspace/
 
 `tools/release.py` makes a game's release zip from tags in the game, this
 repository and the toolkit (`tag`, `build`, then `publish`, which asks
-first). In it, `tools/setup/setup.ps1` builds the game on a PC with no
-developer tools: it downloads a portable compiler, CMake and Ninja into
-`build/`, and `tools/setup/build.py` checks the disc, unpacks it to
-`game-data/`, and generates and compiles the code. A game needs a
-`config/setup.json` (its fields are in `build.py`), `<ID>_GEN_DIR` and
-`<ID>_BIN_DIR` in its CMake project, `<ID>_SAVE_DIR` and `xr_installed()` in
-its `main.c`, and a
-copy of `tools/setup/setup.cmd` at its root.
+first). In it, `setup.exe` (`tools/setup/setup.c`, built by `release.py`)
+is a window that runs `tools/setup/setup.ps1` with its output in a text box.
+That builds the game on a PC with no developer tools: it downloads a
+portable compiler, CMake and Ninja (`tools/setup/tools.json`) into `build/`,
+and `tools/setup/build.py` checks the disc, unpacks it to `game-data/`, and
+generates and compiles the code. A game needs a `config/setup.json` (its
+fields are in `build.py`), `<ID>_GEN_DIR` and `<ID>_BIN_DIR` in its CMake
+project, and `<ID>_SAVE_DIR` and `xr_installed()` in its `main.c`.
 
 ## Using it in a game
 

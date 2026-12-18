@@ -97,6 +97,10 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   tools, and run setup from a disc image there.
 - `tools/setup/build.py` repeats `tools/regen.sh`'s commands without Bash and
   Git: change both together.
+- `setup.exe` is compiled by `release.py` from the tagged `tools/setup/setup.c`
+  with `tools.json`'s llvm-mingw (unpacked once in the game's `dist/cache`).
+  Look at its window in your own test runs by capturing it with
+  `PrintWindow`, never a desktop screenshot.
 
 ## Huge functions run unoptimized
 

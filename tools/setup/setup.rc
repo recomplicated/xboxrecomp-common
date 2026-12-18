@@ -1,0 +1,4 @@
+#include <windows.h>
+
+1 ICON "setup.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "setup.manifest"

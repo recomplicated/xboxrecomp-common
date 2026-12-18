@@ -12,7 +12,10 @@ at the commit TOOLKIT_COMMIT names.
 
 build reads only the tags, never the files on disk, so the same tags always
 give the same zip. The third-party files are in tools/setup/third-party.txt,
-each with its hash. Only tracked files can get in: no game data.
+each with its hash. Only tracked files can get in: no game data. The one
+program in it, setup.exe, is compiled from the tagged tools/setup/setup.c
+with the llvm-mingw that setup itself downloads (tools/setup/tools.json),
+kept unpacked in dist/cache.
 
 publish asks before it sends anything, refuses a version already published,
 and leaves the release a draft: publishing that is done on GitHub.
@@ -26,7 +29,9 @@ import os
 import re
 import subprocess
 import sys
+import shutil
 import tarfile
+import tempfile
 import time
 import urllib.request
 import zipfile
@@ -148,6 +153,54 @@ def third_party(listing, cache):
     return files
 
 
+def llvm_mingw(tools_json, cache):
+    """The compiler setup downloads, unpacked once into the cache."""
+    tool = next(t for t in json.loads(tools_json)["tools"] if t["name"] == "llvm-mingw")
+    folder = os.path.join(cache, "llvm-mingw-" + tool["sha256"][:12])
+    if os.path.isdir(folder):
+        return folder
+    os.makedirs(cache, exist_ok=True)
+    archive = os.path.join(cache, tool["file"])
+    if not os.path.isfile(archive):
+        print(f"downloading {tool['file']}")
+        urllib.request.urlretrieve(tool["url"], archive + ".part")
+        os.replace(archive + ".part", archive)
+    with open(archive, "rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != tool["sha256"]:
+            os.remove(archive)
+            fail(f"{tool['file']} is not the expected file: try again")
+    print(f"unpacking {tool['file']}")
+    part = folder + ".part"
+    shutil.rmtree(part, ignore_errors=True)
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(part)
+    top = os.listdir(part)
+    shutil.move(os.path.join(part, top[0]) if len(top) == 1 else part, folder)
+    shutil.rmtree(part, ignore_errors=True)
+    os.remove(archive)
+    return folder
+
+
+def build_setup(files, cache):
+    """setup.exe from the tagged sources. No time stamps and no symbols: the
+    same sources give the same bytes."""
+    setup = f"source/game/{COMMON}/tools/setup/"
+    tools = os.path.join(llvm_mingw(files[setup + "tools.json"], cache), "bin", "x86_64-w64-mingw32-")
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in ("setup.c", "setup.rc", "setup.ico", "setup.manifest"):
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(files[setup + name])
+        for cmd in ([tools + "windres.exe", "setup.rc", "-O", "coff", "-o", "setup.res.o"],
+                    [tools + "clang.exe", "-O2", "-Wall", "-municode", "-mwindows", "-s",
+                     "-Wl,--no-insert-timestamp", "-o", "setup.exe", "setup.c", "setup.res.o",
+                     "-lcomctl32", "-lcomdlg32", "-lshell32", "-lole32", "-luuid"]):
+            r = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True)
+            if r.returncode or r.stderr.strip():
+                fail(f"building setup.exe, {os.path.basename(cmd[0])}:\n{r.stdout}{r.stderr}")
+        with open(os.path.join(tmp, "setup.exe"), "rb") as f:
+            return f.read()
+
+
 def make_zip(release):
     commits = release.tagged()
     files = {}
@@ -162,7 +215,7 @@ def make_zip(release):
                 elif not m.isdir():
                     fail(f"{repo}: {m.name} is not a plain file")
     setup = "source/game/common/tools/setup/"
-    for name in ("setup.cmd", "README.txt", "third-party.txt"):
+    for name in ("setup.c", "setup.ps1", "tools.json", "README.txt", "third-party.txt"):
         if setup + name not in files:
             fail(f"the tagged {COMMON}/ has no tools/setup/{name}")
     game = release.repos["game"][0]
@@ -171,7 +224,7 @@ def make_zip(release):
         files["source/" + name] = data
 
     about = json.loads(files["source/game/config/setup.json"])
-    files["setup.cmd"] = files[setup + "setup.cmd"]
+    files["setup.exe"] = build_setup(files, os.path.join(game, "dist", "cache"))
     readme = files[setup + "README.txt"].decode()
     for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"])):
         readme = readme.replace("{" + key + "}", value)
