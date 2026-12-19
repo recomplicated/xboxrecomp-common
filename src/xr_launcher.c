@@ -7,7 +7,9 @@
  * Everything it sets is in bin\settings.ini, which the game reads itself (the
  * toolkit's xr_settings.h): the graphics settings, as the game describes them
  * (bin\<game>.exe --settings, nv2a_vk_settings_describe()), in [video], which its
- * in-game menu writes too; keyboard and rumble in [input], sound in [sound].
+ * in-game menu writes too; keyboard and rumble in [input], sound in [sound], and
+ * the mods the player turned on in [mods] (the game lists its mods in the same
+ * answer; the Mods tab is there only when it has any; docs/mods.md).
  * Nothing is changed while the game runs.
  *
  * With arguments it starts the game at once and passes them on (--play alone:
@@ -38,9 +40,9 @@
 enum {
     ID_UPDATE = 100, ID_TABS, ID_PLAY, ID_CLOSE, ID_DEFAULTS, ID_KEYBOARD, ID_SOUND, ID_RUMBLE,
     ID_OPEN_SAVES, ID_COPY_SAVES, ID_BACKUPS, ID_RESTORE, ID_OPEN_BACKUPS, ID_LOGS, ID_REPORT,
-    ID_README, ID_CACHE, ID_PAGE, ID_ROW = 200
+    ID_README, ID_CACHE, ID_PAGE, ID_MODS, ID_MODS_OFF, ID_ROW = 200
 };
-enum { PAGE_GRAPHICS, PAGE_CONTROLS, PAGE_SAVES, PAGE_HELP, PAGES };
+enum { PAGE_GRAPHICS, PAGE_CONTROLS, PAGE_MODS, PAGE_SAVES, PAGE_HELP, PAGES };
 #define WM_APP_LATEST (WM_APP + 1)      /* lParam: the newer version's number, malloc'd */
 #define TIMER_RUNNING 1
 
@@ -171,6 +173,15 @@ static int g_rows;
 static wchar_t g_key[MAX_KEYS][2][40];  /* the key, and the pad's control it is */
 static int g_keys;
 
+#define MAX_MODS 32
+struct mod {
+    char id[64];
+    wchar_t name[96], text[512], credit[256];
+    int saves;                  /* it changes what is written to saves */
+};
+static struct mod g_mod[MAX_MODS];
+static int g_mods;
+
 /* What the program prints with this one argument, within ten seconds; malloc'd. */
 static char *output_of(const wchar_t *exe, const wchar_t *argument, DWORD wait_ms)
 {
@@ -289,6 +300,14 @@ static void describe(void)
         } else if (!strcmp(field[0], "key") && n >= 3 && g_keys < MAX_KEYS) {
             widen(field[1], g_key[g_keys][0], 40);
             widen(field[2], g_key[g_keys++][1], 40);
+        } else if (!strcmp(field[0], "mod") && n >= 6 && g_mods < MAX_MODS) {
+            struct mod *m = &g_mod[g_mods++];
+
+            snprintf(m->id, sizeof m->id, "%s", field[1]);
+            widen(field[2], m->name, 96);
+            widen(field[3], m->text, 512);
+            widen(field[4], m->credit, 256);
+            m->saves = !strcmp(field[5], "yes");
         }
     }
     free(text);
@@ -516,6 +535,9 @@ static BOOL replace_saves(HWND owner, const wchar_t *from, const wchar_t *why)
 
 static HWND g_win, g_tabs, g_about, g_update, g_status, g_play, g_tip, g_defaults;
 static HWND g_keyboard, g_keylist, g_switch[SWITCHES], g_saves_text, g_backups, g_restore;
+static HWND g_modlist, g_mod_text, g_mods_off;
+static int g_tab_page[PAGES], g_tab_count;   /* the page of each tab shown */
+static BOOL g_mods_filling;                 /* the list's checks set from the file, not clicked */
 static HFONT g_font, g_big;
 static UINT g_dpi = 96;
 static BOOL g_running = -1;
@@ -669,6 +691,57 @@ static void switches_write(void)
                     MB_OK | MB_ICONERROR);
 }
 
+/* The ticks from [mods]: "id = on"; anything else, or nothing, is off. */
+static void mods_read(void)
+{
+    struct settings s;
+    int i;
+
+    if (!g_mods)
+        return;
+    settings_read(&s);
+    g_mods_filling = TRUE;
+    for (i = 0; i < g_mods; i++) {
+        const char *v = xr_ini_get(&s.ini, "mods", g_mod[i].id);
+        LVITEMW it = { 0 };
+        it.stateMask = LVIS_STATEIMAGEMASK;
+        it.state = INDEXTOSTATEIMAGEMASK(v && !_stricmp(v, "on") ? 2 : 1);
+        SendMessageW(g_modlist, LVM_SETITEMSTATE, i, (LPARAM)&it);
+    }
+    g_mods_filling = FALSE;
+    xr_ini_free(&s.ini);
+}
+
+/* The ticks into [mods]: an id that is on, the others left out. */
+static void mods_write(void)
+{
+    struct settings s;
+    int i;
+
+    settings_read(&s);
+    for (i = 0; i < g_mods; i++) {
+        UINT state = (UINT)SendMessageW(g_modlist, LVM_GETITEMSTATE, i, LVIS_STATEIMAGEMASK);
+        xr_ini_set(&s.ini, "mods", g_mod[i].id, (state >> 12) == 2 ? "on" : NULL);
+    }
+    if (!settings_write(&s))
+        MessageBoxW(g_win, L"Could not save the settings in bin\\settings.ini.", g_name,
+                    MB_OK | MB_ICONERROR);
+}
+
+static void mod_text(int i)
+{
+    wchar_t text[1024];
+
+    if (i < 0 || i >= g_mods) {
+        SetWindowTextW(g_mod_text, L"Choose a mod to see what it changes.");
+        return;
+    }
+    _snwprintf(text, 1024, L"%ls\r\n\r\n%ls%ls", g_mod[i].text, g_mod[i].credit,
+               g_mod[i].saves ? L"\r\n\r\nIt changes what the game writes to its saves." : L"");
+    text[1023] = 0;
+    SetWindowTextW(g_mod_text, text);
+}
+
 static void saves_refresh(void)
 {
     wchar_t saves[MAX_PATH], pattern[MAX_PATH], text[512], line[256];
@@ -721,6 +794,10 @@ static void running_is(BOOL running)
     EnableWindow(g_keyboard, !running);
     for (i = 0; i < SWITCHES; i++)
         EnableWindow(g_switch[i], !running);
+    if (g_mods) {
+        EnableWindow(g_modlist, !running);
+        EnableWindow(g_mods_off, !running);
+    }
     EnableWindow(GetDlgItem(g_win, ID_COPY_SAVES), !running);
     EnableWindow(GetDlgItem(g_win, ID_CACHE), !running);
     EnableWindow(g_play, !running);
@@ -728,6 +805,7 @@ static void running_is(BOOL running)
     SetWindowTextW(g_status, running ? L"The game is running. Close it to change settings or saves." : L"");
     if (!running) {
         graphics_read();        /* its menu may have changed them */
+        mods_read();
         saves_refresh();
     } else {
         EnableWindow(g_restore, FALSE);
@@ -894,7 +972,24 @@ static void problem_report(void)
 
     if (!text)
         return;
-    _snwprintf(text, size, L"%ls, %ls %ls\r\n\r\n--- setup.log (the end)\r\n", g_name, g_release, g_version);
+    _snwprintf(text, size, L"%ls, %ls %ls\r\n", g_name, g_release, g_version);
+    if (g_mods) {          /* a report never hides a mod */
+        struct settings s;
+        int i, any = 0;
+
+        settings_read(&s);
+        wcscat(text, L"Mods on:");
+        for (i = 0; i < g_mods; i++) {
+            const char *v = xr_ini_get(&s.ini, "mods", g_mod[i].id);
+            if (v && !_stricmp(v, "on")) {
+                size_t used = wcslen(text);
+                _snwprintf(text + used, size - used, L"%ls %hs", any++ ? L"," : L"", g_mod[i].id);
+            }
+        }
+        wcscat(text, any ? L"\r\n" : L" none\r\n");
+        xr_ini_free(&s.ini);
+    }
+    wcscat(text, L"\r\n--- setup.log (the end)\r\n");
     path(file, L"%lslogs\\setup.log", g_root);
     append_tail(text, size, file, 40);
     wcscpy(exe, WIDEN(XR_GAME_EXE));
@@ -979,7 +1074,8 @@ static void create_controls(void)
     RECT c, page;
     int W, H, x, y, w, i, v, M;
     TCITEMW item = { TCIF_TEXT };
-    static const wchar_t *const kTabs[PAGES] = { L"Graphics", L"Controls and sound", L"Saves", L"Help" };
+    static const wchar_t *const kTabs[PAGES] = { L"Graphics", L"Controls and sound", L"Mods", L"Saves",
+                                                  L"Help" };
     LVCOLUMNW col = { LVCF_TEXT | LVCF_WIDTH };
 
     HICON icon;
@@ -1009,8 +1105,11 @@ static void create_controls(void)
     g_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, -1, ID_TABS, S(10), S(106),
                      W - S(20), H - S(106) - S(54));
     for (i = 0; i < PAGES; i++) {
+        if (i == PAGE_MODS && !g_mods)
+            continue;           /* a game without mods has no Mods tab */
         item.pszText = (LPWSTR)kTabs[i];
-        SendMessageW(g_tabs, TCM_INSERTITEMW, i, (LPARAM)&item);
+        SendMessageW(g_tabs, TCM_INSERTITEMW, g_tab_count, (LPARAM)&item);
+        g_tab_page[g_tab_count++] = i;
     }
     /* Under the pages' controls, which it would paint over (WS_CLIPSIBLINGS only
      * leaves out the siblings above it). */
@@ -1087,6 +1186,35 @@ static void create_controls(void)
                        L"turned at, is softened, as it felt on the console.\n"
                        L"These take effect from the next start.",
             SS_NOPREFIX, PAGE_CONTROLS, 0, x, y + S(4), w, S(80));
+
+    /* Mods: what the game lists, each off until ticked. */
+    if (g_mods) {
+        y = page.top + S(8);
+        control(L"STATIC", L"Mods change how the game plays. Each is off until you tick it, and takes "
+                           L"effect from the next start; with none ticked, the game is the original.",
+                SS_NOPREFIX, PAGE_MODS, 0, x, y, w, S(40));
+        g_modlist = control(WC_LISTVIEWW, L"", WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_NOCOLUMNHEADER |
+                            LVS_SINGLESEL | LVS_SHOWSELALWAYS, PAGE_MODS, ID_MODS, x, y + S(46), w, S(190));
+        SendMessageW(g_modlist, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT,
+                     LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT);
+        col.cx = w - S(28);
+        col.pszText = L"Mod";
+        SendMessageW(g_modlist, LVM_INSERTCOLUMNW, 0, (LPARAM)&col);
+        g_mods_filling = TRUE;
+        for (i = 0; i < g_mods; i++) {
+            LVITEMW it = { LVIF_TEXT };
+            it.iItem = i;
+            it.pszText = g_mod[i].name;
+            SendMessageW(g_modlist, LVM_INSERTITEMW, 0, (LPARAM)&it);
+        }
+        g_mods_filling = FALSE;
+        v = page.bottom - S(8 + 28 + 8) - (y + S(244)) - S(6);
+        g_mod_text = control(WC_EDITW, L"", WS_BORDER | ES_MULTILINE | ES_READONLY | WS_VSCROLL, PAGE_MODS, 0,
+                             x, y + S(244), w, v > S(40) ? v : S(40));
+        mod_text(-1);
+        g_mods_off = control(L"BUTTON", L"All off", WS_TABSTOP | BS_PUSHBUTTON, PAGE_MODS, ID_MODS_OFF, x,
+                             page.bottom - S(8 + 28), S(110), S(28));
+    }
 
     /* Saves. */
     y = page.top + S(8);
@@ -1212,17 +1340,44 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
         case ID_CACHE:
             clear_cache();
             break;
+        case ID_MODS_OFF: {
+            int i;
+            g_mods_filling = TRUE;
+            for (i = 0; i < g_mods; i++) {
+                LVITEMW it = { 0 };
+                it.stateMask = LVIS_STATEIMAGEMASK;
+                it.state = INDEXTOSTATEIMAGEMASK(1);
+                SendMessageW(g_modlist, LVM_SETITEMSTATE, i, (LPARAM)&it);
+            }
+            g_mods_filling = FALSE;
+            mods_write();
+            break;
+        }
         }
         return 0;
     }
     case WM_NOTIFY:
-        if (((NMHDR *)l)->hwndFrom == g_tabs && ((NMHDR *)l)->code == TCN_SELCHANGE)
-            show_page((int)SendMessageW(g_tabs, TCM_GETCURSEL, 0, 0));
+        if (((NMHDR *)l)->hwndFrom == g_tabs && ((NMHDR *)l)->code == TCN_SELCHANGE) {
+            int tab = (int)SendMessageW(g_tabs, TCM_GETCURSEL, 0, 0);
+            if (tab >= 0 && tab < g_tab_count)
+                show_page(g_tab_page[tab]);
+        } else if (g_mods && ((NMHDR *)l)->hwndFrom == g_modlist
+                   && ((NMHDR *)l)->code == LVN_ITEMCHANGED) {
+            NMLISTVIEW *n = (NMLISTVIEW *)l;
+            if (!(n->uChanged & LVIF_STATE))
+                return 0;
+            if ((n->uNewState & LVIS_SELECTED) && !(n->uOldState & LVIS_SELECTED))
+                mod_text(n->iItem);
+            /* A tick changed by the player (the list's own first state, 0, is none). */
+            if (!g_mods_filling && ((n->uNewState ^ n->uOldState) & LVIS_STATEIMAGEMASK)
+                && (n->uOldState & LVIS_STATEIMAGEMASK))
+                mods_write();
+        }
         return 0;
     case WM_CTLCOLORBTN:                /* a button's corners, on a page the panel's colour */
         return (LRESULT)(on_page((HWND)l) ? pane_brush() : GetSysColorBrush(COLOR_WINDOW));
     case WM_CTLCOLORSTATIC:
-        if ((HWND)l == g_tip)
+        if ((HWND)l == g_tip || ((HWND)l == g_mod_text && g_mod_text))
             break;
         SetBkMode((HDC)w, TRANSPARENT);
         return (LRESULT)(on_page((HWND)l) ? pane_brush() : GetSysColorBrush(COLOR_WINDOW));
@@ -1332,6 +1487,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     about_text();
     graphics_read();
     switches_read();
+    mods_read();
     running_is(game_running());
     SetTimer(g_win, TIMER_RUNNING, 1000, NULL);
     ShowWindow(g_win, show);
