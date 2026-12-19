@@ -5,8 +5,8 @@ game data in this download.
 
 You need
   - 64-bit Windows 10 (1803 or later) or 11
-  - a graphics card with a driver from 2023 or later: an NVIDIA GTX 745, an
-    AMD RX 400 or newer. Older Intel built-in graphics do not work
+  - a graphics card with a driver from 2023 or later: an NVIDIA GTX 900 series,
+    an AMD RX 400 or newer. Older Intel built-in graphics do not work
   - an image (.iso) of your own disc, or its unpacked folder
   - an SSD with about 5 GB free
   - an internet connection: setup downloads about 240 MB of build tools
