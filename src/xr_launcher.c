@@ -966,8 +966,7 @@ static void about_text(void)
     wchar_t text[256];
 
     if (g_newer[0])
-        _snwprintf(text, 256, L"Version %ls. Version %ls is out: setup updates the game and keeps your saves.",
-                   g_version, g_newer);
+        _snwprintf(text, 256, L"Version %ls is out.", g_newer);
     else
         _snwprintf(text, 256, L"Version %ls", g_version);
     text[255] = 0;
