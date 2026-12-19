@@ -146,6 +146,27 @@ Limits:
 - Two code mods wrapping one function do not link: caught when the mod is
   written, never by a player.
 
+### Risk for later: rebalancing mods from many people
+
+An on/off mod that changes one behaviour (no traffic checking) is easy to
+take as a pull request and offer in the launcher. Mods that rebalance the
+game (car speeds, boost, aftertouch) are harder: several people will want
+to change the same values or the same functions in different ways, and
+each pull request then has to be weighed against the others.
+
+- Two data patches on one value cannot both be on: the second is refused.
+  With many of them, players meet that refusal often.
+- Two code mods wrapping one function have to be merged into one by hand.
+- Keeping each mod apart as a diff, applied before the build, avoids the
+  link clash but makes every build and every mix of mods a different
+  program to test.
+
+How much of a problem this becomes depends on how many people write mods.
+Not solved now (user's call, 2026-12-19); things to weigh if it happens:
+one maintained pack per kind of rebalance instead of many small mods, mods
+naming the mods they cannot be on with (greyed out in the tab), or taking
+only on/off mods as pull requests.
+
 ## Credit and licences
 
 - Every mod names where its idea came from. A port that finds the values
