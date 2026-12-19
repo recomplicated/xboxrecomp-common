@@ -47,6 +47,7 @@ before the work it covers.
 | [debug-rendering.md](debug-rendering.md) | anything on screen |
 | [engines.md](engines.md) | engine-specific work (Unreal Engine 2, XNet) |
 | [widescreen.md](widescreen.md) | a widescreen patch for a 4:3 title |
+| [mods.md](mods.md) | writing a mod for the launcher's Mods tab |
 
 ## Symptom index
 
