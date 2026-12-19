@@ -249,5 +249,28 @@ endfunction()
 # Compiled into the game, which supplies the toolkit's include directories.
 get_filename_component(_xr_common "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(XR_DEBUG_SOURCES "${_xr_common}/src/xr_debug.c" "${_xr_common}/src/xr_defaults.c"
-    "${_xr_common}/src/xr_host.c")
+    "${_xr_common}/src/xr_host.c" "${_xr_common}/src/xr_mods.c")
+
+# The game's mods (config/mods.ini, docs/mods.md) as a table in C. Without the
+# file the table is empty and no Python is needed.
+set(_xr_mods_ini "${CMAKE_SOURCE_DIR}/config/mods.ini")
+set(_xr_mods_c "${CMAKE_BINARY_DIR}/xr_mods_table.c")
+if(EXISTS "${_xr_mods_ini}")
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_custom_command(OUTPUT "${_xr_mods_c}"
+        COMMAND "${Python3_EXECUTABLE}" -I "${_xr_common}/tools/mods.py" "${_xr_mods_ini}" "${_xr_mods_c}"
+        DEPENDS "${_xr_mods_ini}" "${_xr_common}/tools/mods.py"
+        COMMENT "config/mods.ini")
+else()
+    set(_xr_mods_empty "/* No config/mods.ini: no mods. */\n#include \"xr_mods.h\"\nconst XrMod xr_mod_table[1] = { { 0 } };\nconst int xr_mod_count = 0;\n")
+    if(EXISTS "${_xr_mods_c}")
+        file(READ "${_xr_mods_c}" _xr_mods_old)
+    endif()
+    if(NOT _xr_mods_old STREQUAL _xr_mods_empty)
+        file(WRITE "${_xr_mods_c}" "${_xr_mods_empty}")
+    endif()
+    # Re-run CMake when the game gains a mod list.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/config")
+endif()
+list(APPEND XR_DEBUG_SOURCES "${_xr_mods_c}")
 set(XR_DEBUG_INCLUDE_DIR "${_xr_common}/src")

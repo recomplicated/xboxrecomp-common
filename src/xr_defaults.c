@@ -4,6 +4,7 @@
  * that set none of them would boot with no picture, sound, pad or window.
  */
 #include "xr_defaults.h"
+#include "xr_mods.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -59,4 +60,6 @@ void xr_defaults_common(int headless)
     xr_default("RECOMP_NV2A_VK", "1", 0);
     if (!headless)
         xr_default("RECOMP_FB_WINDOW", "1", 1);
+    /* Not a default: the player's mods, before the title opens a file. */
+    xr_mods_start();
 }

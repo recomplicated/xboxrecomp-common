@@ -3,6 +3,7 @@
  * xr_host.h).
  */
 #include "xr_host.h"
+#include "xr_mods.h"
 #include "../nv2a_vk/nv2a_vk_settings.h"   /* beside kernel.h's folder in the toolkit */
 #include "../input/keyboard.h"
 #include "../input/input_map.h"
@@ -79,6 +80,7 @@ void xr_log_open(void)
         for (c = 0; c < INPUT_CONTROL_COUNT; c++)       /* the keys in use: the game's, and [keys] */
             if (xbox_InputKeyboardKeys(c, keys, sizeof keys, &guest))
                 printf("key\t%s\t%s\n", keys, guest);
+        xr_mods_describe(stdout);                       /* the game's mods */
         fflush(stdout);
         ExitProcess(0);
     }
