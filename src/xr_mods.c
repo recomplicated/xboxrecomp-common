@@ -41,13 +41,16 @@ static void from_settings(void)
     int i;
 
     for (i = 0; i < xr_mod_count; i++) {
+        s_on[i] = (unsigned char)xr_mod_table[i].default_on;
         if (!xr_setting_get("mods", xr_mod_table[i].id, value, sizeof value))
             continue;
         if (!_stricmp(value, "on"))
             s_on[i] = 1;
-        else if (_stricmp(value, "off"))
-            fprintf(stderr, "[MODS] settings.ini: %s = %s is neither on nor off: off\n",
-                    xr_mod_table[i].id, value);
+        else if (!_stricmp(value, "off"))
+            s_on[i] = 0;
+        else
+            fprintf(stderr, "[MODS] settings.ini: %s = %s is neither on nor off: %s, its default\n",
+                    xr_mod_table[i].id, value, s_on[i] ? "on" : "off");
     }
 }
 
@@ -109,7 +112,7 @@ void xr_mods_describe(FILE *out)
     int i;
     for (i = 0; i < xr_mod_count; i++) {
         const XrMod *m = &xr_mod_table[i];
-        fprintf(out, "mod\t%s\t%s\t%s\t%s\t%s\n", m->id, m->name, m->text, m->credit,
-                m->saves ? "yes" : "no");
+        fprintf(out, "mod\t%s\t%s\t%s\t%s\t%s\t%s\n", m->id, m->name, m->text, m->credit,
+                m->saves ? "yes" : "no", m->default_on ? "on" : "off");
     }
 }

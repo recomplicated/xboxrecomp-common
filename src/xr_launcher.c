@@ -40,7 +40,7 @@
 enum {
     ID_UPDATE = 100, ID_TABS, ID_PLAY, ID_CLOSE, ID_DEFAULTS, ID_KEYBOARD, ID_SOUND, ID_RUMBLE,
     ID_OPEN_SAVES, ID_COPY_SAVES, ID_BACKUPS, ID_RESTORE, ID_OPEN_BACKUPS, ID_LOGS, ID_REPORT,
-    ID_README, ID_CACHE, ID_PAGE, ID_MODS, ID_MODS_OFF, ID_ROW = 200
+    ID_README, ID_CACHE, ID_PAGE, ID_MODS, ID_MODS_OFF, ID_MODS_DEFAULTS, ID_ROW = 200
 };
 enum { PAGE_GRAPHICS, PAGE_CONTROLS, PAGE_MODS, PAGE_SAVES, PAGE_HELP, PAGES };
 #define WM_APP_LATEST (WM_APP + 1)      /* lParam: the newer version's number, malloc'd */
@@ -178,6 +178,7 @@ struct mod {
     char id[64];
     wchar_t name[96], text[512], credit[256];
     int saves;                  /* it changes what is written to saves */
+    int default_on;             /* on until the player turns it off */
 };
 static struct mod g_mod[MAX_MODS];
 static int g_mods;
@@ -308,6 +309,7 @@ static void describe(void)
             widen(field[3], m->text, 512);
             widen(field[4], m->credit, 256);
             m->saves = !strcmp(field[5], "yes");
+            m->default_on = n >= 7 && !strcmp(field[6], "on");
         }
     }
     free(text);
@@ -535,7 +537,7 @@ static BOOL replace_saves(HWND owner, const wchar_t *from, const wchar_t *why)
 
 static HWND g_win, g_tabs, g_about, g_update, g_status, g_play, g_tip, g_defaults;
 static HWND g_keyboard, g_keylist, g_switch[SWITCHES], g_saves_text, g_backups, g_restore;
-static HWND g_modlist, g_mod_text, g_mods_off;
+static HWND g_modlist, g_mod_text, g_mods_off, g_mods_defaults;
 static int g_tab_page[PAGES], g_tab_count;   /* the page of each tab shown */
 static BOOL g_mods_filling;                 /* the list's checks set from the file, not clicked */
 static HFONT g_font, g_big;
@@ -691,7 +693,28 @@ static void switches_write(void)
                     MB_OK | MB_ICONERROR);
 }
 
-/* The ticks from [mods]: "id = on"; anything else, or nothing, is off. */
+/* Whether [mods] has the mod on: "id = on" or "id = off", else its default, as the
+ * game reads it (xr_mods.c). */
+static int mod_on_in(XrIni *ini, int i)
+{
+    const char *v = xr_ini_get(ini, "mods", g_mod[i].id);
+
+    if (v && !_stricmp(v, "on"))
+        return 1;
+    if (v && !_stricmp(v, "off"))
+        return 0;
+    return g_mod[i].default_on;
+}
+
+static void mods_tick(int i, int on)
+{
+    LVITEMW it = { 0 };
+
+    it.stateMask = LVIS_STATEIMAGEMASK;
+    it.state = INDEXTOSTATEIMAGEMASK(on ? 2 : 1);
+    SendMessageW(g_modlist, LVM_SETITEMSTATE, i, (LPARAM)&it);
+}
+
 static void mods_read(void)
 {
     struct settings s;
@@ -701,18 +724,13 @@ static void mods_read(void)
         return;
     settings_read(&s);
     g_mods_filling = TRUE;
-    for (i = 0; i < g_mods; i++) {
-        const char *v = xr_ini_get(&s.ini, "mods", g_mod[i].id);
-        LVITEMW it = { 0 };
-        it.stateMask = LVIS_STATEIMAGEMASK;
-        it.state = INDEXTOSTATEIMAGEMASK(v && !_stricmp(v, "on") ? 2 : 1);
-        SendMessageW(g_modlist, LVM_SETITEMSTATE, i, (LPARAM)&it);
-    }
+    for (i = 0; i < g_mods; i++)
+        mods_tick(i, mod_on_in(&s.ini, i));
     g_mods_filling = FALSE;
     xr_ini_free(&s.ini);
 }
 
-/* The ticks into [mods]: an id that is on, the others left out. */
+/* The ticks into [mods]: a mod as its default is left out, the others "on" or "off". */
 static void mods_write(void)
 {
     struct settings s;
@@ -720,8 +738,8 @@ static void mods_write(void)
 
     settings_read(&s);
     for (i = 0; i < g_mods; i++) {
-        UINT state = (UINT)SendMessageW(g_modlist, LVM_GETITEMSTATE, i, LVIS_STATEIMAGEMASK);
-        xr_ini_set(&s.ini, "mods", g_mod[i].id, (state >> 12) == 2 ? "on" : NULL);
+        int on = (SendMessageW(g_modlist, LVM_GETITEMSTATE, i, LVIS_STATEIMAGEMASK) >> 12) == 2;
+        xr_ini_set(&s.ini, "mods", g_mod[i].id, on == g_mod[i].default_on ? NULL : on ? "on" : "off");
     }
     if (!settings_write(&s))
         MessageBoxW(g_win, L"Could not save the settings in bin\\settings.ini.", g_name,
@@ -736,7 +754,8 @@ static void mod_text(int i)
         SetWindowTextW(g_mod_text, L"Choose a mod to see what it changes.");
         return;
     }
-    _snwprintf(text, 1024, L"%ls\r\n\r\n%ls%ls", g_mod[i].text, g_mod[i].credit,
+    _snwprintf(text, 1024, L"%ls\r\n\r\n%ls%ls%ls", g_mod[i].text, g_mod[i].credit,
+               g_mod[i].default_on ? L"\r\n\r\nOn unless you untick it." : L"",
                g_mod[i].saves ? L"\r\n\r\nIt changes what the game writes to its saves." : L"");
     text[1023] = 0;
     SetWindowTextW(g_mod_text, text);
@@ -797,6 +816,7 @@ static void running_is(BOOL running)
     if (g_mods) {
         EnableWindow(g_modlist, !running);
         EnableWindow(g_mods_off, !running);
+        EnableWindow(g_mods_defaults, !running);
     }
     EnableWindow(GetDlgItem(g_win, ID_COPY_SAVES), !running);
     EnableWindow(GetDlgItem(g_win, ID_CACHE), !running);
@@ -980,8 +1000,7 @@ static void problem_report(void)
         settings_read(&s);
         wcscat(text, L"Mods on:");
         for (i = 0; i < g_mods; i++) {
-            const char *v = xr_ini_get(&s.ini, "mods", g_mod[i].id);
-            if (v && !_stricmp(v, "on")) {
+            if (mod_on_in(&s.ini, i)) {
                 size_t used = wcslen(text);
                 _snwprintf(text + used, size - used, L"%ls %hs", any++ ? L"," : L"", g_mod[i].id);
             }
@@ -1190,8 +1209,9 @@ static void create_controls(void)
     /* Mods: what the game lists, each off until ticked. */
     if (g_mods) {
         y = page.top + S(8);
-        control(L"STATIC", L"Mods change how the game plays. Each is off until you tick it, and takes "
-                           L"effect from the next start; with none ticked, the game is the original.",
+        control(L"STATIC", L"Mods change how the game plays, from the next start. A few are ticked from "
+                           L"the first start, as most players want them; with none ticked, the game is the "
+                           L"original.",
                 SS_NOPREFIX, PAGE_MODS, 0, x, y, w, S(40));
         g_modlist = control(WC_LISTVIEWW, L"", WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_NOCOLUMNHEADER |
                             LVS_SINGLESEL | LVS_SHOWSELALWAYS, PAGE_MODS, ID_MODS, x, y + S(46), w, S(190));
@@ -1212,8 +1232,10 @@ static void create_controls(void)
         g_mod_text = control(WC_EDITW, L"", WS_BORDER | ES_MULTILINE | ES_READONLY | WS_VSCROLL, PAGE_MODS, 0,
                              x, y + S(244), w, v > S(40) ? v : S(40));
         mod_text(-1);
-        g_mods_off = control(L"BUTTON", L"All off", WS_TABSTOP | BS_PUSHBUTTON, PAGE_MODS, ID_MODS_OFF, x,
-                             page.bottom - S(8 + 28), S(110), S(28));
+        g_mods_defaults = control(L"BUTTON", L"Defaults", WS_TABSTOP | BS_PUSHBUTTON, PAGE_MODS,
+                                  ID_MODS_DEFAULTS, x, page.bottom - S(8 + 28), S(110), S(28));
+        g_mods_off = control(L"BUTTON", L"All off", WS_TABSTOP | BS_PUSHBUTTON, PAGE_MODS, ID_MODS_OFF,
+                             x + S(120), page.bottom - S(8 + 28), S(110), S(28));
     }
 
     /* Saves. */
@@ -1340,15 +1362,12 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
         case ID_CACHE:
             clear_cache();
             break;
-        case ID_MODS_OFF: {
+        case ID_MODS_OFF:
+        case ID_MODS_DEFAULTS: {
             int i;
             g_mods_filling = TRUE;
-            for (i = 0; i < g_mods; i++) {
-                LVITEMW it = { 0 };
-                it.stateMask = LVIS_STATEIMAGEMASK;
-                it.state = INDEXTOSTATEIMAGEMASK(1);
-                SendMessageW(g_modlist, LVM_SETITEMSTATE, i, (LPARAM)&it);
-            }
+            for (i = 0; i < g_mods; i++)
+                mods_tick(i, id == ID_MODS_DEFAULTS && g_mod[i].default_on);
             g_mods_filling = FALSE;
             mods_write();
             break;

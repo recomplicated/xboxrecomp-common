@@ -27,6 +27,7 @@ kind   = data
 patch  = D:\Data\My Files\x.bin 0x20FC 00009642 00C05A45
 patch  = d:\data\y.bin 16 AB CD
 saves  = yes
+default = on
 """
 
 
@@ -36,6 +37,8 @@ class Parse(unittest.TestCase):
         self.assertEqual([m['id'] for m in got], ['no_checks', 'cheap'])
         self.assertEqual(got[0]['kind'], 'code')
         self.assertFalse(got[0]['saves'])
+        self.assertFalse(got[0]['default'])
+        self.assertTrue(got[1]['default'])
         self.assertEqual(got[0]['patches'], [])
         self.assertTrue(got[1]['saves'])
         first, second = got[1]['patches']
@@ -68,6 +71,7 @@ class Parse(unittest.TestCase):
                      'no patch lines')
         self.refused('[a]\nname=N\ntext=T\ncredit=C\nkind=code\nsaves=maybe\n', 'yes or no')
         self.refused('[a]\nname=N\ttab\n', 'no tabs')
+        self.refused('[a]\nname=N\ntext=T\ncredit=C\nkind=code\ndefault=yes\n', 'on or off')
 
     def test_patch_refused(self):
         def bad(patch, words):
@@ -87,8 +91,8 @@ class Write(unittest.TestCase):
         self.assertIn('"Two \\"values\\" changed: 100\\\\% sure."', code)
         self.assertIn('"D:\\\\Data\\\\My Files\\\\x.bin", 0x20FCull, 4, m1p0o, m1p0n', code)
         self.assertIn('{ 0x00, 0x00, 0x96, 0x42 }', code)
-        self.assertIn('"Idea: someone\'s PS2 patch", 1, 0, 0, 0 }', code)
-        self.assertIn('"Found again on the Xbox", 0, 1, m1p, 2 }', code)
+        self.assertIn('"Idea: someone\'s PS2 patch", 1, 0, 0, 0, 0 }', code)
+        self.assertIn('"Found again on the Xbox", 0, 1, 1, m1p, 2 }', code)
 
     def test_no_mods(self):
         code = mods.to_c([])

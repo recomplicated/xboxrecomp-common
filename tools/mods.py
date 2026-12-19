@@ -13,6 +13,8 @@ mod's id (letters, digits, '_'), with:
             bytes in hex without spaces, both the same length, e.g.
             D:\\Data\\x.bin 0x20FC 00009642 00C05A45
     saves   yes when the mod changes what is written to saves; no by default
+    default on for a mod that is on until the player turns it off (a fix most
+            players want, such as a widescreen view); off by default
 
 Lines starting with ';' or '#' are comments. The out file is rewritten only when
 its text changes, so an unchanged list rebuilds nothing. Design: docs/mods.md.
@@ -22,7 +24,7 @@ import os
 import re
 import sys
 
-KEYS = {'name', 'text', 'credit', 'kind', 'patch', 'saves'}
+KEYS = {'name', 'text', 'credit', 'kind', 'patch', 'saves', 'default'}
 ID = re.compile(r'^[A-Za-z0-9_]+$')
 MAX_BYTES = 4096        # one patch (the toolkit's PATCH_MAX_BYTES)
 
@@ -108,6 +110,10 @@ def parse(text):
         if saves not in ('yes', 'no'):
             raise ModsError(f'{where}: saves is yes or no')
         mod['saves'] = saves == 'yes'
+        default = mod.get('default', 'off')
+        if default not in ('on', 'off'):
+            raise ModsError(f'{where}: default is on or off')
+        mod['default'] = default == 'on'
         del mod['line']
     return mods
 
@@ -149,7 +155,7 @@ def to_c(mods):
             lines.append(f'    {{ {c_string(mod["id"])}, {c_string(mod["name"])},')
             lines.append(f'      {c_string(mod["text"])},')
             lines.append(f'      {c_string(mod["credit"])}, {int(mod["kind"] == "code")}, '
-                         f'{int(mod["saves"])}, {patches} }},')
+                         f'{int(mod["saves"])}, {int(mod["default"])}, {patches} }},')
         lines.append('};')
     else:
         lines.append('const XrMod xr_mod_table[1] = { { 0 } };')

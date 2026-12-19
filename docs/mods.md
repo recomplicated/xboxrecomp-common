@@ -4,8 +4,10 @@ Status: design, 2026-12-19. Nothing here is built yet except the
 proof of concept in Fourth Degree Burns (below).
 
 A mod changes how a game plays: a tuning value, a rule, a mode. Players turn
-mods on and off in the launcher; every mod is off by default, so a game with
-no mods on is the original. Mods never change a file on disk.
+mods on and off in the launcher. Mods are off by default; a few, chosen one by
+one, are on by default because nearly every player wants them (MechAssault's
+widescreen view, for one). A game with no mods on is the original. Mods never
+change a file on disk.
 
 ## Proof of concept
 
@@ -42,13 +44,14 @@ does).
 ## What the player sees
 
 - The launcher gets a **Mods** tab when the game has any mods: a checkbox per
-  mod with its name, a short description, its credit, and a note when it
-  affects saves. Changed only while the game is closed, like the other
-  start-up settings; never in game (see Decided).
-- Setup has no mods step. It builds every code mod into the exe (each off
-  until switched on), so turning a mod on or off never needs a rebuild.
-- Stock is "all mods off". There is no backup or restore, because nothing on
-  disk is ever changed.
+  mod with its name, a short description, its credit, a note when it is on by
+  default and one when it affects saves; **Defaults** puts every tick back as
+  the game ships it, **All off** unticks them all. Changed only while the game
+  is closed, like the other start-up settings; never in game (see Decided).
+- Setup has no mods step. It builds every code mod into the exe (each as its
+  default until switched), so turning a mod on or off never needs a rebuild.
+- The original game is "all mods off". There is no backup or restore, because
+  nothing on disk is ever changed.
 
 ## The mod list
 
@@ -77,17 +80,22 @@ saves  = no
   several.
 - `saves = yes` when a mod changes what is written to saves (scores,
   unlocks); the launcher says so.
+- `default = on` for a mod that is on until the player turns it off: decided
+  mod by mod, for fixes nearly every player wants (MechAssault's widescreen
+  view, which today is its own switch, would become one). Off when left out.
 - The build turns the list into a table compiled into the exe (common's
   CMake), so the exe alone answers the launcher and nothing reads the list at
   run time.
 
 ## Settings
 
-- `bin\settings.ini` gets a `[mods]` section: `no_traffic_check = on`. Absent
-  means off.
-- `RECOMP_MODS=no_traffic_check,cheaper_checks` turns mods on for one run
-  (scripted runs use `RECOMP_SETTINGS=0` and so read no `[mods]`). It takes
-  the file's words, as the other variables do.
+- `bin\settings.ini` gets a `[mods]` section: `no_traffic_check = on`, or
+  `= off`. A mod left out is as its default, so the launcher writes only the
+  mods a player set away from their default.
+- `RECOMP_MODS=no_traffic_check,cheaper_checks` turns those mods on for one run
+  and every other off, default-on ones too (`RECOMP_MODS=` for none). Scripted
+  runs use `RECOMP_SETTINGS=0`, which reads no `[mods]`: without `RECOMP_MODS`
+  they get each mod's default.
 - The exe's answer to `--settings` gains one line per mod
   (`mod\tid\tname\ttext\tcredit\tsaves`), as the graphics settings and keys
   reach the launcher now.
