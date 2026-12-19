@@ -5,6 +5,7 @@
 #include "xr_host.h"
 #include "../nv2a_vk/nv2a_vk_settings.h"   /* beside kernel.h's folder in the toolkit */
 #include "../input/keyboard.h"
+#include "../input/input_map.h"
 
 #include <windows.h>
 #include <io.h>
@@ -70,11 +71,14 @@ void xr_log_open(void)
     /* The launcher's question (xr_launcher.c): the settings it offers, on stdout,
      * and nothing else started. */
     if (only_argument(L"--settings")) {
-        size_t i;
+        char keys[128];
+        const char *guest;
+        int c;
 
         nv2a_vk_settings_describe(stdout);
-        for (i = 0; i < xbox_key_map_count; i++)        /* RECOMP_KEYBOARD's keys */
-            printf("key\t%s\t%s\n", xbox_key_map[i].keys, xbox_key_map[i].guest);
+        for (c = 0; c < INPUT_CONTROL_COUNT; c++)       /* the keys in use: the game's, and [keys] */
+            if (xbox_InputKeyboardKeys(c, keys, sizeof keys, &guest))
+                printf("key\t%s\t%s\n", keys, guest);
         fflush(stdout);
         ExitProcess(0);
     }
