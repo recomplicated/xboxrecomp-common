@@ -540,8 +540,9 @@ static void checked(enum checked result)
 
 static void play(void)
 {
-    /* --play: the game itself, not the launcher's window */
-    if ((INT_PTR)ShellExecuteW(g_win, NULL, g_launcher, L"--play", g_root, SW_SHOWNORMAL) > 32)
+    /* The launcher's window, where the settings can be chosen before the first start
+     * prepares the shaders for them. */
+    if ((INT_PTR)ShellExecuteW(g_win, NULL, g_launcher, NULL, g_root, SW_SHOWNORMAL) > 32)
         DestroyWindow(g_win);
 }
 
@@ -575,7 +576,7 @@ static void create_controls(void)
     SendMessageW(g_output, EM_SETLIMITTEXT, 0, 0);
     g_status = control(L"STATIC", L"", SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, ID_STATUS);
     g_install = control(L"BUTTON", L"Install", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_INSTALL);
-    g_play = control(L"BUTTON", L"Play", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_PLAY);
+    g_play = control(L"BUTTON", L"Continue", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_PLAY);
     ShowWindow(g_play, SW_HIDE);
     g_close = control(L"BUTTON", L"Close", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_CLOSE);
     _snwprintf(intro, 1024,
@@ -621,7 +622,7 @@ static LRESULT CALLBACK window(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         case ID_BROWSE:
             browse();
             return 0;
-        case ID_INSTALL:        /* also Enter, which means Play once ready */
+        case ID_INSTALL:        /* also Enter, which means Continue once ready */
             if (g_ready)
                 play();
             else if (!g_running)

@@ -17,10 +17,11 @@ Install
      and press Install. It takes a few minutes, and installs nothing outside
      this folder. If Windows warns that setup.exe came from the internet,
      choose More info, then Run anyway.
-  3. Press Play. From then on, start the exe named after the game in this
-     folder, or the desktop shortcut setup makes. The first start compiles
-     shaders, for about half a minute on an older PC. So does the first one
-     after a driver update.
+  3. Press Continue: the game's own window opens, where you can change the
+     settings before you press Play. From then on, start the exe named after
+     the game in this folder, or the desktop shortcut setup makes. The first
+     start compiles shaders for the settings chosen, for about half a minute
+     on an older PC. So does the first one after a driver update.
 
 Playing
   The exe named after the game opens a window with Play, the graphics
