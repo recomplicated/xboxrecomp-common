@@ -223,7 +223,8 @@ def generate(args, game, disc, logs):
 
 
 def compile_jobs():
-    """One per core, but no more than one per GB of free memory."""
+    """Two logical processors fewer than the PC has, so it stays usable while the
+    game builds, and no more than one per GB of free memory."""
     class Status(ctypes.Structure):
         _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
             (n, ctypes.c_uint64) for n in ("total", "free", "total_page", "free_page",
@@ -231,7 +232,7 @@ def compile_jobs():
     s = Status()
     s.length = ctypes.sizeof(s)
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s))
-    return max(1, min(os.cpu_count() or 1, s.free >> 30))
+    return max(1, min((os.cpu_count() or 1) - 2, s.free >> 30))
 
 
 def xbe_title(xbe):
