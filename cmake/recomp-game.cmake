@@ -255,7 +255,9 @@ set(XR_DEBUG_SOURCES "${_xr_common}/src/xr_debug.c" "${_xr_common}/src/xr_defaul
 # file the table is empty and no Python is needed.
 set(_xr_mods_ini "${CMAKE_SOURCE_DIR}/config/mods.ini")
 set(_xr_mods_c "${CMAKE_BINARY_DIR}/xr_mods_table.c")
-if(EXISTS "${_xr_mods_ini}")
+# A glob, so a build notices the file appearing or going and runs CMake again.
+file(GLOB _xr_mods_found CONFIGURE_DEPENDS "${_xr_mods_ini}")
+if(_xr_mods_found)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_custom_command(OUTPUT "${_xr_mods_c}"
         COMMAND "${Python3_EXECUTABLE}" -I "${_xr_common}/tools/mods.py" "${_xr_mods_ini}" "${_xr_mods_c}"
@@ -269,8 +271,6 @@ else()
     if(NOT _xr_mods_old STREQUAL _xr_mods_empty)
         file(WRITE "${_xr_mods_c}" "${_xr_mods_empty}")
     endif()
-    # Re-run CMake when the game gains a mod list.
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/config")
 endif()
 list(APPEND XR_DEBUG_SOURCES "${_xr_mods_c}")
 set(XR_DEBUG_INCLUDE_DIR "${_xr_common}/src")
