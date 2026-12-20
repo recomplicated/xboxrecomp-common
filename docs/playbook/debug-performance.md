@@ -10,6 +10,12 @@ Part of the [recompilation playbook](README.md). For build-side speed
   and, per thread, where the time goes (game code, renderer, driver,
   waiting), with stacks. The main guest thread is the one under
   `xbe_entry_point`.
+- Whether the card or a thread is the limit, or a PC without Python:
+  record with Windows' `wpr` (`-start CPU`, plus `-start GPU` for the
+  card and the frame rate, 1.5-2.5 GB), copy the `.etl` and the game's PDB
+  to one folder, then `tools/etw-summary.py <trace>.etl --exe <game>.exe`
+  (needs xperf; `--help`). The GPU thread spins, so read its "work"
+  column, not "busy".
 - The main thread waiting under `RtlEnterCriticalSection` at a drop:
   find the holder in the same profile. MechAssault's sound thread held the
   sound lock across a synchronous music read opened without buffering; the
