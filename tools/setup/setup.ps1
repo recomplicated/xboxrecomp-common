@@ -176,11 +176,10 @@ foreach ($v in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'CPATH', 'C_INCLUDE
         'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH', 'CMAKE_TOOLCHAIN_FILE', 'CMAKE_GENERATOR',
         'CMAKE_GENERATOR_PLATFORM', 'CMAKE_GENERATOR_TOOLSET', 'CMAKE_GENERATOR_INSTANCE',
         'CMAKE_C_COMPILER_LAUNCHER', 'CMAKE_CXX_COMPILER_LAUNCHER', 'CMAKE_BUILD_TYPE',
-        'PYTHONHOME', 'PYTHONSTARTUP', 'PYTHONSAFEPATH') {
+        'PYTHONHOME', 'PYTHONPATH', 'PYTHONSTARTUP', 'PYTHONSAFEPATH') {
     Remove-Item -LiteralPath "Env:$v" -ErrorAction SilentlyContinue
 }
 $env:PYTHONNOUSERSITE = '1'
-$env:PYTHONPATH = Join-Path $toolDir 'capstone'
 $env:PYTHONUTF8 = '1'
 $arguments = @('--root', $Root, '--game', $game, '--work', $work, '--log', $log)
 if ($Disc) { $arguments += '--disc', $Disc }

@@ -54,10 +54,12 @@
 #                  paths in full (the translator runs in the toolkit). The
 #                  stamp records them and the contents of any file they name.
 #                  setup's build.py has no such option
-#   TRANSLATOR     rust (default): the toolkit's tools/recomp_rs (xbrecomp),
-#                  built with cargo when it changed; python: tools.recomp,
-#                  the reference the Rust is ported from; compare: both, and
-#                  stop when their generated C differs (after porting a fix)
+#   TRANSLATOR     what runs disasm, abi_analysis and recomp. rust (default):
+#                  the toolkit's tools/recomp_rs (xbdisasm, xbabi_analysis,
+#                  xbrecomp), built with cargo when it changed; python: the
+#                  tools packages, the reference the Rust is ported from;
+#                  compare: both, and stop when their output differs (after
+#                  porting a fix). func_id and xbe_parser are Python only
 #   PYTHON         python interpreter, default "py -3"
 #   ALLOW_TOOLKIT_MISMATCH=1  run even if the toolkit is not at TOOLKIT_COMMIT
 
@@ -127,12 +129,12 @@ translator_hash() {
 }
 DISASM_FROM="translator $(translator_hash)
 xbe $(file_hash "$XBE")
-seeds $(file_hash "$ROOT/config/seed_functions.json")"
+seeds $(file_hash "$ROOT/config/seed_functions.json")
+recomp $TRANSLATE_WITH"
 MADE_FROM="$DISASM_FROM
 manual $(file_hash "$ROOT/src/recomp/recomp_manual.c")
 split $SPLIT
 back-edge ${#BACK_EDGE[@]}
-recomp $TRANSLATE_WITH
 regen.sh $(file_hash "${BASH_SOURCE[0]}")"
 # Only when set, so a stamp made without them stays current.
 if (( ${#EXTRA[@]} )); then
@@ -219,7 +221,7 @@ failed() {     # <what> <status> <log>
     exit "$2"
 }
 
-# xbrecomp first: a missing cargo or a build error stops before the slow steps.
+# The Rust programs first: a missing cargo or a build error stops here.
 if [[ "$TRANSLATE_WITH" != python ]]; then
     CRATE="$RECOMP/tools/recomp_rs"
     if [[ ! -f "$CRATE/Cargo.toml" ]]; then
@@ -230,22 +232,48 @@ if [[ "$TRANSLATE_WITH" != python ]]; then
         echo "!! cargo not found: install Rust (rustup), or TRANSLATOR=python uses the Python" >&2
         exit 1
     fi
-    echo "==> building xbrecomp"
-    (cd "$CRATE" && cargo build --release --quiet --bin xbrecomp) > "$OUT/xbrecomp-build.log" 2>&1 \
-        || failed "building xbrecomp" $? "$OUT/xbrecomp-build.log"
-    XBRECOMP="$CRATE/target/release/xbrecomp"
+    echo "==> building xbdisasm, xbabi_analysis and xbrecomp"
+    (cd "$CRATE" && cargo build --release --quiet --bin xbdisasm --bin xbabi_analysis --bin xbrecomp) \
+        > "$OUT/recomp_rs-build.log" 2>&1 || failed "building tools/recomp_rs" $? "$OUT/recomp_rs-build.log"
 fi
 
+# python_tool <tools package> <arguments>, rust_tool the same with its port.
+python_tool() { local t="$1"; shift; (cd "$RECOMP" && "${PY[@]}" -m "tools.$t" "$XBE" "$@"); }
+rust_tool() { local t="$1"; shift; (cd "$RECOMP" && "$CRATE/target/release/xb$t" "$XBE" "$@"); }
+
+differ() {      # <what> <the Python's folder> <the files that differ>
+    local what="$1" where="$2"
+    shift 2
+    (( $# )) || { echo "    the Rust and the Python wrote the same $what"; return 0; }
+    echo "!! the Rust and the Python differ in the $what: $*" >&2
+    echo "   the Python's is in $where" >&2
+    exit 1
+}
+
 if [[ "${1:-}" == "--disasm" || ! -f "$OUT/disasm/functions.json" \
-      || "$(head -n3 <<< "$OLD_STAMP")" != "$DISASM_FROM" || "$DISASM_FROM" == *uncommitted* ]]; then
+      || "$(head -n4 <<< "$OLD_STAMP")" != "$DISASM_FROM" || "$DISASM_FROM" == *uncommitted* ]]; then
     echo "==> xbe_parser"
     (cd "$RECOMP" && "${PY[@]}" -m tools.xbe_parser "$XBE" \
         --json "$OUT/analysis.json" --quiet) || exit 1
 
-    echo "==> disasm"
-    (cd "$RECOMP" && "${PY[@]}" -m tools.disasm "$XBE" \
-        --analysis-json "$OUT/analysis.json" "${SEEDS[@]}" \
-        -o "$OUT/disasm" -v) > "$OUT/disasm.log" 2>&1 || { tail -20 "$OUT/disasm.log"; exit 1; }
+    echo "==> disasm ($TRANSLATE_WITH)"
+    DISASM_ARGS=(--analysis-json "$OUT/analysis.json" "${SEEDS[@]}" -v)
+    if [[ "$TRANSLATE_WITH" == compare ]]; then
+        rm -rf "$OUT/disasm" "$OUT/disasm-python"       # no listing of an earlier run
+        python_tool disasm "${DISASM_ARGS[@]}" -o "$OUT/disasm-python" > "$OUT/disasm-python.log" 2>&1 &
+        py_pid=$!
+        rust_tool disasm "${DISASM_ARGS[@]}" -o "$OUT/disasm" > "$OUT/disasm.log" 2>&1
+        st=$?
+        wait $py_pid
+        py_st=$?
+        [ $st -ne 0 ] && failed "disasm (Rust)" $st "$OUT/disasm.log"
+        [ $py_st -ne 0 ] && failed "disasm (Python)" $py_st "$OUT/disasm-python.log"
+        mapfile -t d < <(diff -rq -x .disasm_cache.json "$OUT/disasm-python" "$OUT/disasm")
+        differ "disassembly" "$OUT/disasm-python" "${d[@]}"
+    else
+        "${TRANSLATE_WITH}_tool" disasm "${DISASM_ARGS[@]}" -o "$OUT/disasm" > "$OUT/disasm.log" 2>&1 \
+            || failed disasm $? "$OUT/disasm.log"
+    fi
     tr '\r' '\n' < "$OUT/disasm.log" | grep -E "Total functions|Reachable|Seeded" || true
 fi
 
@@ -256,52 +284,46 @@ echo "==> func_id"
     --xrefs     "$OUT/disasm/xrefs.json" \
     -o "$OUT/func_id" | tail -1) || exit 1
 
-echo "==> abi_analysis"
-(cd "$RECOMP" && "${PY[@]}" -m tools.abi_analysis "$XBE" \
-    --functions  "$OUT/disasm/functions.json" \
-    --identified "$OUT/func_id/identified_functions.json" \
-    --output-dir "$OUT/abi" | tail -1) || exit 1
+echo "==> abi_analysis ($TRANSLATE_WITH)"
+ABI_ARGS=(--functions "$OUT/disasm/functions.json"
+    --identified "$OUT/func_id/identified_functions.json")
+if [[ "$TRANSLATE_WITH" == compare ]]; then
+    python_tool abi_analysis "${ABI_ARGS[@]}" --output-dir "$OUT/abi-python" | tail -1 || exit 1
+    rust_tool abi_analysis "${ABI_ARGS[@]}" --output-dir "$OUT/abi" | tail -1 || exit 1
+    mapfile -t d < <(diff -rq "$OUT/abi-python" "$OUT/abi")
+    differ "ABI analysis" "$OUT/abi-python" "${d[@]}"
+else
+    "${TRANSLATE_WITH}_tool" abi_analysis "${ABI_ARGS[@]}" --output-dir "$OUT/abi" | tail -1 || exit 1
+fi
 
 RECOMP_ARGS=(--all --split 1000 --split-functions "$SPLIT" "${BACK_EDGE[@]}"
     --disasm-dir "$OUT/disasm" --func-id-dir "$OUT/func_id" --abi-dir "$OUT/abi"
     --exclude-manual "$ROOT/src/recomp/recomp_manual.c" "${EXTRA[@]}")
-# <gen dir> <summary dir> <log>
-translate_python() {
-    (cd "$RECOMP" && "${PY[@]}" -m tools.recomp "$XBE" "${RECOMP_ARGS[@]}" --gen-dir "$1" -o "$2") > "$3" 2>&1
-}
-translate_rust() {
-    (cd "$RECOMP" && "$XBRECOMP" "$XBE" "${RECOMP_ARGS[@]}" --gen-dir "$1" -o "$2") > "$3" 2>&1
-}
-
 if [[ "$TRANSLATE_WITH" == compare ]]; then
     # The Python into a folder of its own, beside the Rust into gen/.
     echo "==> recomp (Rust and Python)"
     rm -rf "$OUT/recomp-python"
     mkdir -p "$OUT/recomp-python/gen"
-    translate_python "$OUT/recomp-python/gen" "$OUT/recomp-python" "$OUT/recomp-python.log" &
+    python_tool recomp "${RECOMP_ARGS[@]}" --gen-dir "$OUT/recomp-python/gen" -o "$OUT/recomp-python" \
+        > "$OUT/recomp-python.log" 2>&1 &
     py_pid=$!
-    translate_rust "$GEN" "$OUT/recomp" "$OUT/recomp.log"
+    rust_tool recomp "${RECOMP_ARGS[@]}" --gen-dir "$GEN" -o "$OUT/recomp" > "$OUT/recomp.log" 2>&1
     st=$?
     wait $py_pid
     py_st=$?
     [ $st -ne 0 ] && failed "recomp (Rust)" $st "$OUT/recomp.log"
     [ $py_st -ne 0 ] && failed "recomp (Python)" $py_st "$OUT/recomp-python.log"
-    differ=()
+    d=()
     for f in "$OUT/recomp-python/gen"/*; do
-        cmp -s "$f" "$GEN/${f##*/}" || differ+=("${f##*/}")
+        cmp -s "$f" "$GEN/${f##*/}" || d+=("${f##*/}")
     done
     for f in "$GEN"/recomp_[0-9]*.c "$GEN"/recomp_stubs_unresolved.c; do
-        [[ -f "$f" && ! -f "$OUT/recomp-python/gen/${f##*/}" ]] && differ+=("${f##*/} (Rust only)")
+        [[ -f "$f" && ! -f "$OUT/recomp-python/gen/${f##*/}" ]] && d+=("${f##*/} (Rust only)")
     done
-    if (( ${#differ[@]} )); then
-        echo "!! the Rust and the Python translators differ: ${differ[*]}" >&2
-        echo "   the Python's is in $OUT/recomp-python/gen; gen/ holds the Rust's" >&2
-        exit 1
-    fi
-    echo "    the Rust and the Python wrote the same generated C"
+    differ "generated C" "$OUT/recomp-python/gen" "${d[@]}"
 else
     echo "==> recomp ($TRANSLATE_WITH)"
-    "translate_$TRANSLATE_WITH" "$GEN" "$OUT/recomp" "$OUT/recomp.log"
+    "${TRANSLATE_WITH}_tool" recomp "${RECOMP_ARGS[@]}" --gen-dir "$GEN" -o "$OUT/recomp" > "$OUT/recomp.log" 2>&1
     st=$?
     [ $st -ne 0 ] && failed recomp $st "$OUT/recomp.log"
 fi

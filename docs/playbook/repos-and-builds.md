@@ -31,17 +31,19 @@ Part of the [recompilation playbook](README.md).
   messages in the same pass (`git filter-repo --replace-text
   --replace-message`).
 
-## The translator: Rust, with the Python as reference
+## Disassembler and translator: Rust, with the Python as reference
 
-- `regen.sh` translates with the toolkit's Rust port, `tools/recomp_rs`
-  (`xbrecomp`), which it builds with cargo when it changed: install Rust
-  (rustup). `TRANSLATOR=python` uses the Python, `tools/recomp`.
+- `regen.sh` runs the toolkit's Rust ports, `tools/recomp_rs`: `xbdisasm`,
+  `xbabi_analysis` and `xbrecomp`. It builds them with cargo when they
+  changed: install Rust (rustup). `TRANSLATOR=python` uses the Python,
+  `tools/disasm`, `tools/abi_analysis` and `tools/recomp`; `func_id` and
+  `xbe_parser` are Python only.
 - The Python is the reference: upstream fixes land there. Port a chosen
   fix to the Rust file its README names, then check both agree:
-  `python tools/fork/test-all.py recomp_rs` (the Python's tests, seconds
-  of setup and about 90 s), and `TRANSLATOR=compare ./regen.sh` in each
-  game, which runs both and stops when their generated C differs.
-- A fix made in the Rust only is a fork of the translator: make it in the
+  `python tools/fork/test-all.py recomp_rs` (the Python's tests and made-up
+  XBEs, about a minute), and `TRANSLATOR=compare ./regen.sh` in each game,
+  which runs both and stops when their output differs (minutes: the Python).
+- A fix made in the Rust only is a fork of the tools: make it in the
   Python first.
 
 ## Build costs
@@ -113,8 +115,9 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   Git: change both together.
 - `setup.exe` is compiled by `release.py` from the tagged `tools/setup/setup.c`
   with `tools.json`'s llvm-mingw (unpacked once in the game's `dist/cache`).
-  `source/xbrecomp/xbrecomp.exe`, the translator, is compiled there too, from
-  the tagged toolkit with cargo, with its libraries' licences beside it.
+  The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
+  translator) are compiled there too, from the tagged toolkit with cargo,
+  with their libraries' licences beside them.
   Look at `setup.exe`'s window in your own test runs by capturing it with
   `PrintWindow`, never a desktop screenshot. A window opened without focus
   can come out half drawn with `PW_RENDERFULLCONTENT` (flag 2) though it

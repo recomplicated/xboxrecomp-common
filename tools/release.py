@@ -12,12 +12,12 @@ at the commit TOOLKIT_COMMIT names.
 
 build reads only the tags, never the files on disk, so the same tags always
 give the same zip. The third-party files are in tools/setup/third-party.txt,
-each with its hash. Only tracked files can get in: no game data. The two
-programs in it are compiled from the tags: setup.exe from tools/setup/setup.c
-with the llvm-mingw that setup itself downloads (tools/setup/tools.json),
-kept unpacked in dist/cache, and source/xbrecomp/xbrecomp.exe, the translator,
-from the toolkit's tools/recomp_rs with cargo (needs Rust and Visual Studio's
-C++ tools; another Visual Studio version gives other bytes).
+each with its hash. Only tracked files can get in: no game data. The programs
+in it are compiled from the tags: setup.exe from tools/setup/setup.c with the
+llvm-mingw that setup itself downloads (tools/setup/tools.json), kept unpacked
+in dist/cache, and the disassembler and translator, source/xbtools/*.exe, from
+the toolkit's tools/recomp_rs with cargo (needs Rust and Visual Studio's C++
+tools; another Visual Studio version gives other bytes).
 
 publish asks before it sends anything, refuses a version already published,
 and leaves the release a draft: publishing that is done on GitHub.
@@ -40,6 +40,7 @@ import urllib.request
 import zipfile
 
 COMMON = "common"
+PROGRAMS = ("xbdisasm", "xbabi_analysis", "xbrecomp")       # of tools/recomp_rs
 
 
 def fail(message):
@@ -207,9 +208,9 @@ def build_setup(files, cache):
             return f.read()
 
 
-def build_xbrecomp(files):
-    """source/xbrecomp/: the translator from the tagged toolkit, and the licences
-    of what is linked into it. The C library is linked in, so a player's PC needs
+def build_programs(files):
+    """source/xbtools/: PROGRAMS from the tagged toolkit, and the licences of
+    what is linked into them. The C library is linked in, so a player's PC needs
     nothing installed. No time stamp, symbols or folder names of this PC: the
     same sources give the same bytes."""
     toolkit = "source/xboxrecomp/"
@@ -232,7 +233,7 @@ def build_xbrecomp(files):
         def tool(*cmd):
             r = subprocess.run(cmd, cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8")
             if r.returncode:
-                fail(f"building xbrecomp.exe, {' '.join(cmd[:2])}:\n{r.stdout}{r.stderr}")
+                fail(f"building tools/recomp_rs, {' '.join(cmd[:2])}:\n{r.stdout}{r.stderr}")
             return r.stdout
 
         rust = tool("rustc", "--print", "sysroot").strip()
@@ -241,15 +242,16 @@ def build_xbrecomp(files):
             "-Ctarget-feature=+crt-static", "-Clink-arg=/Brepro", "-Cstrip=symbols",
             f"--remap-path-prefix={tmp}=xboxrecomp", f"--remap-path-prefix={home}=cargo",
             f"--remap-path-prefix={rust}=rust"])
-        print("building xbrecomp.exe")
-        tool("cargo", "build", "--release", "--locked", "--quiet", "--bin", "xbrecomp")
-        with open(os.path.join(tmp, "target", "release", "xbrecomp.exe"), "rb") as f:
-            exe = f.read()
-        for private in (os.path.expanduser("~"), tmp):
-            for text in {private, private.replace("\\", "/")}:
-                if text.lower().encode() in exe.lower():
-                    fail(f"xbrecomp.exe has this PC's folder {text} in it")
-        built = {"xbrecomp.exe": exe}
+        print("building", ", ".join(PROGRAMS))
+        tool("cargo", "build", "--release", "--locked", "--quiet", *[a for p in PROGRAMS for a in ("--bin", p)])
+        built = {}
+        for name in PROGRAMS:
+            with open(os.path.join(tmp, "target", "release", name + ".exe"), "rb") as f:
+                exe = built[name + ".exe"] = f.read()
+            for private in (os.path.expanduser("~"), tmp):
+                for text in {private, private.replace("\\", "/")}:
+                    if text.lower().encode() in exe.lower():
+                        fail(f"{name}.exe has this PC's folder {text} in it")
 
         folders = {(p["name"], p["version"]): os.path.dirname(p["manifest_path"])
                    for p in json.loads(tool("cargo", "metadata", "--locked", "--format-version", "1"))["packages"]}
@@ -271,7 +273,7 @@ def build_xbrecomp(files):
                     built[f"licenses/{name}-{version[1:]}/" + path.replace("\\", "/")] = f.read()
         with open(os.path.join(rust, "share", "doc", "rust", "COPYRIGHT-library.html"), "rb") as f:
             built["licenses/rust-standard-library.html"] = f.read()
-    return {"source/xbrecomp/" + name: data for name, data in built.items()}
+    return {"source/xbtools/" + name: data for name, data in built.items()}
 
 
 def make_zip(release):
@@ -298,7 +300,7 @@ def make_zip(release):
 
     about = json.loads(files["source/game/config/setup.json"])
     files["setup.exe"] = build_setup(files, os.path.join(game, "dist", "cache"))
-    files.update(build_xbrecomp(files))
+    files.update(build_programs(files))
     readme = files[setup + "README.txt"].decode()
     for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"])):
         readme = readme.replace("{" + key + "}", value)

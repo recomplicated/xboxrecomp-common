@@ -21,8 +21,8 @@ The game repository describes itself in config/setup.json:
                 a tool's name or a log's). Round them up.
 
 The generate step runs the same commands as tools/regen.sh, which needs Bash
-and Git: change both together. The translator is the release's own
-source/xbrecomp/xbrecomp.exe (tools/release.py builds it).
+and Git: change both together. The disassembler and the translator are the
+release's own programs in source/xbtools (tools/release.py builds them).
 """
 
 import argparse
@@ -181,10 +181,11 @@ def generate(args, game, disc, logs):
         return
     if os.path.isfile(marker):
         os.remove(marker)
-    xbrecomp = os.path.abspath(os.path.join(root, "..", "xbrecomp", "xbrecomp.exe"))
-    if not os.path.isfile(xbrecomp):
-        fail(f"{xbrecomp} is missing. An antivirus program may have removed it: "
-             "allow it there, unpack the zip over this folder again, then run setup again.")
+    programs = os.path.abspath(os.path.join(root, "..", "xbtools"))
+    for name in ("xbdisasm.exe", "xbabi_analysis.exe", "xbrecomp.exe"):
+        if not os.path.isfile(os.path.join(programs, name)):
+            fail(f"{os.path.join(programs, name)} is missing. An antivirus program may have removed it: "
+                 "allow it there, unpack the zip over this folder again, then run setup again.")
 
     out = os.path.join(work, "analysis")
     os.makedirs(out, exist_ok=True)
@@ -197,20 +198,23 @@ def generate(args, game, disc, logs):
         run(what, [sys.executable, "-m", f"tools.{module}", xbe, *arguments],
             os.path.join(logs, f"{module}.log"), args.toolkit)
 
+    def program(what, module, *arguments):
+        run(what, [os.path.join(programs, f"xb{module}.exe"), xbe, *arguments],
+            os.path.join(logs, f"{module}.log"), args.toolkit)
+
     tool("reading the game's executable", "xbe_parser", "--json", o("analysis.json"), "--quiet")
-    tool("disassembling", "disasm", "--analysis-json", o("analysis.json"),
-         *(["--seed-functions", seeds] if os.path.isfile(seeds) else []),
-         "-o", o("disasm"), "-v")
+    program("disassembling", "disasm", "--analysis-json", o("analysis.json"),
+            *(["--seed-functions", seeds] if os.path.isfile(seeds) else []),
+            "-o", o("disasm"), "-v")
     tool("identifying library functions", "func_id",
          "--functions", o("disasm", "functions.json"), "--strings", o("disasm", "strings.json"),
          "--xrefs", o("disasm", "xrefs.json"), "-o", o("func_id"))
-    tool("finding calling conventions", "abi_analysis",
-         "--functions", o("disasm", "functions.json"),
-         "--identified", o("func_id", "identified_functions.json"), "--output-dir", o("abi"))
-    run("translating to C", [xbrecomp, xbe, "--all", "--split", "1000", "--split-functions", "1000",
-        "--back-edge-yield", "--disasm-dir", o("disasm"), "--func-id-dir", o("func_id"),
-        "--abi-dir", o("abi"), "--exclude-manual", manual, "--gen-dir", gen, "-o", o("recomp")],
-        os.path.join(logs, "recomp.log"), args.toolkit)
+    program("finding calling conventions", "abi_analysis",
+            "--functions", o("disasm", "functions.json"),
+            "--identified", o("func_id", "identified_functions.json"), "--output-dir", o("abi"))
+    program("translating to C", "recomp", "--all", "--split", "1000", "--split-functions", "1000",
+            "--back-edge-yield", "--disasm-dir", o("disasm"), "--func-id-dir", o("func_id"),
+            "--abi-dir", o("abi"), "--exclude-manual", manual, "--gen-dir", gen, "-o", o("recomp"))
 
     effects = []
     with open(fx_list, encoding="utf-8") as f:
