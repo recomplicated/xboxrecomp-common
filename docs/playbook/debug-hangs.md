@@ -17,6 +17,12 @@ Part of the [recompilation playbook](README.md).
   to `runs/freeze-<pid>.dmp` once per run, when a stall reaches `<s>`
   seconds (1: with the stack report), for reading guest objects afterwards
   in `cdbX64 -z`. Around a gigabyte, and game data: delete it once read.
+- Which call of an init chain never returns, or a title waiting on a
+  service the runtime lacks: regen with translator probes in
+  `TRANSLATOR_ARGS` (full paths). `--trace-functions <file>` (a JSON list
+  of addresses) logs entry and exit of each (`[TRACE]` lines); `--force-return ADDR=VALUE`
+  hands the callers a constant when the run sets `RECOMP_FORCE_RETURN=1`,
+  the body still running. They are probes: regen without them after.
 - A live session looks hung: attach before theorising. `cdbX64 -pv -p
   <pid> -y <bin dir>` (WinDbg's console debugger); `~*kn` names the
   generated functions per thread, `x <game>!g_esp` shows the current

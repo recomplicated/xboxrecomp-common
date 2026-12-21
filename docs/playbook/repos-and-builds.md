@@ -41,6 +41,7 @@ Part of the [recompilation playbook](README.md).
 | the toolkit runtime (`src/`, `templates/runtime`, other tools) | rebuild, no regen |
 | the toolkit's translator (`tools/translator-paths.txt`) | `./regen.sh`, then a rebuild |
 | seeds, `not_function`, the XBE | `./regen.sh`: it redoes the disassembly itself |
+| `TRANSLATOR_ARGS` (translator probes), or a file it names | `./regen.sh` with it set, then a rebuild |
 | `config/apu_gp_fx.txt`, the toolkit's `tools/apu/` | `./regen.sh` (seconds: only the effects file), then build the game target |
 | environment variables (`RECOMP_*`, `XR_*`) | none |
 

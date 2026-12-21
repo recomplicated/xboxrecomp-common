@@ -26,7 +26,7 @@
 #
 # Only what the generated C is made from calls for a regen: the toolkit's
 # translator (its tools/ packages below), the XBE, the seeds,
-# recomp_manual.c, SPLIT_FUNCTIONS and this script. A toolkit change
+# recomp_manual.c, SPLIT_FUNCTIONS, TRANSLATOR_ARGS and this script. A toolkit change
 # elsewhere (the runtime in src/, templates/, other tools) needs a rebuild
 # only. Each regen writes what it used to $GEN/.regen-stamp; a later run
 # with the same inputs says so and stops. The disassembly is redone on its
@@ -48,6 +48,12 @@
 #                  (the translator's --back-edge-yield), so the runtime can
 #                  stop a thread inside a loop that makes no kernel call;
 #                  0 leaves the edges bare
+#   TRANSLATOR_ARGS  more translator options, for bring-up probes, e.g.
+#                  "--force-return 0x0015D780=0 --trace-functions C:/work/trace.json"
+#                  (python -m tools.recomp --help); split at spaces, file
+#                  paths in full (the translator runs in the toolkit). The
+#                  stamp records them and the contents of any file they name.
+#                  setup's build.py has no such option
 #   PYTHON         python interpreter, default "py -3"
 #   ALLOW_TOOLKIT_MISMATCH=1  run even if the toolkit is not at TOOLKIT_COMMIT
 
@@ -73,6 +79,7 @@ read -r -a PY <<< "${PYTHON:-py -3}"
 SPLIT="${SPLIT_FUNCTIONS:-1000}"
 BACK_EDGE=()
 [[ "${BACK_EDGE_YIELD:-1}" != 0 ]] && BACK_EDGE=(--back-edge-yield)
+read -ra EXTRA <<< "${TRANSLATOR_ARGS:-}"
 
 if [[ ! -f "$XBE" ]]; then
     echo "missing $XBE -- unpack it from your own disc:"
@@ -117,6 +124,13 @@ manual $(file_hash "$ROOT/src/recomp/recomp_manual.c")
 split $SPLIT
 back-edge ${#BACK_EDGE[@]}
 regen.sh $(file_hash "${BASH_SOURCE[0]}")"
+# Only when set, so a stamp made without them stays current.
+if (( ${#EXTRA[@]} )); then
+    MADE_FROM+=$'\n'"args ${EXTRA[*]}"
+    for a in "${EXTRA[@]}"; do
+        [[ -f "$a" ]] && MADE_FROM+=$'\n'"args-file:$a $(file_hash "$a")"
+    done
+fi
 STAMP="$GEN/.regen-stamp"
 OLD_STAMP="$(cat "$STAMP" 2>/dev/null || true)"
 
@@ -159,7 +173,7 @@ effects() {
 
 if [[ "${1:-}" != "--disasm" && "$OLD_STAMP" == "$MADE_FROM" && "$MADE_FROM" != *uncommitted* ]]; then
     echo "==> the generated C is current: same translator, XBE, seeds, recomp_manual.c,"
-    echo "    SPLIT_FUNCTIONS and regen.sh as $STAMP records. No regen needed;"
+    echo "    SPLIT_FUNCTIONS, TRANSLATOR_ARGS and regen.sh as $STAMP records. No regen needed;"
     echo "    a toolkit change outside its translator needs a rebuild only."
     echo "    --disasm forces a regen."
     effects || exit 1
@@ -182,6 +196,10 @@ else
             echo "==> regen: $key ${line#"$key "} (not in the stamp)"
         fi
     done <<< "$MADE_FROM"
+    while IFS= read -r line; do         # lines dropped, e.g. TRANSLATOR_ARGS unset
+        key="${line%% *}"
+        grep -q "^${key//./\\.} " <<< "$MADE_FROM" || echo "==> regen: $key ${line#"$key "} (no longer set)"
+    done <<< "$OLD_STAMP"
 fi
 rm -f "$STAMP"                  # written again only when this run succeeds
 
@@ -217,6 +235,7 @@ echo "==> recomp"
     --func-id-dir "$OUT/func_id" \
     --abi-dir     "$OUT/abi" \
     --exclude-manual "$ROOT/src/recomp/recomp_manual.c" \
+    "${EXTRA[@]}" \
     --gen-dir     "$GEN" \
     -o "$OUT/recomp"
 ) > "$OUT/recomp.log" 2>&1
