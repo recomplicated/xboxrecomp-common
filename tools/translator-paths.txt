@@ -7,3 +7,4 @@ tools/recomp
 tools/conformance
 tools/ghidra_naming
 tools/seed_from_log
+tools/recomp_rs

@@ -31,6 +31,19 @@ Part of the [recompilation playbook](README.md).
   messages in the same pass (`git filter-repo --replace-text
   --replace-message`).
 
+## The translator: Rust, with the Python as reference
+
+- `regen.sh` translates with the toolkit's Rust port, `tools/recomp_rs`
+  (`xbrecomp`), which it builds with cargo when it changed: install Rust
+  (rustup). `TRANSLATOR=python` uses the Python, `tools/recomp`.
+- The Python is the reference: upstream fixes land there. Port a chosen
+  fix to the Rust file its README names, then check both agree:
+  `python tools/fork/test-all.py recomp_rs` (the Python's tests, seconds
+  of setup and about 90 s), and `TRANSLATOR=compare ./regen.sh` in each
+  game, which runs both and stops when their generated C differs.
+- A fix made in the Rust only is a fork of the translator: make it in the
+  Python first.
+
 ## Build costs
 
 | Change | Cost |
