@@ -12,16 +12,19 @@ at the commit TOOLKIT_COMMIT names.
 
 build reads only the tags, never the files on disk, so the same tags always
 give the same zip. The third-party files are in tools/setup/third-party.txt,
-each with its hash. Only tracked files can get in: no game data. The one
-program in it, setup.exe, is compiled from the tagged tools/setup/setup.c
+each with its hash. Only tracked files can get in: no game data. The two
+programs in it are compiled from the tags: setup.exe from tools/setup/setup.c
 with the llvm-mingw that setup itself downloads (tools/setup/tools.json),
-kept unpacked in dist/cache.
+kept unpacked in dist/cache, and source/xbrecomp/xbrecomp.exe, the translator,
+from the toolkit's tools/recomp_rs with cargo (needs Rust and Visual Studio's
+C++ tools; another Visual Studio version gives other bytes).
 
 publish asks before it sends anything, refuses a version already published,
 and leaves the release a draft: publishing that is done on GitHub.
 """
 
 import argparse
+import glob
 import hashlib
 import io
 import json
@@ -204,6 +207,73 @@ def build_setup(files, cache):
             return f.read()
 
 
+def build_xbrecomp(files):
+    """source/xbrecomp/: the translator from the tagged toolkit, and the licences
+    of what is linked into it. The C library is linked in, so a player's PC needs
+    nothing installed. No time stamp, symbols or folder names of this PC: the
+    same sources give the same bytes."""
+    toolkit = "source/xboxrecomp/"
+    crate = "tools/recomp_rs/"
+    if toolkit + crate + "Cargo.toml" not in files:
+        fail(f"the tagged toolkit has no {crate}")
+    if not shutil.which("cargo"):
+        fail("cargo not found: install Rust (rustup)")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = os.path.realpath(tmp)
+        for name, data in files.items():
+            if name.startswith((toolkit + crate, toolkit + "tools/recomp/data/")):
+                path = os.path.join(tmp, name[len(toolkit):])
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(data)
+        folder = os.path.join(tmp, *crate.strip("/").split("/"))
+        env = dict(os.environ, CARGO_TARGET_DIR=os.path.join(tmp, "target"))
+
+        def tool(*cmd):
+            r = subprocess.run(cmd, cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8")
+            if r.returncode:
+                fail(f"building xbrecomp.exe, {' '.join(cmd[:2])}:\n{r.stdout}{r.stderr}")
+            return r.stdout
+
+        rust = tool("rustc", "--print", "sysroot").strip()
+        home = env.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo")
+        env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join([
+            "-Ctarget-feature=+crt-static", "-Clink-arg=/Brepro", "-Cstrip=symbols",
+            f"--remap-path-prefix={tmp}=xboxrecomp", f"--remap-path-prefix={home}=cargo",
+            f"--remap-path-prefix={rust}=rust"])
+        print("building xbrecomp.exe")
+        tool("cargo", "build", "--release", "--locked", "--quiet", "--bin", "xbrecomp")
+        with open(os.path.join(tmp, "target", "release", "xbrecomp.exe"), "rb") as f:
+            exe = f.read()
+        for private in (os.path.expanduser("~"), tmp):
+            for text in {private, private.replace("\\", "/")}:
+                if text.lower().encode() in exe.lower():
+                    fail(f"xbrecomp.exe has this PC's folder {text} in it")
+        built = {"xbrecomp.exe": exe}
+
+        folders = {(p["name"], p["version"]): os.path.dirname(p["manifest_path"])
+                   for p in json.loads(tool("cargo", "metadata", "--locked", "--format-version", "1"))["packages"]}
+        for line in set(tool("cargo", "tree", "--locked", "-e", "normal", "--prefix", "none",
+                             "--no-dedupe", "--format", "{p}").splitlines()):
+            name, version = line.split()[:2]
+            if name == "recomp_rs":
+                continue
+            source = folders[name, version[1:]]
+            # Its own, and one folder down for a C library it brings (Capstone).
+            found = [os.path.relpath(p, source) for pattern in ("*", "*/*")
+                     for p in glob.glob(os.path.join(glob.escape(source), pattern))
+                     if re.match(r"(licen[cs]e|copying|unlicense|notice)", os.path.basename(p), re.I)
+                     and os.path.isfile(p)]
+            if not found:
+                fail(f"{name} {version} has no licence file")
+            for path in found:
+                with open(os.path.join(source, path), "rb") as f:
+                    built[f"licenses/{name}-{version[1:]}/" + path.replace("\\", "/")] = f.read()
+        with open(os.path.join(rust, "share", "doc", "rust", "COPYRIGHT-library.html"), "rb") as f:
+            built["licenses/rust-standard-library.html"] = f.read()
+    return {"source/xbrecomp/" + name: data for name, data in built.items()}
+
+
 def make_zip(release):
     commits = release.tagged()
     files = {}
@@ -228,6 +298,7 @@ def make_zip(release):
 
     about = json.loads(files["source/game/config/setup.json"])
     files["setup.exe"] = build_setup(files, os.path.join(game, "dist", "cache"))
+    files.update(build_xbrecomp(files))
     readme = files[setup + "README.txt"].decode()
     for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"])):
         readme = readme.replace("{" + key + "}", value)

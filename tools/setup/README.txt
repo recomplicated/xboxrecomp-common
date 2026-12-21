@@ -38,7 +38,8 @@ Folders
   saves-backup\  copies of saves\ from before each update, copy or restore
   logs\          what setup and the last run of the game printed
   build\         tools and intermediate files: safe to delete once the game runs
-  source\        all the code, the licences included
+  source\        all the code, the licences included, and xbrecomp.exe, the
+                 one of its programs that comes ready built
 
 If setup fails
   Send logs\setup.log with your report. It has everything setup printed and

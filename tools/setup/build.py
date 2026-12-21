@@ -21,7 +21,8 @@ The game repository describes itself in config/setup.json:
                 a tool's name or a log's). Round them up.
 
 The generate step runs the same commands as tools/regen.sh, which needs Bash
-and Git: change both together.
+and Git: change both together. The translator is the release's own
+source/xbrecomp/xbrecomp.exe (tools/release.py builds it).
 """
 
 import argparse
@@ -180,6 +181,10 @@ def generate(args, game, disc, logs):
         return
     if os.path.isfile(marker):
         os.remove(marker)
+    xbrecomp = os.path.abspath(os.path.join(root, "..", "xbrecomp", "xbrecomp.exe"))
+    if not os.path.isfile(xbrecomp):
+        fail(f"{xbrecomp} is missing. An antivirus program may have removed it: "
+             "allow it there, unpack the zip over this folder again, then run setup again.")
 
     out = os.path.join(work, "analysis")
     os.makedirs(out, exist_ok=True)
@@ -202,9 +207,10 @@ def generate(args, game, disc, logs):
     tool("finding calling conventions", "abi_analysis",
          "--functions", o("disasm", "functions.json"),
          "--identified", o("func_id", "identified_functions.json"), "--output-dir", o("abi"))
-    tool("translating to C", "recomp", "--all", "--split", "1000", "--split-functions", "1000",
-         "--back-edge-yield", "--disasm-dir", o("disasm"), "--func-id-dir", o("func_id"),
-         "--abi-dir", o("abi"), "--exclude-manual", manual, "--gen-dir", gen, "-o", o("recomp"))
+    run("translating to C", [xbrecomp, xbe, "--all", "--split", "1000", "--split-functions", "1000",
+        "--back-edge-yield", "--disasm-dir", o("disasm"), "--func-id-dir", o("func_id"),
+        "--abi-dir", o("abi"), "--exclude-manual", manual, "--gen-dir", gen, "-o", o("recomp")],
+        os.path.join(logs, "recomp.log"), args.toolkit)
 
     effects = []
     with open(fx_list, encoding="utf-8") as f:

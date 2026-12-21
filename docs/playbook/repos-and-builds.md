@@ -113,7 +113,9 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   Git: change both together.
 - `setup.exe` is compiled by `release.py` from the tagged `tools/setup/setup.c`
   with `tools.json`'s llvm-mingw (unpacked once in the game's `dist/cache`).
-  Look at its window in your own test runs by capturing it with
+  `source/xbrecomp/xbrecomp.exe`, the translator, is compiled there too, from
+  the tagged toolkit with cargo, with its libraries' licences beside it.
+  Look at `setup.exe`'s window in your own test runs by capturing it with
   `PrintWindow`, never a desktop screenshot. A window opened without focus
   can come out half drawn with `PW_RENDERFULLCONTENT` (flag 2) though it
   has painted; capture it with flag 0, which has it draw itself.
