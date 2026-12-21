@@ -33,16 +33,17 @@ pushbuffer).
   device models resolve through `xbox_mem2_phys_to_guest`, so suspect that
   first. Print what `XInputGetState` returns per caller (edit
   the generated C, regen to remove it), not the host side.
-- Any audio glitch, before a trace: the Audio tab of the toolkit
-  renderer's F1 menu (the audio smoke test, `apu_stats.c`). A row per
-  category of cause: the host device, APU timing, the title held up (slow
-  reads, busy-waits), stream supply, and the output signal (holes, clicks,
-  frame-edge jumps, clipping). Green is clean; amber, a cause fired; red,
-  the output signal, what was heard. Red with every amber row clean puts
-  the fault inside the mix. Hover a row for the trace to run next, an event
-  for its meaning. "Last minute" and "Around the last mark" count events
-  kept in the ring, at most 20 of a kind a second; "Since start" counts
-  them all, so a flood reads larger there. A clip event is one block of
+- Any audio glitch, before a trace: the Glitches tab of the toolkit's
+  developer options (F1; `apu_stats.c`; called the Audio tab before
+  2026-12-21). "Audible" is what was heard: the output signal (holes,
+  clicks, frame-edge jumps, clipping, on the channels the device gets) and
+  the sound device. "Possible causes" are APU timing, the game held up (slow
+  reads, busy-waits) and stream supply. Something audible with every cause
+  clean at that moment puts the fault inside the mix. A row opens to its
+  kinds; hover it for what it means; what to run next is in the toolkit's
+  `src/apu/README.md`, "Finding a glitch". "Last minute" and "Around the
+  last save" count events kept in the ring, at most 20 of a kind a second;
+  "Since start" counts them all, so a flood reads larger there. A clip event is one block of
   256 samples (about 5 ms) with full-scale samples in it; its value says
   how many. Headless: `RECOMP_AUDIO_STATS_LOG=<s>` prints the totals as an
   `[AUDIO-STATS]` line. The user
@@ -73,7 +74,7 @@ pushbuffer).
   DSPs fell behind" in every XDK read; the toolkit no longer raises it
   (6eb664b7).
 - Crackle all the time, with a `dpc stall` (10 ms) and a `seq stop` many
-  times a second in the Audio tab: DirectSound resetting the DSPs. Burnout
+  times a second in the Glitches tab: DirectSound resetting the DSPs. Burnout
   Revenge (XDK 5849) checks, about 27 times a second, that the EP program
   wrote 0xCCCCCC to a word of EP memory (0xFE85A018); the toolkit runs no
   DSP program, so every check failed and reset both DSPs, stalling the

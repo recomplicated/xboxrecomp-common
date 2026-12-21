@@ -70,7 +70,7 @@ before the work it covers.
 | Any audio glitch: where to start, marking it | [debug-memory-devices.md](debug-memory-devices.md) |
 | Garbage or buzzing audio | [debug-memory-devices.md](debug-memory-devices.md) |
 | Holes, crackle or a steady tone in the sound | [debug-memory-devices.md](debug-memory-devices.md) |
-| Crackle all the time, `dpc stall` + `seq stop` in the Audio tab | [debug-memory-devices.md](debug-memory-devices.md) |
+| Crackle all the time, `dpc stall` + `seq stop` in the Glitches tab | [debug-memory-devices.md](debug-memory-devices.md) |
 | Pops when a streamed sound ends, pauses or resumes | [debug-memory-devices.md](debug-memory-devices.md) |
 | Crash in the pushbuffer walk | [debug-memory-devices.md](debug-memory-devices.md) |
 | The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |
