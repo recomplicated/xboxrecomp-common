@@ -323,8 +323,8 @@ static const struct {
     const char *word[3];
     const wchar_t *value[3];
 } kSwitch[] = {
-    { "sound", "channels", L"Sound",
-      { "5.1", "stereo" }, { L"5.1 surround", L"Stereo" } },
+    { "sound", "output", L"Sound",
+      { "stereo", "5.1" }, { L"Stereo", L"5.1 surround" } },
     { "input", "rumble", L"Rumble",
       { "on", "console", "off" }, { L"On", L"Like the console", L"Off" } } };
 enum { SWITCH_SOUND, SWITCH_RUMBLE, SWITCHES };
@@ -1199,8 +1199,8 @@ static void create_controls(void)
             SendMessageW(g_switch[i], CB_ADDSTRING, 0, (LPARAM)kSwitch[i].value[v]);
         y += S(32);
     }
-    control(L"STATIC", L"Stereo: the game's sound is mixed to two channels before Windows gets it; "
-                       L"with 5.1, Windows mixes the six down for your speakers or headphones.\n"
+    control(L"STATIC", L"5.1 surround: the game mixes for six speakers. For surround speakers, or a "
+                       L"headset Windows sees as one; with two speakers, stereo is closer to the console.\n"
                        L"Rumble like the console: weak rumble, which the original pad's motors hardly "
                        L"turned at, is softened, as it felt on the console.\n"
                        L"These take effect from the next start.",
