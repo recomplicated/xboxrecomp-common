@@ -8,6 +8,7 @@
 # It checks every commit the push would add that no remote already has: each path the commit
 # adds or changes, and each file's size. Refused: disc images, executables, game asset formats,
 # generated C, the runtime folders (runs, saves, captures) and any file over 1 MB.
+# Rust source directly in a src/bin/ (where Cargo keeps its programs) is not a bin/ path.
 # SKIP_GAME_DATA_CHECK=1 bypasses it; only do that after reading what it refused.
 #
 # A file of your own that is over 1 MB (generated shader code, say) goes in the repository's
@@ -40,7 +41,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         # paths this commit adds or changes, with their blobs; first parent only for merges
         git diff-tree -r --no-commit-id --root --diff-filter=AMCR -m --first-parent "$c" |
         while read -r _ _ _ blob _ path; do
-            if printf '%s\n' "$path" | grep -qiE "$bad_path"; then
+            # src/bin/x.rs is judged as src/x.rs, so the folders above it still count
+            if printf '%s\n' "$path" | sed -E 's#(^|/)src/bin/([^/]+\.rs)$#\1src/\2#' | grep -qiE "$bad_path"; then
                 echo "pre-push: $(git log -1 --format=%h "$c") adds $path (blocked path or type)"
             fi
             size=$(git cat-file -s "$blob" 2>/dev/null || echo 0)
