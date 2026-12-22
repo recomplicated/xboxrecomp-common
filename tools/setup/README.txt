@@ -4,7 +4,8 @@ Builds and runs the game natively on this PC from your own disc. There is no
 game data in this download.
 
 You need
-  - 64-bit Windows 10 (1803 or later) or 11
+  - 64-bit Windows 10 (1803 or later) or 11, or Linux with Steam's Proton
+    (new: see Linux below)
   - a graphics card with a driver from 2023 or later: an NVIDIA GTX 900 series,
     an AMD RX 400 or newer. Older Intel built-in graphics do not work
   - an image (.iso) of your own disc, or its unpacked folder
@@ -22,6 +23,16 @@ Install
      the game in this folder, or the desktop shortcut setup makes. The first
      start compiles shaders for the settings chosen, for about half a minute
      on an older PC. So does the first one after a driver update.
+
+Linux
+  Setup and the game run under Steam's Proton. Support is new and has had
+  little testing: please report what you find.
+  1. In Steam, choose Games, Add a Non-Steam Game, and add setup.exe. In its
+     Properties, under Compatibility, choose a Proton version.
+  2. Start it from Steam and install as above. Browse shows your Linux
+     folders on drive Z:.
+  3. Add the exe named after the game to Steam the same way, with the same
+     Proton version, and play from there. No desktop shortcut is made.
 
 Playing
   The exe named after the game opens a window with Play, the graphics

@@ -1206,12 +1206,18 @@ static void create_controls(void)
                        L"These take effect from the next start.",
             SS_NOPREFIX, PAGE_CONTROLS, 0, x, y + S(4), w, S(80));
 
-    /* Mods: what the game lists, each off until ticked. */
+    /* Mods: what the game lists, each off until ticked unless the list says otherwise. */
     if (g_mods) {
+        BOOL some_on = FALSE;
+
+        for (i = 0; i < g_mods; i++)
+            some_on |= g_mod[i].default_on;
         y = page.top + S(8);
-        control(L"STATIC", L"Mods change how the game plays, from the next start. A few are ticked from "
-                           L"the first start, as most players want them; with none ticked, the game is the "
-                           L"original.",
+        control(L"STATIC", some_on ? L"Mods change how the game plays, from the next start. A few are ticked from "
+                                     L"the first start, as most players want them; with none ticked, the game is "
+                                     L"the original."
+                                   : L"Mods change how the game plays, from the next start. All are off until you "
+                                     L"tick them; with none ticked, the game is the original.",
                 SS_NOPREFIX, PAGE_MODS, 0, x, y, w, S(40));
         g_modlist = control(WC_LISTVIEWW, L"", WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_NOCOLUMNHEADER |
                             LVS_SINGLESEL | LVS_SHOWSELALWAYS, PAGE_MODS, ID_MODS, x, y + S(46), w, S(190));
