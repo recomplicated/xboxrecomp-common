@@ -294,7 +294,7 @@ def make_zip(release):
                 elif not m.isdir():
                     fail(f"{repo}: {m.name} is not a plain file")
     setup = "source/game/common/tools/setup/"
-    for name in ("setup.c", "setup.ps1", "tools.json", "README.txt", "third-party.txt"):
+    for name in ("setup.c", "tools.json", "README.txt", "third-party.txt"):
         if setup + name not in files:
             fail(f"the tagged {COMMON}/ has no tools/setup/{name}")
     game = release.repos["game"][0]

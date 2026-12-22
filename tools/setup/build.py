@@ -1,4 +1,4 @@
-"""Builds a released game from its disc with the portable tools setup.ps1 fetched.
+"""Builds a released game from its disc with the portable tools setup.exe fetched.
 
     build.py --root <release folder> --game <its source/game>
              --work <root>/build [--disc <image or unpacked folder>]

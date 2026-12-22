@@ -39,7 +39,7 @@ def game(tmp_path, monkeypatch):
         git(repo, 'init', '-q')
         git(repo, 'remote', 'add', 'origin', f'https://github.com/{url}.git')
     pin = commit(toolkit, {'t.c': 'toolkit\n'})
-    commit(game / 'common', {'tools/setup/setup.c': 'setup\n', 'tools/setup/setup.ps1': 'setup\n',
+    commit(game / 'common', {'tools/setup/setup.c': 'setup\n',
                              'tools/setup/tools.json': '{}\n', 'tools/setup/third-party.txt': '# none\n',
                              'tools/setup/README.txt': '{name} {version} {id}\n'})
     commit(game, {'TOOLKIT_COMMIT': pin + '\n', '.gitignore': 'dist/\nsaves/\n',
@@ -48,6 +48,7 @@ def game(tmp_path, monkeypatch):
     # The compiler is a 170 MB download: the tagged setup.c stands for the exe.
     monkeypatch.setattr(release, 'build_setup',
                         lambda files, cache: b'exe of ' + files['source/game/common/tools/setup/setup.c'])
+    monkeypatch.setattr(release, 'build_programs', lambda files: {})        # needs cargo and the toolkit
     return game
 
 
@@ -68,7 +69,7 @@ def test_zip_holds_the_tagged_files_only(game):
     assert set(files) == {
         'setup.exe', 'README.txt', 'VERSION', 'source/xboxrecomp/t.c',
         'source/game/.gitignore', 'source/game/TOOLKIT_COMMIT', 'source/game/config/setup.json',
-        'source/game/common/tools/setup/setup.c', 'source/game/common/tools/setup/setup.ps1',
+        'source/game/common/tools/setup/setup.c',
         'source/game/common/tools/setup/tools.json', 'source/game/common/tools/setup/README.txt',
         'source/game/common/tools/setup/third-party.txt'}
     assert files['setup.exe'] == b'exe of setup\n'

@@ -1,8 +1,8 @@
 /*
  * setup.exe, the release folder's setup window: the same program for every
- * game. It runs source\game\common\tools\setup\setup.ps1, which downloads
- * the build tools and runs build.py, with no console window, and shows what
- * it prints. The game's name comes from source\game\config\setup.json.
+ * game. Its steps (steps.c) download the build tools and run build.py, with
+ * no console window, and it shows what they print. The game's name comes from
+ * source\game\config\setup.json.
  * It also updates the folder to the game's latest release (update.c).
  * tools/release.py builds it with the llvm-mingw that setup downloads.
  *
@@ -42,7 +42,7 @@ static wchar_t g_script[MAX_PATH];
 static wchar_t g_launcher[MAX_PATH];    /* "<title>.exe", once built */
 static wchar_t g_name[256] = L"the game";
 static wchar_t g_id[64];                /* bin\<id>.exe is the game */
-static HANDLE g_job, g_process;
+HANDLE g_job;
 static BOOL g_running, g_ready, g_updating;
 /* The output: UTF-8 bytes of a character not yet whole, where the last line
  * starts, and a \r seen (the next text overwrites that line: download progress). */
@@ -52,10 +52,22 @@ static BOOL g_cr;
 
 static int scale(int v) { return MulDiv(v, g_dpi, 96); }
 
+void say_bytes(const char *utf8, DWORD size)
+{
+    struct chunk *c = malloc(sizeof *c + size);
+
+    if (!c)
+        return;
+    c->size = size;
+    memcpy(c->data, utf8, size);
+    if (!PostMessageW(g_win, WM_APP_OUTPUT, 0, (LPARAM)c))
+        free(c);
+}
+
 void say(const wchar_t *format, ...)
 {
     wchar_t text[2048];
-    struct chunk *c;
+    char utf8[3 * 2048];
     va_list args;
     int n;
 
@@ -63,12 +75,9 @@ void say(const wchar_t *format, ...)
     _vsnwprintf(text, 2048, format, args);
     va_end(args);
     text[2047] = 0;
-    n = WideCharToMultiByte(CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL);
-    if (n <= 1 || !(c = malloc(sizeof *c + n)))
-        return;
-    c->size = WideCharToMultiByte(CP_UTF8, 0, text, -1, c->data, n, NULL, NULL) - 1;
-    if (!PostMessageW(g_win, WM_APP_OUTPUT, 0, (LPARAM)c))
-        free(c);
+    n = WideCharToMultiByte(CP_UTF8, 0, text, -1, utf8, sizeof utf8, NULL, NULL);
+    if (n > 1)
+        say_bytes(utf8, (DWORD)n - 1);
 }
 
 /* The game holds its exe open while it runs: no build or update then. */
@@ -87,8 +96,7 @@ static BOOL game_running(void)
     return GetLastError() == ERROR_SHARING_VIOLATION;
 }
 
-/* A whole file, NUL-terminated; NULL if it cannot be read. */
-static char *read_file(const wchar_t *path)
+char *read_file(const wchar_t *path)
 {
     HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     LARGE_INTEGER size;
@@ -255,77 +263,19 @@ static void enable_choice(BOOL on)
     DragAcceptFiles(g_win, on);
 }
 
-static DWORD WINAPI reader(void *pipe)
-{
-    char buffer[4096];
-    DWORD n, code = 1;
-
-    while (ReadFile(pipe, buffer, sizeof buffer, &n, NULL) && n) {
-        struct chunk *c = malloc(sizeof *c + n);
-        if (!c)
-            continue;
-        c->size = n;
-        memcpy(c->data, buffer, n);
-        if (!PostMessageW(g_win, WM_APP_OUTPUT, 0, (LPARAM)c))
-            free(c);
-    }
-    CloseHandle(pipe);
-    WaitForSingleObject(g_process, INFINITE);
-    GetExitCodeProcess(g_process, &code);
-    PostMessageW(g_win, WM_APP_DONE, code, 0);
-    return 0;
-}
-
-/* Runs setup.ps1 in the job, its output to the box. */
+/* Setup's steps (steps.c), with the disc chosen or "". */
 static void start(const wchar_t *disc)
 {
-    static wchar_t line[3 * MAX_PATH + 256];
-    wchar_t shell[MAX_PATH], tail[4] = L"";
-    SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
-    STARTUPINFOW si = { sizeof si };
-    PROCESS_INFORMATION pi;
-    HANDLE rd, wr, nul;
+    HANDLE thread = CreateThread(NULL, 0, steps_thread, _wcsdup(disc), 0, NULL);
 
-    GetSystemDirectoryW(shell, MAX_PATH);
-    wcscat(shell, L"\\WindowsPowerShell\\v1.0\\powershell.exe");
-    /* A path ending in \ would escape its closing quote: E:\ becomes E:\. */
-    if (*disc && disc[wcslen(disc) - 1] == L'\\')
-        wcscpy(tail, L".");
-    _snwprintf(line, sizeof line / sizeof *line,
-               L"\"%ls\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%ls\" -Root \"%ls.\"%ls%ls%ls%ls",
-               shell, g_script, g_root, *disc ? L" -Disc \"" : L"", disc, tail, *disc ? L"\"" : L"");
-    line[sizeof line / sizeof *line - 1] = 0;
-
-    if (!CreatePipe(&rd, &wr, &sa, 0)) {
-        set_status(L"Could not start setup (no pipe).");
+    if (!thread) {
+        set_status(L"Could not start setup (no thread).");
         return;
     }
-    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
-    nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = nul;
-    si.hStdOutput = si.hStdError = wr;
-    if (!CreateProcessW(shell, line, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, g_root, &si, &pi)) {
-        wchar_t text[300];
-        _snwprintf(text, 300, L"Could not start PowerShell (error %lu).", GetLastError());
-        text[299] = 0;
-        set_status(text);
-        CloseHandle(rd);
-        CloseHandle(wr);
-        CloseHandle(nul);
-        return;
-    }
-    /* In the job before it runs: closing setup ends every step it started. */
-    AssignProcessToJobObject(g_job, pi.hProcess);
-    ResumeThread(pi.hThread);
-    CloseHandle(pi.hThread);
-    CloseHandle(wr);
-    CloseHandle(nul);
-    g_process = pi.hProcess;
+    CloseHandle(thread);
     g_running = TRUE;
     enable_choice(FALSE);
     set_status(L"Working: this takes several minutes.");
-    CloseHandle(CreateThread(NULL, 0, reader, rd, 0, NULL));
 }
 
 /* The release folder's "<title>.exe" that build.py made: the exe beside this one. */
@@ -394,8 +344,6 @@ static void finished(DWORD code)
     FLASHWINFO flash = { sizeof flash, g_win, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0 };
 
     g_running = FALSE;
-    CloseHandle(g_process);
-    g_process = NULL;
     FlashWindowEx(&flash);
     if (code == 0 && find_launcher()) {
         g_ready = TRUE;
@@ -570,7 +518,10 @@ static void create_controls(void)
     g_browse = control(L"BUTTON", L"Browse\u2026", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_BROWSE);
     g_hint = control(L"STATIC", L"You can also drag it onto this window.", SS_LEFT, 0, ID_HINT);
     g_shortcut = control(L"BUTTON", L"Make a desktop shortcut to the game", WS_TABSTOP | BS_AUTOCHECKBOX, 0, ID_SHORTCUT);
-    SendMessageW(g_shortcut, BM_SETCHECK, BST_CHECKED, 0);
+    if (wine_version())     /* it would go to a desktop inside Wine's folder, never seen */
+        ShowWindow(g_shortcut, SW_HIDE);
+    else
+        SendMessageW(g_shortcut, BM_SETCHECK, BST_CHECKED, 0);
     g_output = control(L"EDIT", L"", WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
                        WS_EX_CLIENTEDGE, ID_OUTPUT);
     SendMessageW(g_output, EM_SETLIMITTEXT, 0, 0);
@@ -723,7 +674,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     if (!GetModuleFileNameW(NULL, g_root, MAX_PATH) || !wcsrchr(g_root, L'\\'))
         return 1;
     wcsrchr(g_root, L'\\')[1] = 0;
-    _snwprintf(g_script, MAX_PATH, L"%lssource\\game\\common\\tools\\setup\\setup.ps1", g_root);
+    _snwprintf(g_script, MAX_PATH, L"%lssource\\game\\common\\tools\\setup\\build.py", g_root);
     g_script[MAX_PATH - 1] = 0;
     _snwprintf(path, MAX_PATH, L"%lssource\\game\\config\\setup.json", g_root);
     path[MAX_PATH - 1] = 0;
@@ -773,8 +724,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     InitCommonControls();
-    /* Python's output reaches the box as it is printed, not in blocks. */
-    SetEnvironmentVariableW(L"PYTHONUNBUFFERED", L"1");
     g_job = CreateJobObjectW(NULL, NULL);
     limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &limit, sizeof limit);

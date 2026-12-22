@@ -129,7 +129,7 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   tools, and run setup from a disc image there.
 - `tools/setup/build.py` repeats `tools/regen.sh`'s commands without Bash and
   Git: change both together.
-- `setup.exe` is compiled by `release.py` from the tagged `tools/setup/setup.c`
+- `setup.exe` is compiled by `release.py` from the tagged `tools/setup/*.c`
   with `tools.json`'s llvm-mingw (unpacked once in the game's `dist/cache`).
   The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
   translator) are compiled there too, from the tagged toolkit with cargo,
@@ -138,6 +138,8 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   `PrintWindow`, never a desktop screenshot. A window opened without focus
   can come out half drawn with `PW_RENDERFULLCONTENT` (flag 2) though it
   has painted; capture it with flag 0, which has it draw itself.
+- Setup has to run under Proton too: no program of Windows' own in its steps
+  (PowerShell, `curl.exe` and `tar.exe` are missing or stubs there).
 
 ## Huge functions run unoptimized (MSVC only)
 

@@ -151,7 +151,7 @@ static void copied_in_full(const wchar_t *name, DWORD error)
     say(L"    %ls copied in full (no sparse copy here, error %lu)\n", name, error);
 }
 
-static void path(wchar_t *out, const wchar_t *format, ...)
+void path(wchar_t *out, const wchar_t *format, ...)
 {
     va_list args;
     va_start(args, format);
@@ -163,13 +163,13 @@ static void path(wchar_t *out, const wchar_t *format, ...)
 /* ---- HTTP ---- */
 
 /* GETs url into *body (malloc'd, NUL-terminated) or, with file, into the
- * file with its SHA-256 in hash and the progress shown. */
-static BOOL http_get(const wchar_t *url, char **body, HANDLE file, BCRYPT_HASH_HANDLE hash)
+ * file with the progress shown. */
+static BOOL http_get(const wchar_t *url, char **body, HANDLE file)
 {
     URL_COMPONENTS u = { sizeof u };
     wchar_t host[256], target[2048];
     HINTERNET session, connection = NULL, request = NULL;
-    DWORD status = 0, length = 0, n = sizeof status, got, total = 0, put, shown = ~0u;
+    DWORD error, status = 0, length = 0, n = sizeof status, got, total = 0, put, shown = ~0u;
     char *data = NULL, buffer[65536];
     BOOL ok = FALSE;
 
@@ -202,7 +202,7 @@ static BOOL http_get(const wchar_t *url, char **body, HANDLE file, BCRYPT_HASH_H
         if (!got)
             break;
         if (file) {
-            if (!WriteFile(file, buffer, got, &put, NULL) || put != got || BCryptHashData(hash, (UCHAR *)buffer, got, 0))
+            if (!WriteFile(file, buffer, got, &put, NULL) || put != got)
                 goto done;
             if (length && (DWORD)((total + got) * 100.0 / length) != shown) {
                 shown = (DWORD)((total + got) * 100.0 / length);
@@ -223,6 +223,7 @@ static BOOL http_get(const wchar_t *url, char **body, HANDLE file, BCRYPT_HASH_H
         data[total] = 0;
     ok = !length || total == length;
 done:
+    error = status && status != 200 ? status : GetLastError();
     if (request)
         WinHttpCloseHandle(request);
     if (connection)
@@ -232,6 +233,7 @@ done:
         *body = data;
     else
         free(data);
+    SetLastError(error);
     return ok;
 }
 
@@ -303,7 +305,7 @@ DWORD WINAPI check_thread(void *unused)
     if (n == 0 || n >= 512)
         _snwprintf(api, 512, L"https://api.github.com/repos/%ls/releases/latest", g_repo);
     api[511] = 0;
-    if (!g_repo[0] || !http_get(api, &json, NULL, NULL) || !(value = json_string(json, "tag_name", NULL)))
+    if (!g_repo[0] || !http_get(api, &json, NULL) || !(value = json_string(json, "tag_name", NULL)))
         goto done;
     n = MultiByteToWideChar(CP_UTF8, 0, value, -1, g_latest.version, 64);
     free(value);
@@ -331,68 +333,47 @@ done:
 
 /* ---- the update ---- */
 
-static BOOL download(const wchar_t *to)
+BOOL download(const wchar_t *url, const wchar_t *to)
 {
+    HANDLE file = CreateFileW(to, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    DWORD error;
+    BOOL ok;
+
+    if (file == INVALID_HANDLE_VALUE)
+        return FALSE;
+    ok = http_get(url, NULL, file);
+    error = GetLastError();
+    CloseHandle(file);
+    SetLastError(error);
+    return ok;
+}
+
+BOOL sha256_matches(const wchar_t *file, const char *hex)
+{
+    HANDLE f = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     BCRYPT_ALG_HANDLE alg = NULL;
     BCRYPT_HASH_HANDLE hash = NULL;
+    static UCHAR buffer[1 << 16];
     UCHAR digest[32];
-    char hex[65];
-    HANDLE file;
-    BOOL ok = FALSE;
+    char got[65] = "";
+    DWORD n;
     int i;
 
-    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0) ||
-        BCryptCreateHash(alg, &hash, NULL, 0, NULL, 0, 0))
-        goto done;
-    file = CreateFileW(to, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-    if (file == INVALID_HANDLE_VALUE)
-        goto done;
-    ok = http_get(g_latest.url, NULL, file, hash);
-    CloseHandle(file);
-    if (!ok) {
-        say(L"Setup stopped: could not download %ls.\n", g_latest.url);
-        goto done;
+    if (f != INVALID_HANDLE_VALUE && !BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0)
+        && !BCryptCreateHash(alg, &hash, NULL, 0, NULL, 0, 0)) {
+        while (ReadFile(f, buffer, sizeof buffer, &n, NULL) && n)
+            BCryptHashData(hash, buffer, n, 0);
+        if (!BCryptFinishHash(hash, digest, 32, 0))
+            for (i = 0; i < 32; i++)
+                wsprintfA(got + 2 * i, "%02x", digest[i]);
     }
-    ok = FALSE;
-    if (BCryptFinishHash(hash, digest, 32, 0))
-        goto done;
-    for (i = 0; i < 32; i++)
-        wsprintfA(hex + 2 * i, "%02x", digest[i]);
-    if (_stricmp(hex, g_latest.sha256)) {
-        say(L"Setup stopped: the download is not the file GitHub lists (wrong SHA-256). Try again.\n");
-        goto done;
-    }
-    ok = TRUE;
-done:
     if (hash)
         BCryptDestroyHash(hash);
     if (alg)
         BCryptCloseAlgorithmProvider(alg, 0);
-    return ok;
-}
-
-/* Unpacks with Windows' own tar, as setup.ps1 does. */
-static BOOL unpack(const wchar_t *zip, const wchar_t *to)
-{
-    static wchar_t line[3 * MAX_PATH];
-    wchar_t tar[MAX_PATH];
-    STARTUPINFOW si = { sizeof si };
-    PROCESS_INFORMATION pi;
-    DWORD code = 1;
-
-    GetSystemDirectoryW(tar, MAX_PATH);
-    wcscat(tar, L"\\tar.exe");
-    if (!CreateDirectoryW(to, NULL))
-        return FALSE;
-    _snwprintf(line, 3 * MAX_PATH, L"\"%ls\" -m -xf \"%ls\" -C \"%ls\"", tar, zip, to);
-    line[3 * MAX_PATH - 1] = 0;
-    if (!CreateProcessW(tar, line, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
-        return FALSE;
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    GetExitCodeProcess(pi.hProcess, &code);
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
-    return code == 0;
+    if (f != INVALID_HANDLE_VALUE)
+        CloseHandle(f);
+    return !_stricmp(got, hex);
 }
 
 /* What a release puts at the folder's top, and so what an update replaces. */
@@ -457,12 +438,18 @@ DWORD WINAPI update_thread(void *unused)
     name = wcsrchr(g_latest.url, L'/') + 1;
     path(zip, L"%ls\\%ls", work, name);
     say(L"==> downloading %ls\n", name);
-    if (!download(zip))
+    if (!download(g_latest.url, zip)) {
+        say(L"Setup stopped: could not download %ls (error %lu).\n", g_latest.url, GetLastError());
         goto done;
+    }
+    if (!sha256_matches(zip, g_latest.sha256)) {
+        say(L"Setup stopped: the download is not the file GitHub lists (wrong SHA-256). Try again.\n");
+        goto done;
+    }
     say(L"==> unpacking it\n");
     path(fresh, L"%ls\\new", work);
     path(check, L"%ls\\setup.exe", fresh);
-    if (!unpack(zip, fresh)) {
+    if (!unzip(zip, fresh)) {
         say(L"Setup stopped: could not unpack %ls.\n", name);
         goto done;
     }
