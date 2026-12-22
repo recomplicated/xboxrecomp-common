@@ -54,7 +54,7 @@ before the work it covers.
 | Symptom | File |
 |---|---|
 | A failed build seems to pass; the run uses the old exe | [repos-and-builds.md](repos-and-builds.md) |
-| LNK1104: the exe is locked | [repos-and-builds.md](repos-and-builds.md) |
+| The link cannot write the exe: it is locked | [repos-and-builds.md](repos-and-builds.md) |
 | A level never loads after a scripted run | [running.md](running.md) |
 | A scripted menu run lands somewhere else | [running.md](running.md) |
 | Sound breaks up while logging from PowerShell | [running.md](running.md) |

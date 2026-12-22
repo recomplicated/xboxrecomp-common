@@ -46,6 +46,24 @@ Part of the [recompilation playbook](README.md).
 - A fix made in the Rust only is a fork of the tools: make it in the
   Python first.
 
+## Building
+
+From the game's root: `python common/tools/build.py`. It uses the compiler the
+releases use (llvm-mingw, with Ninja), so what is tested and profiled is what
+players run. `--target <game>` builds the game alone, `-DNAME=VALUE` sets a
+CMake option, `--get-tools` downloads the tools into `../deps`.
+
+- Symbols are in `bin/<game>.pdb` and `bin/<game>.map`. Crash reports,
+  `tools/hostprof.py` and cdb read the PDB. The generated code has line tables
+  only; hand-written code has types too.
+- Speed measured on builds made before 2026-12-22 is MSVC's: measure both
+  sides of a comparison again.
+- Clang optimises on undefined behaviour MSVC let pass. A bug that came with
+  this compiler is most likely such code of ours: read the warnings of the
+  file first.
+- The games' CMake files still build with MSVC (`-G "Visual Studio 17 2022"`,
+  in another build folder), to tell whether a bug comes with the compiler.
+
 ## Build costs
 
 | Change | Cost |
@@ -73,7 +91,7 @@ the backlog (2026-12-09: a help-text edit of 12-06 regenerated eight
 games). Run it at every pin move.
 
 Moving a build to another toolkit worktree changes every include path, so
-MSBuild recompiles all the generated C: a full build (each game's README
+Ninja recompiles all the generated C: a full build (each game's README
 gives its build times). A toolkit fix tried in a game goes into the
 worktree that game's `build/` already uses (`XBOXRECOMP_DIR` in
 `build/CMakeCache.txt`): only the changed library recompiles and the exe
@@ -86,16 +104,14 @@ includes recompiles everything wherever it is made.
 Batch every change that needs a regen or a full rebuild into one cycle.
 Run regens and full builds in the background. Both use every core at
 below-normal priority, so the machine stays usable: `tools/regen.sh` lowers
-itself (each step inherits it), and `cmake/recomp-game.cmake` writes
-`Directory.Build.rsp` (`-lowPriority`) into the build folder, which
-command-line MSBuild reads; Visual Studio's own build ignores it. An idle
-MSBuild node left over from an older build still shows as normal
-(`/low:false`); it takes no low-priority work.
+itself and so does `tools/build.py` (each step inherits it). A bare
+`cmake --build` or `ninja` does not.
 
 - Never pipe a build through `grep` or `tail` and trust the exit code: a
   failed build can pass and the next run uses the old exe. After each
   build, check `bin/<game>.exe` is newer than `src/recomp/gen`.
-- Titles that relaunch themselves keep the exe locked (LNK1104) while the
+- Titles that relaunch themselves keep the exe locked (the link fails:
+  `failed to write output`, "permission denied") while the
   child runs. End it before building.
 - One concern per commit, so a fix cherry-picks onto an upstream branch on
   its own. Comments say what and why in one to three lines; toolkit
@@ -123,7 +139,7 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   can come out half drawn with `PW_RENDERFULLCONTENT` (flag 2) though it
   has painted; capture it with flag 0, which has it draw itself.
 
-## Huge functions run unoptimized
+## Huge functions run unoptimized (MSVC only)
 
 MSVC skips optimizing any function past a size limit (warning C4883,
 hidden by `/w` on the generated sources). The translator turns each guest

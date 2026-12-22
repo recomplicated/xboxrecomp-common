@@ -330,4 +330,4 @@ fi
 grep -aE "unresolved|functions \(|Complete" "$OUT/recomp.log" || true
 printf '%s\n' "$MADE_FROM" > "$STAMP"
 effects || exit 1
-echo "==> done. Now: cmake --build build --config Release"
+echo "==> done. Now: python common/tools/build.py"

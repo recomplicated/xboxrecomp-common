@@ -157,10 +157,14 @@ def third_party(listing, cache):
     return files
 
 
-def llvm_mingw(tools_json, cache):
-    """The compiler setup downloads, unpacked once into the cache."""
-    tool = next(t for t in json.loads(tools_json)["tools"] if t["name"] == "llvm-mingw")
-    folder = os.path.join(cache, "llvm-mingw-" + tool["sha256"][:12])
+def tool_folder(tool, cache):
+    return os.path.join(cache, f"{tool['name']}-{tool['sha256'][:12]}")
+
+
+def unpacked_tool(tools_json, name, cache):
+    """A tool setup downloads, unpacked once into the cache."""
+    tool = next(t for t in json.loads(tools_json)["tools"] if t["name"] == name)
+    folder = tool_folder(tool, cache)
     if os.path.isdir(folder):
         return folder
     os.makedirs(cache, exist_ok=True)
@@ -178,8 +182,8 @@ def llvm_mingw(tools_json, cache):
     shutil.rmtree(part, ignore_errors=True)
     with zipfile.ZipFile(archive) as z:
         z.extractall(part)
-    top = os.listdir(part)
-    shutil.move(os.path.join(part, top[0]) if len(top) == 1 else part, folder)
+    top = [os.path.join(part, name) for name in os.listdir(part)]
+    shutil.move(top[0] if len(top) == 1 and os.path.isdir(top[0]) else part, folder)
     shutil.rmtree(part, ignore_errors=True)
     os.remove(archive)
     return folder
@@ -189,7 +193,7 @@ def build_setup(files, cache):
     """setup.exe from the tagged sources. No time stamps and no symbols: the
     same sources give the same bytes."""
     setup = f"source/game/{COMMON}/tools/setup/"
-    tools = os.path.join(llvm_mingw(files[setup + "tools.json"], cache), "bin", "x86_64-w64-mingw32-")
+    tools = os.path.join(unpacked_tool(files[setup + "tools.json"], "llvm-mingw", cache), "bin", "x86_64-w64-mingw32-")
     names = sorted(n[len(setup):] for n in files if n.startswith(setup) and "/" not in n[len(setup):]
                    and n.endswith((".c", ".h", ".rc", ".ico", ".manifest")))
     with tempfile.TemporaryDirectory() as tmp:

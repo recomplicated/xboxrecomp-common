@@ -137,7 +137,7 @@ regenerates.
 | `XR_EXTRACTED_DIR` | `<game>/../extracted` | unpacked discs |
 | `XR_VULKAN_INCLUDE_DIR` | `<game>/../deps/vulkan/include` | Vulkan headers |
 | `XBOXRECOMP_IMGUI` | `<game>/../deps/imgui` | Dear ImGui |
-| `XR_COMPILE_JOBS` | every logical core (not a cache setting) | `/MP` jobs for the generated sources |
+| `XR_COMPILE_JOBS` | every logical core (not a cache setting) | MSVC only: `/MP` jobs for the generated sources |
 | `XR_ABI_CHECK` | `OFF` | report lifted functions that break the calling convention |
 | `XR_OPTIMIZE_HUGE` | `OFF` | optimize the generated code's huge functions too (MSVC; about 3x the build time) |
 
@@ -171,6 +171,7 @@ with `python -I`.
 | Tool | Does |
 |---|---|
 | `tools/regen.sh` | XBE to generated C (above). |
+| `tools/build.py` | Configures and builds a game with the compiler of its releases, llvm-mingw, at below-normal priority. `--get-tools` downloads it, CMake and Ninja into `../deps`. |
 | `tools/translator-paths.txt` | The toolkit paths the generated C depends on; `regen.sh` and CMake read it. |
 | `tools/pre-push-check.sh` | Pre-push hook: refuses disc images, executables, asset formats, generated C, runtime folders and files over 1 MB. |
 | `tools/missed_prologues.py <xbe> <analysis> <functions.json>` | Function starts the disassembler missed: addresses something points to that begin with a frame prologue. |

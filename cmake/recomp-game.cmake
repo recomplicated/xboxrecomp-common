@@ -51,6 +51,9 @@ function(xr_generated_sources)
         endif()
     else()
         set(_opts -w)
+        if(MINGW)
+            list(APPEND _opts -gline-tables-only)   # full types only for hand-written code
+        endif()
     endif()
     set_source_files_properties(${ARGN} PROPERTIES COMPILE_OPTIONS "${_opts}")
 endfunction()
@@ -111,10 +114,14 @@ endif()
 if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT MSVC)
     add_compile_options(-fms-volatile)      # MSVC's /volatile:ms, x86's default
 endif()
-# MinGW: what the games give MSVC's linker (no ASLR, 16 MB of stack), and the
-# C++ and thread runtimes inside the exe.
+# llvm-mingw, the compiler of the releases and of tools/build.py: what the games
+# give MSVC's linker (no ASLR, 16 MB of stack), and the C++ and thread runtimes
+# inside the exe. Symbols go to a PDB and a .map beside the exe, as MSVC's do:
+# crash reports, tools/hostprof.py, cdb and ETW read them.
 if(MINGW)
     add_link_options(-static -Wl,--disable-dynamicbase -Wl,--stack,16777216)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-g;-gcodeview>")
+    add_link_options(-Wl,--pdb= -Wl,-Xlink=-map)
 endif()
 
 # Vulkan headers only: the loader (vulkan-1.dll) comes with the GPU driver and
