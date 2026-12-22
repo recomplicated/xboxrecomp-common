@@ -47,6 +47,11 @@ addresses: Fourth Degree Burns' `docs/mods.md` (a data mod and two code mods).
   over the same bytes refuses it, logged, with the game left as it was.
 - Make the test value obvious (5x, not 1.2x); tune it once it is seen to
   work.
+- A number worth tuning is a `value` line (code mods only): read it with
+  `xr_mod_value("id", "name")` each time it is used, never once into a static,
+  so the Mods tab's change takes effect. Its help says when that is (at once,
+  from the next race). Keep the id when a mod gains a value: players'
+  settings name it.
 
 ## Testing
 

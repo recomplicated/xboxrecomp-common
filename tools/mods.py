@@ -12,6 +12,13 @@ mod's id (letters, digits, '_'), with:
     patch   data only, one or more: <disc path> <offset> <original> <new>,
             bytes in hex without spaces, both the same length, e.g.
             D:\\Data\\x.bin 0x20FC 00009642 00C05A45
+    value   code only, none or more: a number the player may tune in the game's
+            settings menu (its Mods tab, while the mod is on), kept in
+            settings.ini's [mods] as id.name:
+            <name> <int|float> <game> <mod> <lowest> <highest> | <label> | <help>
+            game: the game's own value; mod: the mod's default; help says what
+            it does and when a change takes effect, e.g.
+            scale float 1 3 1 10 | Distances times | From the next race.
     saves   yes when the mod changes what is written to saves; no by default
     default on for a mod that is on until the player turns it off (a fix most
             players want, such as a widescreen view); off by default
@@ -24,7 +31,7 @@ import os
 import re
 import sys
 
-KEYS = {'name', 'text', 'credit', 'kind', 'patch', 'saves', 'default'}
+KEYS = {'name', 'text', 'credit', 'kind', 'patch', 'value', 'saves', 'default'}
 ID = re.compile(r'^[A-Za-z0-9_]+$')
 MAX_BYTES = 4096        # one patch (the toolkit's PATCH_MAX_BYTES)
 
@@ -61,9 +68,43 @@ def parse_patch(value, where):
     return {'file': path, 'offset': offset, 'original': original, 'new': new}
 
 
+def parse_value(value, where):
+    head, bar, rest = value.partition('|')
+    label, bar2, help_text = rest.partition('|')
+    parts = head.split()
+    if not bar or not bar2 or len(parts) != 6:
+        raise ModsError(f'{where}: value is <name> <int|float> <game> <mod> <lowest> '
+                        '<highest> | <label> | <help>')
+    name, kind = parts[0], parts[1]
+    if not ID.match(name):
+        raise ModsError(f'{where}: a value\'s name is letters, digits and _: {name!r}')
+    if kind not in ('int', 'float'):
+        raise ModsError(f'{where}: a value is int or float, not {kind!r}')
+    numbers = []
+    for text in parts[2:]:
+        try:
+            number = int(text) if kind == 'int' else float(text)
+        except ValueError:
+            raise ModsError(f'{where}: {text!r} is not an {kind}') from None
+        if number != number or number in (float('inf'), float('-inf')):
+            raise ModsError(f'{where}: {text!r} is not a number')
+        numbers.append(number)
+    game, mod, lowest, highest = numbers
+    if not lowest <= highest:
+        raise ModsError(f'{where}: lowest is above highest')
+    for what, number in (('game', game), ('mod', mod)):
+        if not lowest <= number <= highest:
+            raise ModsError(f'{where}: the {what} value is outside lowest..highest')
+    label, help_text = label.strip(), help_text.strip()
+    if not label or not help_text:
+        raise ModsError(f'{where}: a value needs a label and a help text')
+    return {'name': name, 'whole': kind == 'int', 'game': game, 'mod': mod,
+            'lowest': lowest, 'highest': highest, 'label': label, 'help': help_text}
+
+
 def parse(text):
     """The mods, in the file's order: dicts with id, name, text, credit, kind,
-    saves (bool) and patches."""
+    saves (bool), patches and values."""
     mods, mod = [], None
     for number, line in enumerate(text.splitlines(), 1):
         where = f'mods.ini line {number}'
@@ -78,7 +119,7 @@ def parse(text):
                 raise ModsError(f'{where}: an id is letters, digits and _: {ident!r}')
             if any(m['id'].lower() == ident.lower() for m in mods):
                 raise ModsError(f'{where}: {ident} twice')
-            mod = {'id': ident, 'patches': [], 'line': number}
+            mod = {'id': ident, 'patches': [], 'values': [], 'line': number}
             mods.append(mod)
             continue
         if mod is None:
@@ -91,6 +132,11 @@ def parse(text):
             raise ModsError(f'{where}: no tabs in a value')
         if key == 'patch':
             mod['patches'].append(parse_patch(value, where))
+        elif key == 'value':
+            got = parse_value(value, where)
+            if any(v['name'].lower() == got['name'].lower() for v in mod['values']):
+                raise ModsError(f'{where}: value {got["name"]} twice in [{mod["id"]}]')
+            mod['values'].append(got)
         elif key in mod:
             raise ModsError(f'{where}: {key} twice in [{mod["id"]}]')
         else:
@@ -106,6 +152,10 @@ def parse(text):
             raise ModsError(f'{where}: a data mod needs a patch line')
         if mod['kind'] == 'code' and mod['patches']:
             raise ModsError(f'{where}: a code mod has no patch lines')
+        if mod['kind'] == 'data' and mod['values']:
+            raise ModsError(f'{where}: only a code mod has values (its C reads them)')
+        if len(mod['values']) > 16:
+            raise ModsError(f'{where}: more than 16 values (the Mods tab shows 16)')
         saves = mod.get('saves', 'no')
         if saves not in ('yes', 'no'):
             raise ModsError(f'{where}: saves is yes or no')
@@ -147,15 +197,23 @@ def to_c(mods):
                 lines.append(f'    {{ {c_string(p["file"])}, 0x{p["offset"]:X}ull, '
                              f'{len(p["original"])}, m{i}p{j}o, m{i}p{j}n }},')
             lines.append('};')
+        if mod['values']:
+            lines.append(f'static const XrModValue m{i}v[] = {{')
+            for v in mod['values']:
+                numbers = ', '.join(repr(float(v[k])) for k in ('game', 'mod', 'lowest', 'highest'))
+                lines.append(f'    {{ {c_string(v["name"])}, {c_string(v["label"])}, '
+                             f'{c_string(v["help"])}, {int(v["whole"])}, {numbers} }},')
+            lines.append('};')
     lines.append('')
     if mods:
         lines.append('const XrMod xr_mod_table[] = {')
         for i, mod in enumerate(mods):
             patches = f'm{i}p, {len(mod["patches"])}' if mod['patches'] else '0, 0'
+            values = f'm{i}v, {len(mod["values"])}' if mod['values'] else '0, 0'
             lines.append(f'    {{ {c_string(mod["id"])}, {c_string(mod["name"])},')
             lines.append(f'      {c_string(mod["text"])},')
             lines.append(f'      {c_string(mod["credit"])}, {int(mod["kind"] == "code")}, '
-                         f'{int(mod["saves"])}, {int(mod["default"])}, {patches} }},')
+                         f'{int(mod["saves"])}, {int(mod["default"])}, {patches}, {values} }},')
         lines.append('};')
     else:
         lines.append('const XrMod xr_mod_table[1] = { { 0 } };')

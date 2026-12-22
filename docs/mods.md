@@ -48,6 +48,10 @@ does).
   default and one when it affects saves; **Defaults** puts every tick back as
   the game ships it, **All off** unticks them all. Changed only while the game
   is closed, like the other start-up settings; never in game (see Decided).
+- The game's settings menu (Esc) gets a **Mods** tab while any mod is on: each
+  mod that is on, with a number box for each of its values. Typed, or stepped
+  with left and right; its help gives the game's own value, the mod's default,
+  the range and when a change takes effect. Kept in `settings.ini` at once.
 - Setup has no mods step. It builds every code mod into the exe (each as its
   default until switched), so turning a mod on or off never needs a rebuild.
 - The original game is "all mods off". There is no backup or restore, because
@@ -78,6 +82,10 @@ saves  = no
 - `kind = data`: one `patch` line per change: the disc path, the file offset,
   the original bytes, the new bytes (hex, same length). A mod may have
   several.
+- `value = <name> <int|float> <game> <mod> <lowest> <highest> | <label> |
+  <help>`, code mods only, none or more: a number the player may tune in the
+  Mods tab. The game's C reads it with `xr_mod_value("id", "name")` each time
+  it uses it, so a change applies when the code next runs; the help says when.
 - `saves = yes` when a mod changes what is written to saves (scores,
   unlocks); the launcher says so.
 - `default = on` for a mod that is on until the player turns it off: decided
@@ -91,7 +99,9 @@ saves  = no
 
 - `bin\settings.ini` gets a `[mods]` section: `no_traffic_check = on`, or
   `= off`. A mod left out is as its default, so the launcher writes only the
-  mods a player set away from their default.
+  mods a player set away from their default. A value is `id.name = 4`, written
+  only when it differs from the mod's default; one outside its range is
+  logged and the default used.
 - `RECOMP_MODS=no_traffic_check,cheaper_checks` turns those mods on for one run
   and every other off, default-on ones too (`RECOMP_MODS=` for none). Scripted
   runs use `RECOMP_SETTINGS=0`, which reads no `[mods]`: without `RECOMP_MODS`
@@ -202,6 +212,10 @@ only on/off mods as pull requests.
 - Mods are never switchable in game (user, 2026-12-19): only in the
   launcher, taking effect from a start. A switch mid-game would need every
   mod tested at every point it could be flipped.
+- A mod's values are tuned in game, in the settings menu's Mods tab, which
+  lists the mods that are on, values or not (user, 2026-12-21). A plain number
+  box with what the game and the mod use; a value in a data patch stays fixed
+  (Burnout Revenge's boost mod) until it is made a code mod.
 - Mods from other people are welcome as pull requests to the game's
   repository (user, 2026-12-19). Proposed for what a pull request brings:
   the `config/mods.ini` entry with its credit, the modes it was played in

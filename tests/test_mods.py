@@ -18,6 +18,8 @@ name   = No traffic checking in races
 text   = Hitting traffic from behind wrecks you.
 credit = Idea: someone's PS2 patch
 kind   = code
+value  = scale float 1 3 0.5 10 | Distance | Times the game's. From the next race.
+value  = count int 2 4 0 8 | Count | How many.
 
 [cheap]
 name   = Cheaper checks
@@ -48,6 +50,12 @@ class Parse(unittest.TestCase):
         self.assertEqual(first['new'], bytes.fromhex('00C05A45'))
         self.assertEqual(second['offset'], 16)
         self.assertEqual(second['original'], b'\xAB')
+        scale, count = got[0]['values']
+        self.assertEqual(scale, {'name': 'scale', 'whole': False, 'game': 1.0, 'mod': 3.0,
+                                 'lowest': 0.5, 'highest': 10.0, 'label': 'Distance',
+                                 'help': "Times the game's. From the next race."})
+        self.assertTrue(count['whole'])
+        self.assertEqual(got[1]['values'], [])
 
     def test_empty(self):
         self.assertEqual(mods.parse(''), [])
@@ -83,6 +91,27 @@ class Parse(unittest.TestCase):
         bad(r'D:\x.bin 0 0001 01', 'differ in length')
         bad(r'D:\x.bin 0 ' + '00' * 4097 + ' ' + '01' * 4097, 'more than 4096')
 
+    def test_value_refused(self):
+        def bad(value, words, kind='code'):
+            self.refused('[a]\nname=N\ntext=T\ncredit=C\nkind=' + kind + '\nvalue=' + value
+                         + '\n', words)
+        bad('x float 1 3 1 10 Distance', '| <label> | <help>')
+        bad('x float 1 3 1 | L | H', '| <label> | <help>')
+        bad('x-y float 1 3 1 10 | L | H', "value's name")
+        bad('x double 1 3 1 10 | L | H', 'int or float')
+        bad('x int 1 2.5 1 10 | L | H', 'is not an int')
+        bad('x float 1 nan 1 10 | L | H', 'not a number')
+        bad('x float 1 3 10 1 | L | H', 'lowest is above highest')
+        bad('x float 1 30 1 10 | L | H', 'mod value is outside')
+        bad('x float 0 3 1 10 | L | H', 'game value is outside')
+        bad('x float 1 3 1 10 | L |', 'a label and a help')
+        bad('x float 1 3 1 10 | L | H', 'only a code mod', kind='data\npatch=D:\\x 0 00 01')
+        self.refused('[a]\nname=N\ntext=T\ncredit=C\nkind=code\nvalue=x int 1 1 1 1 | L | H\n'
+                     'value=X int 1 1 1 1 | L | H\n', 'value X twice')
+        self.refused('[a]\nname=N\ntext=T\ncredit=C\nkind=code\n'
+                     + ''.join(f'value=v{i} int 1 1 1 1 | L | H\n' for i in range(17)),
+                     'more than 16')
+
 
 class Write(unittest.TestCase):
     def test_c(self):
@@ -91,8 +120,11 @@ class Write(unittest.TestCase):
         self.assertIn('"Two \\"values\\" changed: 100\\\\% sure."', code)
         self.assertIn('"D:\\\\Data\\\\My Files\\\\x.bin", 0x20FCull, 4, m1p0o, m1p0n', code)
         self.assertIn('{ 0x00, 0x00, 0x96, 0x42 }', code)
-        self.assertIn('"Idea: someone\'s PS2 patch", 1, 0, 0, 0, 0 }', code)
-        self.assertIn('"Found again on the Xbox", 0, 1, 1, m1p, 2 }', code)
+        self.assertIn('"Idea: someone\'s PS2 patch", 1, 0, 0, 0, 0, m0v, 2 }', code)
+        self.assertIn('"Found again on the Xbox", 0, 1, 1, m1p, 2, 0, 0 }', code)
+        self.assertIn('{ "scale", "Distance", "Times the game\'s. From the next race.", 0, '
+                      '1.0, 3.0, 0.5, 10.0 }', code)
+        self.assertIn('{ "count", "Count", "How many.", 1, 2.0, 4.0, 0.0, 8.0 }', code)
 
     def test_no_mods(self):
         code = mods.to_c([])
