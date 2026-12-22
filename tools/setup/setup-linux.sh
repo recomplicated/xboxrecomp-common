@@ -56,7 +56,11 @@ add_to_steam() {
         tell "${1%.exe} is ready, and already in your Steam library. Start it from there."
         return
     fi
-    url=$(printf %s "$game" | od -An -v -tx1 | tr -d '\n' | tr ' ' %)
+    # Given the exe alone, Steam shows no icon and "<name>.exe" as the title.
+    entry=$PWD/bin/steam.desktop
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nPath=%s\nIcon=%s\n' \
+        "${1%.exe}" "$game" "$PWD" "$PWD/bin/icon.png" > "$entry"
+    url=$(printf %s "$entry" | od -An -v -tx1 | tr -d '\n' | tr ' ' %)
     touch /tmp/addnonsteamgamefile      # Steam takes the address below only with this file there
     setsid steam "steam://addnonsteamgame/$url" > /dev/null 2>&1 &
     tell "${1%.exe} is now in your Steam library. Start it from there."

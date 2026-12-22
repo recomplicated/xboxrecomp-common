@@ -337,6 +337,9 @@ def main():
     gid = game["id"]
     if not os.path.isfile(os.path.join(args.root, "bin", gid + ".exe")):
         fail(f"the build finished without making bin\\{gid}.exe")
+    if os.environ.get("SETUP_FROM_LINUX"):      # Steam there takes no icon out of an exe
+        subprocess.run([sys.executable, os.path.join(args.game, "common", "tools", "xbe_icon.py"),
+                        os.path.join(disc, "default.xbe"), os.path.join(args.root, "bin", "icon.png")])
     for folder in ("logs", "saves"):
         os.makedirs(os.path.join(args.root, folder), exist_ok=True)
     # Versions 0.1 and 0.2 wrote this to start the game, in a console window.

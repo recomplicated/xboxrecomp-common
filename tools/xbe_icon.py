@@ -1,6 +1,7 @@
-"""Write an XBE's title image ($$XTIMAGE, the picture the dashboard shows) as a Windows icon.
+"""Write an XBE's title image ($$XTIMAGE, the picture the dashboard shows) as a Windows icon,
+or as a PNG in its own size if the name ends in .png.
 
-    python xbe_icon.py <default.xbe> <out.ico>
+    python xbe_icon.py <default.xbe> <out.ico | out.png>
 
 The build runs this from the unpacked disc into the build folder, so the image
 (game data) never enters a repository. Pure Python: XPR0 textures in DXT1,
@@ -133,6 +134,31 @@ def bmp_entry(n, px):
     return hdr + rows + bytes(mask_row * n)   # AND mask unused: alpha decides
 
 
+def crc32(data):
+    c = 0xFFFFFFFF
+    for b in data:
+        c ^= b
+        for _ in range(8):
+            c = c >> 1 ^ (0xEDB88320 if c & 1 else 0)
+    return c ^ 0xFFFFFFFF
+
+
+def png(w, h, px):
+    """Not compressed: the Python setup runs this with has no zlib."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc32(kind + data))
+    rows = b"".join(b"\0" + bytes(v for p in px[y * w:(y + 1) * w] for v in p) for y in range(h))
+    out, a, b = b"\x78\x01", 1, 0
+    for o in range(0, len(rows), 65535):
+        part = rows[o:o + 65535]
+        out += struct.pack("<BHH", o + 65535 >= len(rows), len(part), len(part) ^ 0xFFFF) + part
+    for v in rows:
+        a = (a + v) % 65521
+        b = (b + a) % 65521
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
+            chunk(b"IDAT", out + struct.pack(">I", b << 16 | a)) + chunk(b"IEND", b""))
+
+
 def main():
     args = sys.argv[1:]
     if len(args) != 2:
@@ -143,6 +169,10 @@ def main():
     if x is None:
         sys.exit("no $$XTIMAGE section in " + args[0])
     w, h, px = decode_xpr(x)
+    if args[1].lower().endswith(".png"):
+        with open(args[1], "wb") as f:
+            f.write(png(w, h, px))
+        return
     sizes = [s for s in (128, 64, 48, 32, 16) if s <= min(w, h)]
     entries = [bmp_entry(s, px if s == w == h else scale(w, h, px, s)) for s in sizes]
     out = struct.pack("<HHH", 0, 1, len(entries))
