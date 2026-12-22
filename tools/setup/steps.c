@@ -431,6 +431,31 @@ static DWORD build(const wchar_t *disc)
     return code;
 }
 
+/* Whether a file is an Xbox disc image, before anything is downloaded for it:
+ * the places the toolkit's tools/xiso/xdvdfs.py looks for the disc's mark. */
+static BOOL disc_image(const wchar_t *file)
+{
+    static const LONGLONG kBase[] = { 0, 0xFD90, 0x30600, 0xFD90000, 0x18300000 };
+    static const char kMark[] = "MICROSOFT*XBOX*MEDIA";
+    HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    BOOL found = FALSE;
+    int i;
+
+    if (h == INVALID_HANDLE_VALUE)
+        return FALSE;
+    for (i = 0; i < 5 && !found; i++) {
+        char mark[sizeof kMark - 1];
+        LARGE_INTEGER at;
+        DWORD got;
+
+        at.QuadPart = kBase[i] + 32 * 2048;
+        found = SetFilePointerEx(h, at, NULL, FILE_BEGIN) && ReadFile(h, mark, sizeof mark, &got, NULL) &&
+                got == sizeof mark && !memcmp(mark, kMark, sizeof mark);
+    }
+    CloseHandle(h);
+    return found;
+}
+
 static BOOL prepare(const wchar_t *disc)
 {
     wchar_t file[MAX_PATH], pc[256], total[64];
@@ -442,6 +467,9 @@ static BOOL prepare(const wchar_t *disc)
         return stop(L"choose your disc image (.iso) first.");
     if (*disc && !exists(disc))
         return stop(L"there is no %ls", disc);
+    if (*disc && !(GetFileAttributesW(disc) & FILE_ATTRIBUTE_DIRECTORY) && !disc_image(disc))
+        return stop(L"%ls is not an Xbox disc image. Choose the image (.iso) of your own disc.",
+                    wcsrchr(disc, L'\\') + 1);
     GetSystemDirectoryW(file, MAX_PATH - 16);
     wcscat(file, L"\\vulkan-1.dll");
     if (!exists(file))
