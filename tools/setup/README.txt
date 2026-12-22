@@ -27,12 +27,15 @@ Install
 Linux
   Setup and the game run under Steam's Proton. Support is new and has had
   little testing: please report what you find.
-  1. In Steam, choose Games, Add a Non-Steam Game, and add setup.exe. In its
-     Properties, under Compatibility, choose a Proton version.
-  2. Start it from Steam and install as above. Browse shows your Linux
-     folders on drive Z:.
-  3. Add the exe named after the game to Steam the same way, with the same
-     Proton version, and play from there. No desktop shortcut is made.
+  1. Have Steam, with a Proton version installed (Library, Tools).
+  2. Start setup-linux.sh in this folder. If a text editor opens instead,
+     right-click it and choose to run it, or run it in a terminal.
+  3. Install as above. Browse shows your Linux folders on drive Z:.
+  4. Press Finish: the game is now in your Steam library. Play from there, and
+     update it with the Update button in its window.
+  If the game does not show up in Steam, choose Games, Add a Non-Steam Game,
+  and add the exe named after the game. If Steam will not start it, choose a
+  Proton version in its Properties, under Compatibility.
 
 Playing
   The exe named after the game opens a window with Play, the graphics

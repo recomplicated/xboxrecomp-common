@@ -6,7 +6,7 @@
  * the window then starts the new setup.exe, which rebuilds the game.
  * game-data\, bin\ (settings, shader cache) and saves\ stay.
  *
- * XR_SETUP_LATEST_URL, for tests only: where to read the latest release's
+ * SETUP_LATEST_URL, for tests only: where to read the latest release's
  * JSON instead of api.github.com.
  */
 #include "setup.h"
@@ -301,7 +301,7 @@ DWORD WINAPI check_thread(void *unused)
     int n;
 
     (void)unused;
-    n = GetEnvironmentVariableW(L"XR_SETUP_LATEST_URL", api, 512);
+    n = GetEnvironmentVariableW(L"SETUP_LATEST_URL", api, 512);
     if (n == 0 || n >= 512)
         _snwprintf(api, 512, L"https://api.github.com/repos/%ls/releases/latest", g_repo);
     api[511] = 0;

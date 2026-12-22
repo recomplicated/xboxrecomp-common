@@ -305,6 +305,29 @@ static BOOL find_launcher(void)
     return g_launcher[0] != 0;
 }
 
+/* setup-linux.sh started this: it adds the game to Steam once setup has closed,
+ * and Steam starts it from then on. Not named XR_*: Proton drops those. */
+static BOOL from_linux_script(void)
+{
+    return GetEnvironmentVariableW(L"SETUP_FROM_LINUX", NULL, 0) != 0;
+}
+
+/* Tells setup-linux.sh what to add. */
+static BOOL ask_for_steam(void)
+{
+    wchar_t file[MAX_PATH];
+    char name[MAX_PATH * 3];
+    FILE *f;
+    int ok;
+
+    path(file, L"%lslogs\\add-to-steam", g_root);
+    if (!WideCharToMultiByte(CP_UTF8, 0, wcsrchr(g_launcher, L'\\') + 1, -1, name, sizeof name, NULL, NULL) ||
+        !(f = _wfopen(file, L"wb")))
+        return FALSE;
+    ok = fputs(name, f) >= 0;
+    return fclose(f) == 0 && ok;
+}
+
 /* A desktop shortcut to the launcher, named after it. */
 static BOOL make_shortcut(void)
 {
@@ -347,11 +370,14 @@ static void finished(DWORD code)
     FlashWindowEx(&flash);
     if (code == 0 && find_launcher()) {
         g_ready = TRUE;
-        if (SendMessageW(g_shortcut, BM_GETCHECK, 0, 0) == BST_CHECKED && !make_shortcut()) {
-            static const wchar_t note[] = L"\r\nCould not make the desktop shortcut.\r\n";
+        if (SendMessageW(g_shortcut, BM_GETCHECK, 0, 0) == BST_CHECKED &&
+            !(from_linux_script() ? ask_for_steam() : make_shortcut())) {
+            const wchar_t *note = from_linux_script() ? L"\r\nCould not ask for the game to be added to Steam.\r\n"
+                                                      : L"\r\nCould not make the desktop shortcut.\r\n";
             append(note, (int)wcslen(note));
         }
-        _snwprintf(text, 400, L"%ls is ready.", g_name);
+        _snwprintf(text, 400, from_linux_script() ? L"%ls is ready. Press Finish, then play from Steam."
+                                                  : L"%ls is ready.", g_name);
         text[399] = 0;
         set_status(text);
         ShowWindow(g_install, SW_HIDE);
@@ -488,6 +514,10 @@ static void checked(enum checked result)
 
 static void play(void)
 {
+    if (from_linux_script()) {      /* what this Proton holds goes away with setup */
+        DestroyWindow(g_win);
+        return;
+    }
     /* The launcher's window, where the settings can be chosen before the first start
      * prepares the shaders for them. */
     if ((INT_PTR)ShellExecuteW(g_win, NULL, g_launcher, NULL, g_root, SW_SHOWNORMAL) > 32)
@@ -517,8 +547,8 @@ static void create_controls(void)
     g_disc = control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE, ID_DISC);
     g_browse = control(L"BUTTON", L"Browse\u2026", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_BROWSE);
     g_hint = control(L"STATIC", L"You can also drag it onto this window.", SS_LEFT, 0, ID_HINT);
-    g_shortcut = control(L"BUTTON", L"Make a desktop shortcut to the game", WS_TABSTOP | BS_AUTOCHECKBOX, 0, ID_SHORTCUT);
-    if (wine_version())     /* it would go to a desktop inside Wine's folder, never seen */
+    g_shortcut = control(L"BUTTON", from_linux_script() ? L"Add the game to Steam" : L"Make a desktop shortcut to the game", WS_TABSTOP | BS_AUTOCHECKBOX, 0, ID_SHORTCUT);
+    if (wine_version() && !from_linux_script())     /* it would go to a desktop inside Wine's folder, never seen */
         ShowWindow(g_shortcut, SW_HIDE);
     else
         SendMessageW(g_shortcut, BM_SETCHECK, BST_CHECKED, 0);
@@ -527,7 +557,7 @@ static void create_controls(void)
     SendMessageW(g_output, EM_SETLIMITTEXT, 0, 0);
     g_status = control(L"STATIC", L"", SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, ID_STATUS);
     g_install = control(L"BUTTON", L"Install", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_INSTALL);
-    g_play = control(L"BUTTON", L"Continue", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_PLAY);
+    g_play = control(L"BUTTON", from_linux_script() ? L"Finish" : L"Continue", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_PLAY);
     ShowWindow(g_play, SW_HIDE);
     g_close = control(L"BUTTON", L"Close", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_CLOSE);
     _snwprintf(intro, 1024,
@@ -641,8 +671,10 @@ static void carry_on(DWORD old_process, const wchar_t *old_version)
     delete_tree(work);
     SetWindowTextW(g_output, L"");
     say(L"Updated from version %ls to %ls.\n\n", old_version, g_version);
-    /* The first install made one if the player wanted it: never a new one. */
-    SendMessageW(g_shortcut, BM_SETCHECK, BST_UNCHECKED, 0);
+    /* The first install made one if the player wanted it: never a new one. The
+     * script looks for the game in Steam before it adds it. */
+    if (!from_linux_script())
+        SendMessageW(g_shortcut, BM_SETCHECK, BST_UNCHECKED, 0);
     _snwprintf(xbe, MAX_PATH, L"%lsgame-data\\default.xbe", g_root);
     xbe[MAX_PATH - 1] = 0;
     if (exists(xbe))

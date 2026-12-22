@@ -41,6 +41,7 @@ def game(tmp_path, monkeypatch):
     pin = commit(toolkit, {'t.c': 'toolkit\n'})
     commit(game / 'common', {'tools/setup/setup.c': 'setup\n',
                              'tools/setup/tools.json': '{}\n', 'tools/setup/third-party.txt': '# none\n',
+                             'tools/setup/setup-linux.sh': '#!/bin/bash\n',
                              'tools/setup/README.txt': '{name} {version} {id}\n'})
     commit(game, {'TOOLKIT_COMMIT': pin + '\n', '.gitignore': 'dist/\nsaves/\n',
                   'config/setup.json': json.dumps({'name': 'A Game', 'id': 'ag', 'release': 'agame'})})
@@ -71,7 +72,8 @@ def test_zip_holds_the_tagged_files_only(game):
         'source/game/.gitignore', 'source/game/TOOLKIT_COMMIT', 'source/game/config/setup.json',
         'source/game/common/tools/setup/setup.c',
         'source/game/common/tools/setup/tools.json', 'source/game/common/tools/setup/README.txt',
-        'source/game/common/tools/setup/third-party.txt'}
+        'source/game/common/tools/setup/third-party.txt',
+        'source/game/common/tools/setup/setup-linux.sh', 'setup-linux.sh'}
     assert files['setup.exe'] == b'exe of setup\n'
     assert files['README.txt'] == b'A Game 0.1 ag\r\n'
     assert b'changed' not in files['source/game/TOOLKIT_COMMIT']

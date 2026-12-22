@@ -294,7 +294,7 @@ def make_zip(release):
                 elif not m.isdir():
                     fail(f"{repo}: {m.name} is not a plain file")
     setup = "source/game/common/tools/setup/"
-    for name in ("setup.c", "tools.json", "README.txt", "third-party.txt"):
+    for name in ("setup.c", "tools.json", "README.txt", "third-party.txt", "setup-linux.sh"):
         if setup + name not in files:
             fail(f"the tagged {COMMON}/ has no tools/setup/{name}")
     game = release.repos["game"][0]
@@ -309,6 +309,7 @@ def make_zip(release):
     for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"])):
         readme = readme.replace("{" + key + "}", value)
     files["README.txt"] = readme.replace("\r\n", "\n").replace("\n", "\r\n").encode()
+    files["setup-linux.sh"] = files[setup + "setup-linux.sh"]
     files["VERSION"] = (f"{about['release']} {release.version}\n" + "".join(
         f"{release.repos[p][2]} {c}\n" for p, c in commits.items())).encode()
 
@@ -320,7 +321,8 @@ def make_zip(release):
         for name in sorted(files):
             info = zipfile.ZipInfo(name, when)
             info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
+            info.create_system = 3      # Unix, or the modes are not looked at
+            info.external_attr = (0o755 if name == "setup-linux.sh" else 0o644) << 16
             z.writestr(info, files[name], compresslevel=9)
     return about, f"{about['release']}-{release.version}.zip", out.getvalue(), files["VERSION"].decode()
 

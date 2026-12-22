@@ -1,0 +1,96 @@
+#!/bin/bash
+# Installs the game on Linux: runs setup.exe, in this folder, with the Proton
+# that Steam has (or umu-launcher's), then adds the finished game to Steam.
+# setup.exe itself never has to be in the Steam library.
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+mkdir -p logs
+log=$PWD/logs/setup-linux.log
+marker=$PWD/logs/add-to-steam          # setup.exe writes the game's file name here
+exec > >(tee "$log") 2>&1
+
+# Started with a double click, there is no terminal to read.
+tell() {
+    echo "$1"
+    if [ -t 0 ]; then return; fi
+    if command -v kdialog; then kdialog --title Setup --msgbox "$1"
+    elif command -v zenity; then zenity --info --title Setup --no-markup --text "$1"
+    elif command -v notify-send; then notify-send Setup "$1"
+    fi > /dev/null 2>&1
+}
+
+for steam in "$HOME/.steam/root" "$HOME/.local/share/Steam" ""; do
+    [ -d "$steam/steamapps" ] && break
+done
+
+# Steam's library folders, one a line.
+libraries() {
+    [ -n "$steam" ] || return
+    echo "$steam"
+    sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"$/\1/p' "$steam/steamapps/libraryfolders.vdf" 2> /dev/null
+}
+
+# The newest numbered Proton, or else the experimental one.
+find_proton() {
+    libraries | while read -r l; do
+        for p in "$l/steamapps/common/Proton "*; do
+            [ -f "$p/proton" ] || continue
+            case ${p##*/} in "Proton "[0-9]*) echo "1 ${p##*/}|$p" ;; *) echo "0 ${p##*/}|$p" ;; esac
+        done
+    done | sort -V | tail -n 1 | cut -d '|' -f 2-
+}
+
+# The container a Proton asks for in its toolmanifest.vdf.
+find_runtime() {
+    id=$(sed -n 's/.*"require_tool_appid"[[:space:]]*"\([0-9]*\)".*/\1/p' "$1/toolmanifest.vdf")
+    libraries | while read -r l; do
+        dir=$(sed -n 's/.*"installdir"[[:space:]]*"\(.*\)"/\1/p' "$l/steamapps/appmanifest_$id.acf" 2> /dev/null)
+        [ -n "$dir" ] && [ -x "$l/steamapps/common/$dir/_v2-entry-point" ] || continue
+        echo "$l/steamapps/common/$dir/_v2-entry-point"
+        break
+    done
+}
+
+add_to_steam() {
+    game=$PWD/$1
+    if grep -qsF "$game" "$steam"/userdata/*/config/shortcuts.vdf; then
+        tell "${1%.exe} is ready, and already in your Steam library. Start it from there."
+        return
+    fi
+    url=$(printf %s "$game" | od -An -v -tx1 | tr -d '\n' | tr ' ' %)
+    touch /tmp/addnonsteamgamefile      # Steam takes the address below only with this file there
+    setsid steam "steam://addnonsteamgame/$url" > /dev/null 2>&1 &
+    tell "${1%.exe} is now in your Steam library. Start it from there."
+}
+
+rm -f "$marker"
+prefix=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/xbox-setup.XXXXXX") || exit 1
+trap 'rm -rf "$prefix"' EXIT           # Proton's own files, only for this run of setup
+export SETUP_FROM_LINUX=1
+proton=$(find_proton)
+command -v notify-send > /dev/null && notify-send Setup "Setup is starting: its window opens in a moment."
+if [ -n "$proton" ]; then
+    runtime=$(find_runtime "$proton")
+    echo "with $proton, in ${runtime:-no container}"
+    export STEAM_COMPAT_DATA_PATH=$prefix STEAM_COMPAT_CLIENT_INSTALL_PATH=$steam SteamAppId=0 SteamGameId=0
+    ${runtime:+"$runtime" --verb=waitforexitandrun --} "$proton/proton" waitforexitandrun "$PWD/setup.exe"
+elif command -v umu-run > /dev/null; then
+    echo "with umu-run"
+    WINEPREFIX=$prefix GAMEID=umu-default umu-run "$PWD/setup.exe"
+else
+    tell "Setup needs Proton. In Steam, find Proton under Library, Tools and install it, then start this again."
+    exit 1
+fi
+code=$?
+echo "setup.exe ended, exit $code"
+
+if [ -s "$marker" ]; then
+    exe=$(cat "$marker")
+    rm -f "$marker"
+    if [ -n "$steam" ] && command -v steam > /dev/null; then
+        add_to_steam "$exe"
+    else
+        tell "The game is ready. To play, add this file to Steam: $PWD/$exe"
+    fi
+elif [ ! -f logs/setup.log ]; then
+    tell "Setup did not start. See $log"
+fi
