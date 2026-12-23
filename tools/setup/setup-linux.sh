@@ -121,6 +121,6 @@ if [ -s "$marker" ]; then
     else
         tell "The game is ready. To play, add this file to Steam: $PWD/$exe"
     fi
-elif [ ! -f logs/setup.log ]; then
+elif [ "$code" != 0 ] && [ ! -f logs/setup.log ]; then
     tell "Setup did not start. See $log"
 fi
