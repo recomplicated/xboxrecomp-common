@@ -18,7 +18,8 @@ tell() {
     fi > /dev/null 2>&1
 }
 
-for steam in "$HOME/.steam/root" "$HOME/.local/share/Steam" ""; do
+flatpak=$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam
+for steam in "$HOME/.steam/root" "$HOME/.local/share/Steam" "$flatpak" ""; do
     [ -d "$steam/steamapps" ] && break
 done
 
@@ -50,10 +51,28 @@ find_runtime() {
     done
 }
 
+# Steam as a Flatpak sees no folder it was not given, and whether to give it one
+# is the player's choice.
+flatpak_steps() {
+    tell "${1%.exe} is ready. Your Steam is the Flatpak version, so two steps are left:
+
+1. Let Steam open the game's folder. Run this in a terminal, then restart Steam:
+flatpak override --user --filesystem=\"$PWD\" com.valvesoftware.Steam
+
+2. In Steam, choose Games, Add a Non-Steam Game, and add:
+$PWD/$1
+
+These steps are also in $log"
+}
+
 add_to_steam() {
     game=$PWD/$1
     if grep -qsF "$game" "$steam"/userdata/*/config/shortcuts.vdf; then
         tell "${1%.exe} is ready, and already in your Steam library. Start it from there."
+        return
+    fi
+    if [ "$steam" = "$flatpak" ]; then
+        flatpak_steps "$1"
         return
     fi
     # Given the exe alone, Steam shows no icon and "<name>.exe" as the title.
@@ -76,7 +95,14 @@ if [ -n "$proton" ]; then
     runtime=$(find_runtime "$proton")
     echo "with $proton, in ${runtime:-no container}"
     export STEAM_COMPAT_DATA_PATH=$prefix STEAM_COMPAT_CLIENT_INSTALL_PATH=$steam SteamAppId=0 SteamGameId=0
-    ${runtime:+"$runtime" --verb=waitforexitandrun --} "$proton/proton" waitforexitandrun "$PWD/setup.exe"
+    with_proton() { ${runtime:+"$runtime" --verb=waitforexitandrun --} "$proton/proton" "$@"; }
+    if [ "$steam" = "$flatpak" ]; then
+        # Proton's usual way starts its steam.exe first, which needs ~/.steam: such a
+        # Steam has none. The first command only makes the prefix.
+        with_proton getcompatpath "$PWD" && with_proton runinprefix "$PWD/setup.exe"
+    else
+        with_proton waitforexitandrun "$PWD/setup.exe"
+    fi
 elif command -v umu-run > /dev/null; then
     echo "with umu-run"
     WINEPREFIX=$prefix GAMEID=umu-default umu-run "$PWD/setup.exe"
@@ -90,7 +116,7 @@ echo "setup.exe ended, exit $code"
 if [ -s "$marker" ]; then
     exe=$(cat "$marker")
     rm -f "$marker"
-    if [ -n "$steam" ] && command -v steam > /dev/null; then
+    if [ "$steam" = "$flatpak" ] || { [ -n "$steam" ] && command -v steam > /dev/null; }; then
         add_to_steam "$exe"
     else
         tell "The game is ready. To play, add this file to Steam: $PWD/$exe"

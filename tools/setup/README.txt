@@ -36,6 +36,8 @@ Linux
   If the game does not show up in Steam, choose Games, Add a Non-Steam Game,
   and add the exe named after the game. If Steam will not start it, choose a
   Proton version in its Properties, under Compatibility.
+  With the Flatpak version of Steam, setup ends with two steps to do yourself:
+  let Steam open the game's folder, and add the game to Steam.
 
 Playing
   The exe named after the game opens a window with Play, the graphics
