@@ -71,7 +71,7 @@ Every option: the toolkit's `docs/technical/nv2a-replay.md`, or
 `git log --all -S` in the toolkit: per-frame output was written twice on
 side branches before it was integrated.
 
-- F8 (or the settings menu (Esc), Advanced, Frame capture) saves `bin/capture-<n>.nvcap`;
+- F8, with Frame capture on in the developer options (F1, Frames), saves `bin/capture-<n>.nvcap`;
   the menu sets how many frames and one in how many. Game data.
 - Build the replay from the toolkit commit the game pins (`tests/nv2a_capture`,
   target `nv2a-replay`): an older one stops at `bad record N`.

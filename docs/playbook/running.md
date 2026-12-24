@@ -77,7 +77,7 @@ Part of the [recompilation playbook](README.md).
 - What the window gets: `RECOMP_NV2A_VK_PRESENT_DUMP=<prefix>` writes
   every 120th picture to `<prefix>NNNN.bmp`.
 - A frame's commands: F8 in the window captures a frame to
-  `bin/capture-<n>.nvcap` (the settings menu, Esc, sets what a capture covers), and the
+  `bin/capture-<n>.nvcap` (the developer options, F1, Frames, turn it on and set what a capture covers), and the
   toolkit's `nv2a-replay` draws it again offline, on Vulkan or the software
   executor ([debug-rendering.md](debug-rendering.md#replaying-a-capture)).
   To find an effect's draws,
