@@ -241,6 +241,33 @@ function(_xr_launcher)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _xr_launcher)
 
+# ── The game's textures made sharper ahead of playing ──────────
+# xr_textures(<game target> <source>...): <target>-textures.exe beside the game, with
+# upscale.bin, the network it runs. The source knows where the textures are in the game's
+# files (the toolkit's tools/texture_upscale/prebuild.h). The launcher runs it. A release
+# has the network in source/realesrgan (tools/release.py makes it); without the file there
+# is no program, and the launcher has no Textures tab.
+set(XR_UPSCALE_NETWORK "${XR_GAME_ROOT}/../deps/realesrgan/upscale.bin" CACHE FILEPATH
+    "The network for <game>-textures.exe (the toolkit's tools/texture_upscale/weights.py)")
+function(xr_textures target)
+    if(NOT WIN32 OR NOT EXISTS "${XR_UPSCALE_NETWORK}")
+        message(STATUS "No ${XR_UPSCALE_NETWORK}: ${target}-textures is not built")
+        return()
+    endif()
+    set(VULKAN_HEADERS "${XR_VULKAN_INCLUDE_DIR}" CACHE PATH "Vulkan's headers" FORCE)
+    add_subdirectory("${XBOXRECOMP_DIR}/tools/texture_upscale" "${CMAKE_BINARY_DIR}/texture_upscale")
+    add_executable(${target}-textures ${ARGN})
+    target_link_libraries(${target}-textures PRIVATE texture_prebuild)
+    get_target_property(_bin ${target} RUNTIME_OUTPUT_DIRECTORY)
+    set_target_properties(${target}-textures PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY         "${_bin}"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${_bin}"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG   "${_bin}")
+    add_custom_command(TARGET ${target}-textures POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${XR_UPSCALE_NETWORK}" "${_bin}/upscale.bin"
+        VERBATIM)
+endfunction()
+
 # ── A windowed program: Windows opens no console for it ────────
 # main() stays the entry point; it calls xr_log_open() (src/xr_host.h) first,
 # or everything printed is lost. The game's exe: it also gets the title icon.

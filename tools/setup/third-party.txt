@@ -22,6 +22,11 @@ bbe60245d0f6f054782782b4de390193837e569c include/vulkan/vk_platform.h
 f13e7c847cf2fc366539f8b1fd949aa0124a02e8 include/vulkan/vulkan_core.h
 0750692779d74e5d77a0ce77fbce6b39d6dd23ac include/vulkan/vulkan_win32.h
 
+# Only in the release of a game with xr_textures(), with upscale.bin beside it
+# (tools/release.py, build_network).
+realesrgan xinntao/Real-ESRGAN 685d429c81888252bdb10f56c7754baededc3823     # v0.2.5.0
+552a1eeaf01f4e7077013ed3496600c608f35202 LICENSE
+
 imgui ocornut/imgui c1aaac65e896a45f81f47a4d68f9959e0f86c859     # v1.93.0
 d5ba3155f0f438ba765551a5e2419bf3eaa8be64 LICENSE.txt
 7017a6fd17f789425f009626ffb064ad9f8c76c8 backends/imgui_impl_vulkan.cpp

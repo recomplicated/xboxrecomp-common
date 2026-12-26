@@ -16,6 +16,9 @@ The game repository describes itself in config/setup.json:
     release     the release zip's name (tools/release.py)
     xbe_sha256  default.xbe's hash on the disc the port is made for
     disk_gb     free space a first setup needs, in whole GB
+    textures    for a game with xr_textures() (cmake/recomp-game.cmake), what the
+                launcher says of them: "mb" (millions of bytes) on the disk, "time" to make them, in
+                that order
     reference   rough times on one PC, so a player knows what to expect: the
                 PC, the total without the downloads, and the longer steps (by
                 a tool's name or a log's). Round them up.
@@ -298,6 +301,7 @@ def compile_game(args, game, logs):
         define("XR_LAUNCHER_FOR", game["id"]),
         define("XR_VULKAN_INCLUDE_DIR", os.path.join(source, "vulkan", "include")),
         define("XBOXRECOMP_IMGUI", os.path.join(source, "imgui")),
+        define("XR_UPSCALE_NETWORK", os.path.join(source, "realesrgan", "upscale.bin")),
     ], os.path.join(logs, "configure.log"))
     jobs = compile_jobs()
     run(f"compiling, {jobs} files at a time",

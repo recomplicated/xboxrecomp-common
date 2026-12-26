@@ -212,6 +212,39 @@ def build_setup(files, cache):
             return f.read()
 
 
+# Real-ESRGAN's small network in its weak denoise version, for a game with xr_textures().
+NETWORK = {"url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-wdn-x4v3.pth",
+           "sha256": "1641f8c4464b9f097c9fdda5589273713f67cf59f3d909e0bd688f0cee269dca"}
+
+
+def build_network(files, cache):
+    """upscale.bin from the network's own file, by the tagged toolkit's weights.py."""
+    script = "source/xboxrecomp/tools/texture_upscale/weights.py"
+    if script not in files:
+        fail(f"the game has textures to make, but the tagged toolkit has no {script[len('source/xboxrecomp/'):]}")
+    saved = os.path.join(cache, NETWORK["sha256"])
+    if not os.path.isfile(saved):
+        print(f"downloading {NETWORK['url'].rsplit('/', 1)[1]}")
+        os.makedirs(cache, exist_ok=True)
+        urllib.request.urlretrieve(NETWORK["url"], saved + ".part")
+        os.replace(saved + ".part", saved)
+    with open(saved, "rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != NETWORK["sha256"]:
+            f.close()
+            os.remove(saved)
+            fail(f"{NETWORK['url']} is not the expected file: try again")
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "weights.py"), "wb") as f:
+            f.write(files[script])
+        out = os.path.join(tmp, "upscale.bin")
+        r = subprocess.run([sys.executable, "-I", os.path.join(tmp, "weights.py"), saved, out],
+                           capture_output=True, text=True)
+        if r.returncode:
+            fail(f"weights.py:\n{r.stdout}{r.stderr}")
+        with open(out, "rb") as f:
+            return f.read()
+
+
 def build_programs(files):
     """source/xbtools/: PROGRAMS from the tagged toolkit, and the licences of
     what is linked into them. The C library is linked in, so a player's PC needs
@@ -303,9 +336,16 @@ def make_zip(release):
         files["source/" + name] = data
 
     about = json.loads(files["source/game/config/setup.json"])
+    if b"xr_textures(" in files.get("source/game/CMakeLists.txt", b""):
+        files["source/realesrgan/upscale.bin"] = build_network(files, os.path.join(game, "dist", "cache"))
+    else:
+        files = {name: data for name, data in files.items() if not name.startswith("source/realesrgan/")}
     files["setup.exe"] = build_setup(files, os.path.join(game, "dist", "cache"))
     files.update(build_programs(files))
     readme = files[setup + "README.txt"].decode()
+    readme = readme.replace("{textures}", "" if "source/realesrgan/upscale.bin" not in files else (
+        "  Its Textures tab can draw the game's textures again, sharper, before you play\n"
+        "  (experimental): it says how long that takes and how much disk space.\n"))
     for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"])):
         readme = readme.replace("{" + key + "}", value)
     files["README.txt"] = readme.replace("\r\n", "\n").replace("\n", "\r\n").encode()
