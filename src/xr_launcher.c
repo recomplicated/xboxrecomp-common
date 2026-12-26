@@ -12,6 +12,11 @@
  * answer; the Mods tab is there only when it has any; docs/mods.md).
  * Nothing is changed while the game runs.
  *
+ * A game that has bin\<game>-textures.exe (xr_textures() in cmake/recomp-game.cmake)
+ * gets a Textures tab: it runs that program, which makes the sharper textures in
+ * bin\upscaled, shows its lines, and counts the files there. Ended at any time, the
+ * program goes on from there the next time.
+ *
  * With arguments it starts the game at once and passes them on (--play alone:
  * none), as before it had a window.
  */
@@ -40,10 +45,13 @@
 enum {
     ID_UPDATE = 100, ID_TABS, ID_PLAY, ID_CLOSE, ID_DEFAULTS, ID_KEYBOARD, ID_SOUND, ID_RUMBLE,
     ID_OPEN_SAVES, ID_COPY_SAVES, ID_BACKUPS, ID_RESTORE, ID_OPEN_BACKUPS, ID_LOGS, ID_REPORT,
-    ID_README, ID_CACHE, ID_PAGE, ID_MODS, ID_MODS_OFF, ID_MODS_DEFAULTS, ID_ROW = 200
+    ID_README, ID_CACHE, ID_PAGE, ID_MODS, ID_MODS_OFF, ID_MODS_DEFAULTS, ID_TEX_MAKE, ID_TEX_DELETE,
+    ID_TEX_USE, ID_ROW = 200
 };
-enum { PAGE_GRAPHICS, PAGE_CONTROLS, PAGE_MODS, PAGE_SAVES, PAGE_HELP, PAGES };
+enum { PAGE_GRAPHICS, PAGE_TEXTURES, PAGE_CONTROLS, PAGE_MODS, PAGE_SAVES, PAGE_HELP, PAGES };
 #define WM_APP_LATEST (WM_APP + 1)      /* lParam: the newer version's number, malloc'd */
+#define WM_APP_TEX_LINE (WM_APP + 2)    /* lParam: a line of the textures' program, malloc'd */
+#define WM_APP_TEX_END (WM_APP + 3)     /* wParam: its exit code */
 #define TIMER_RUNNING 1
 
 /* ---- the folder ---- */
@@ -53,6 +61,10 @@ static wchar_t g_exe[MAX_PATH];         /* bin\<game>.exe */
 static wchar_t g_name[256] = L"The game";
 static wchar_t g_release[64], g_version[64], g_repo[256];
 static char g_release8[64];
+static wchar_t g_texexe[MAX_PATH];      /* bin\<game>-textures.exe, or empty: it has none */
+static wchar_t g_tex_time[128];         /* how long that takes, from config\setup.json */
+static int g_tex_mb;                    /* and the disk space */
+static char g_tex_version[17];          /* of the sets it makes; empty: it did not say */
 
 static void path(wchar_t *out, const wchar_t *format, ...)
 {
@@ -95,10 +107,10 @@ static void widen(const char *s, wchar_t *out, int n)
     out[n - 1] = 0;
 }
 
-/* The game holds its exe open while it runs. */
-static BOOL game_running(void)
+/* A program holds its exe open while it runs. */
+static BOOL runs(const wchar_t *exe)
 {
-    HANDLE f = CreateFileW(g_exe, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+    HANDLE f = CreateFileW(exe, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
                            OPEN_EXISTING, 0, NULL);
 
     if (f != INVALID_HANDLE_VALUE) {
@@ -107,6 +119,8 @@ static BOOL game_running(void)
     }
     return GetLastError() == ERROR_SHARING_VIOLATION;
 }
+
+static BOOL game_running(void) { return runs(g_exe); }
 
 /* ---- bin\settings.ini ---- */
 
@@ -539,6 +553,7 @@ static HWND g_win, g_tabs, g_about, g_update, g_status, g_play, g_tip, g_default
 static HWND g_keyboard, g_keylist, g_switch[SWITCHES], g_saves_text, g_backups, g_restore;
 static HWND g_modlist, g_mod_text, g_mods_off, g_mods_defaults;
 static int g_tab_page[PAGES], g_tab_count;   /* the page of each tab shown */
+static HWND g_tex_state, g_tex_bar, g_tex_make, g_tex_delete, g_tex_use;
 static BOOL g_mods_filling;                 /* the list's checks set from the file, not clicked */
 static HFONT g_font, g_big;
 static UINT g_dpi = 96;
@@ -799,6 +814,341 @@ static void saves_refresh(void)
     EnableWindow(g_restore, !g_running && SendMessageW(g_backups, LB_GETCURSEL, 0, 0) >= 0);
 }
 
+/* ---- sharper textures ---- */
+
+static struct {
+    HANDLE job, process;                /* while they are being made */
+    BOOL cancelled;
+    unsigned have, total;               /* files there, of how many the game has (0: not known) */
+    BOOL old;                           /* all there, but not of g_tex_version */
+    unsigned long long bytes;
+    unsigned kept;                      /* there before this run */
+    wchar_t last[300];                  /* the program's last line */
+} g_tex;
+
+/* What sets the program makes: "version <16 hex digits>". */
+static void textures_version(void)
+{
+    char *text = g_texexe[0] ? output_of(g_texexe, L"--version", 5000) : NULL;
+
+    if (!text || sscanf(text, "version %16[0-9a-f]", g_tex_version) != 1)
+        g_tex_version[0] = 0;
+    free(text);
+}
+
+/* What is in bin\\upscaled. */
+static void textures_count(void)
+{
+    char version[17] = "";
+    wchar_t name[MAX_PATH];
+    WIN32_FIND_DATAW f;
+    char *text;
+    HANDLE h;
+
+    g_tex.have = g_tex.total = 0;
+    g_tex.bytes = 0;
+    path(name, L"%lsbin\\upscaled\\*.xup", g_root);
+    if ((h = FindFirstFileW(name, &f)) != INVALID_HANDLE_VALUE) {
+        do {
+            const size_t n = wcslen(f.cFileName);
+
+            if (n != 20 || _wcsicmp(f.cFileName + 16, L".xup"))
+                continue;
+            g_tex.have++;
+            g_tex.bytes += (unsigned long long)f.nFileSizeHigh << 32 | f.nFileSizeLow;
+        } while (FindNextFileW(h, &f));
+        FindClose(h);
+    }
+    path(name, L"%lsbin\\upscaled\\set.txt", g_root);
+    if ((text = read_file(name, NULL))) {
+        if (sscanf(text, "%u textures version %16[0-9a-f]", &g_tex.total, version) < 1)
+            g_tex.total = 0;
+        free(text);
+    }
+    g_tex.old = g_tex.total && g_tex.have >= g_tex.total && g_tex_version[0]
+             && strcmp(version, g_tex_version);
+}
+
+/* All there, and as this version makes them. */
+static BOOL textures_whole(void) { return g_tex.total && g_tex.have >= g_tex.total && !g_tex.old; }
+
+/* The line beside Play, when nothing else is to be said there. */
+static void textures_note(void)
+{
+    if (!g_running && !g_tex.process)
+        SetWindowTextW(g_status, g_tex.old && SendMessageW(g_tex_use, BM_GETCHECK, 0, 0) == BST_CHECKED
+                                     ? L"The sharper textures are out of date: see Textures." : L"");
+}
+
+static void textures_enable(void)
+{
+    const BOOL free_to = !g_running && !g_tex.process;
+
+    if (!g_texexe[0])
+        return;
+    EnableWindow(g_tex_make, g_tex.process || (free_to && !textures_whole()));
+    EnableWindow(g_tex_delete, free_to && g_tex.have);
+    EnableWindow(g_tex_use, free_to && g_tex.have);
+    EnableWindow(g_play, free_to);
+}
+
+/* As the files are now. */
+static void textures_refresh(void)
+{
+    wchar_t text[256];
+    struct settings s;
+    const char *v;
+
+    if (!g_texexe[0] || g_tex.process)
+        return;
+    textures_count();
+    if (!g_tex.have)
+        _snwprintf(text, 256, L"None made yet.");
+    else if (textures_whole())
+        _snwprintf(text, 256, L"Ready: %u textures, %.1f GB.", g_tex.have, g_tex.bytes / 1e9);
+    else if (g_tex.old)
+        _snwprintf(text, 256, L"Out of date: %u textures from an earlier version. They still work.", g_tex.have);
+    else if (g_tex.total)
+        _snwprintf(text, 256, L"Not finished: %u of %u textures, %.1f GB. Make goes on from there.",
+                   g_tex.have, g_tex.total, g_tex.bytes / 1e9);
+    else
+        _snwprintf(text, 256, L"%u textures, %.1f GB, perhaps not all. Make finds out.", g_tex.have,
+                   g_tex.bytes / 1e9);
+    text[255] = 0;
+    SetWindowTextW(g_tex_state, text);
+    SetWindowTextW(g_tex_make, g_tex.old ? L"Update" : g_tex.have && !textures_whole() ? L"Go on" : L"Make");
+    SendMessageW(g_tex_bar, PBM_SETRANGE32, 0, g_tex.total ? g_tex.total : 1);
+    SendMessageW(g_tex_bar, PBM_SETPOS, g_tex.total ? g_tex.have : 0, 0);
+    settings_read(&s);
+    v = xr_ini_get(&s.ini, "video", "texture_upscale");
+    SendMessageW(g_tex_use, BM_SETCHECK, v && !strcmp(v, "on") ? BST_CHECKED : BST_UNCHECKED, 0);
+    xr_ini_free(&s.ini);
+    textures_enable();
+    textures_note();
+}
+
+/* Whether the game draws them. */
+static void textures_use(BOOL on)
+{
+    struct settings s;
+
+    settings_read(&s);
+    if (!xr_ini_has(&s.ini, "video")) {     /* the first in it: with what the game writes then */
+        int i;
+        for (i = 0; i < g_rows; i++)
+            if (g_row[i].first)
+                xr_ini_set(&s.ini, "video", g_row[i].name, g_row[i].def);
+    }
+    xr_ini_set(&s.ini, "video", "texture_upscale", on ? "on" : NULL);
+    if (!settings_write(&s))
+        MessageBoxW(g_win, L"Could not save the settings in bin\\settings.ini.", g_name,
+                    MB_OK | MB_ICONERROR);
+}
+
+/* The program's lines to the window, then its end. Takes the pipe. */
+static DWORD WINAPI textures_thread(void *pipe)
+{
+    HANDLE process = g_tex.process;
+    char line[600];
+    DWORD got, code = 1;
+    size_t n = 0;
+    char c;
+
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);    /* no sleep meanwhile */
+    while (ReadFile(pipe, &c, 1, &got, NULL) && got) {
+        if (c != '\n') {
+            if (c != '\r' && n < sizeof line - 1)
+                line[n++] = c;
+            continue;
+        }
+        line[n] = 0;
+        if (n) {
+            wchar_t *w = malloc(sizeof line * sizeof *w);
+            if (w) {
+                widen(line, w, sizeof line);
+                if (!PostMessageW(g_win, WM_APP_TEX_LINE, 0, (LPARAM)w))
+                    free(w);
+            }
+        }
+        n = 0;
+    }
+    CloseHandle(pipe);
+    WaitForSingleObject(process, INFINITE);
+    GetExitCodeProcess(process, &code);
+    PostMessageW(g_win, WM_APP_TEX_END, code, 0);
+    return 0;
+}
+
+static void textures_make(void)
+{
+    static wchar_t line[3 * MAX_PATH];
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit = { 0 };
+    SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
+    STARTUPINFOW si = { sizeof si };
+    PROCESS_INFORMATION pi;
+    ULARGE_INTEGER space;
+    wchar_t dir[MAX_PATH], text[512];
+    HANDLE r, w;
+
+    path(dir, L"%lsbin", g_root);
+    if (runs(g_texexe)) {
+        MessageBoxW(g_win, L"They are being made already, from another window.", g_name,
+                    MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (g_tex_mb && GetDiskFreeSpaceExW(dir, &space, NULL, NULL)) {
+        const unsigned long long needs = ((unsigned long long)g_tex_mb + 200) * 1000000;
+
+        if (space.QuadPart + g_tex.bytes < needs) {
+            _snwprintf(text, 512, L"There is not enough space on this drive: they need %.1f GB more, and "
+                                  L"%.1f GB is free.", (needs - g_tex.bytes) / 1e9, space.QuadPart / 1e9);
+            text[511] = 0;
+            MessageBoxW(g_win, text, g_name, MB_OK | MB_ICONWARNING);
+            return;
+        }
+    }
+    if (!CreatePipe(&r, &w, &sa, 0))
+        return;
+    SetHandleInformation(r, HANDLE_FLAG_INHERIT, 0);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    si.hStdOutput = si.hStdError = w;
+    _snwprintf(line, 3 * MAX_PATH, L"\"%ls\" \"%lsgame-data\" --to \"%lsbin\\upscaled\"", g_texexe, g_root,
+               g_root);
+    line[3 * MAX_PATH - 1] = 0;
+    /* In a job, so that it ends with this window. */
+    g_tex.job = CreateJobObjectW(NULL, NULL);
+    limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject(g_tex.job, JobObjectExtendedLimitInformation, &limit, sizeof limit);
+    if (!CreateProcessW(g_texexe, line, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, dir, &si,
+                        &pi)) {
+        _snwprintf(text, 512, L"Could not start %ls (error %lu).\n\nIf it is missing, run setup.exe in this "
+                              L"folder again.", g_texexe, GetLastError());
+        text[511] = 0;
+        CloseHandle(r);
+        CloseHandle(w);
+        CloseHandle(g_tex.job);
+        MessageBoxW(g_win, text, g_name, MB_OK | MB_ICONERROR);
+        return;
+    }
+    CloseHandle(w);
+    AssignProcessToJobObject(g_tex.job, pi.hProcess);
+    ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    g_tex.process = pi.hProcess;
+    g_tex.cancelled = FALSE;
+    g_tex.kept = 0;
+    g_tex.last[0] = 0;
+    CloseHandle(CreateThread(NULL, 0, textures_thread, r, 0, NULL));
+    SetWindowTextW(g_tex_make, L"Cancel");
+    SetWindowTextW(g_tex_state, L"Starting\u2026");
+    SetWindowTextW(g_status, L"Making the textures. Cancel to play now.");
+    textures_enable();
+}
+
+static void textures_line(const wchar_t *line)
+{
+    unsigned n, all;
+    const wchar_t *left;
+    wchar_t text[400];
+
+    wcsncpy(g_tex.last, line, 299);
+    if (g_tex.cancelled)
+        return;
+    if (swscanf(line, L"%u textures, %u of them", &all, &n) == 2) {
+        g_tex.total = all;
+        g_tex.kept = n;
+        SendMessageW(g_tex_bar, PBM_SETRANGE32, 0, all ? all : 1);
+        SendMessageW(g_tex_bar, PBM_SETPOS, n, 0);
+    } else if (swscanf(line, L"%u of %u textures", &n, &all) == 2) {
+        SendMessageW(g_tex_bar, PBM_SETPOS, g_tex.kept + n, 0);
+        left = wcschr(line, L',');
+        _snwprintf(text, 400, L"%u of %u textures%ls", g_tex.kept + n, g_tex.total, left ? left : L"");
+        text[399] = 0;
+        SetWindowTextW(g_tex_state, text);
+    } else {
+        SetWindowTextW(g_tex_state, line);
+    }
+}
+
+static void textures_ended(DWORD code)
+{
+    const BOOL cancelled = g_tex.cancelled;
+    wchar_t text[600];
+
+    CloseHandle(g_tex.process);
+    CloseHandle(g_tex.job);
+    g_tex.process = g_tex.job = NULL;
+    SetWindowTextW(g_status, g_running ? L"The game is running. Close it to change settings or saves." : L"");
+    if (!code && !cancelled)
+        textures_use(TRUE);             /* what they were made for */
+    textures_refresh();
+    if (code && !cancelled) {
+        _snwprintf(text, 600, L"The textures were not all made.\n\n%ls", g_tex.last);
+        text[599] = 0;
+        MessageBoxW(g_win, text, g_name, MB_OK | MB_ICONWARNING);
+    } else if (!cancelled && GetForegroundWindow() != g_win) {
+        FLASHWINFO f = { sizeof f, g_win, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0 };
+        FlashWindowEx(&f);
+    }
+}
+
+static void textures_cancel(void)
+{
+    g_tex.cancelled = TRUE;
+    EnableWindow(g_tex_make, FALSE);    /* until it has ended */
+    SetWindowTextW(g_tex_state, L"Stopping\u2026");
+    TerminateJobObject(g_tex.job, 1);
+}
+
+/* Only what the program made: anything else in the folder stays, and the folder with it. */
+static void textures_delete(void)
+{
+    wchar_t folder[MAX_PATH], name[MAX_PATH], text[256];
+    WIN32_FIND_DATAW f;
+    unsigned failed = 0;
+    HANDLE h;
+
+    _snwprintf(text, 256, L"Delete the sharper textures? That frees %.1f GB. The game draws its own again, and "
+                          L"Make can make them again.", g_tex.bytes / 1e9);
+    text[255] = 0;
+    if (MessageBoxW(g_win, text, g_name, MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK)
+        return;
+    if (game_running()) {
+        MessageBoxW(g_win, L"Close the game first.", g_name, MB_OK | MB_ICONWARNING);
+        return;
+    }
+    SetCursor(LoadCursorW(NULL, (LPCWSTR)IDC_WAIT));
+    path(folder, L"%lsbin\\upscaled", g_root);
+    path(name, L"%ls\\*", folder);
+    if ((h = FindFirstFileW(name, &f)) != INVALID_HANDLE_VALUE) {
+        do {
+            const wchar_t *end = wcslen(f.cFileName) >= 20 ? f.cFileName + 16 : L"";
+
+            if (_wcsicmp(end, L".xup") && _wcsicmp(end, L".xup.new") && _wcsicmp(f.cFileName, L"set.txt"))
+                continue;
+            path(name, L"%ls\\%ls", folder, f.cFileName);
+            if (!DeleteFileW(name))
+                failed++;
+        } while (FindNextFileW(h, &f));
+        FindClose(h);
+    }
+    RemoveDirectoryW(folder);
+    if (!failed)
+        textures_use(FALSE);
+    textures_refresh();
+    if (failed)
+        MessageBoxW(g_win, L"Some of them could not be deleted. Is one open?", g_name, MB_OK | MB_ICONWARNING);
+}
+
+/* Whether the window may close: not over a run without asking. */
+static BOOL may_close(void)
+{
+    return !g_tex.process
+        || MessageBoxW(g_win, L"Stop making the textures? Those made so far are kept, and it goes on from there "
+                              L"the next time.", g_name, MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
+}
+
 /* What can change, and Play, only while the game is closed. */
 static void running_is(BOOL running)
 {
@@ -823,8 +1173,10 @@ static void running_is(BOOL running)
     EnableWindow(g_play, !running);
     SetWindowTextW(g_play, running ? L"Running" : L"Play");
     SetWindowTextW(g_status, running ? L"The game is running. Close it to change settings or saves." : L"");
+    textures_enable();
     if (!running) {
         graphics_read();        /* its menu may have changed them */
+        textures_refresh();
         mods_read();
         saves_refresh();
     } else {
@@ -1008,6 +1360,12 @@ static void problem_report(void)
         wcscat(text, any ? L"\r\n" : L" none\r\n");
         xr_ini_free(&s.ini);
     }
+    if (g_tex.have) {
+        size_t used = wcslen(text);
+        _snwprintf(text + used, size - used, L"Sharper textures: %u of %u%ls, %ls\r\n", g_tex.have, g_tex.total,
+                   g_tex.old ? L", out of date" : L"",
+                   SendMessageW(g_tex_use, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"on" : L"off");
+    }
     wcscat(text, L"\r\n--- setup.log (the end)\r\n");
     path(file, L"%lslogs\\setup.log", g_root);
     append_tail(text, size, file, 40);
@@ -1093,8 +1451,8 @@ static void create_controls(void)
     RECT c, page;
     int W, H, x, y, w, i, v, M;
     TCITEMW item = { TCIF_TEXT };
-    static const wchar_t *const kTabs[PAGES] = { L"Graphics", L"Controls and sound", L"Mods", L"Saves",
-                                                  L"Help" };
+    static const wchar_t *const kTabs[PAGES] = { L"Graphics", L"Textures", L"Controls and sound", L"Mods",
+                                                  L"Saves", L"Help" };
     LVCOLUMNW col = { LVCF_TEXT | LVCF_WIDTH };
 
     HICON icon;
@@ -1126,6 +1484,8 @@ static void create_controls(void)
     for (i = 0; i < PAGES; i++) {
         if (i == PAGE_MODS && !g_mods)
             continue;           /* a game without mods has no Mods tab */
+        if (i == PAGE_TEXTURES && !g_texexe[0])
+            continue;
         item.pszText = (LPWSTR)kTabs[i];
         SendMessageW(g_tabs, TCM_INSERTITEMW, g_tab_count, (LPARAM)&item);
         g_tab_page[g_tab_count++] = i;
@@ -1167,6 +1527,31 @@ static void create_controls(void)
     /* As far above the panel's bottom as the first row is below its top. */
     g_defaults = control(L"BUTTON", L"Defaults", WS_TABSTOP | BS_PUSHBUTTON, PAGE_GRAPHICS, ID_DEFAULTS, x,
                          page.bottom - S(8 + 28), S(110), S(28));
+
+    if (g_texexe[0]) {
+        wchar_t text[700];
+
+        y = page.top + S(8);
+        control(L"STATIC", L"Sharper textures (experimental)\n\n"
+                           L"Draws the game's textures again at twice their size with a small neural network, so "
+                           L"roads, cars and signs look sharper up close. It works from your own disc's files, "
+                           L"on this PC's graphics card; nothing is sent anywhere.",
+                SS_NOPREFIX, PAGE_TEXTURES, 0, x, y, w, S(88));
+        _snwprintf(text, 700, L"Once, before you play: %ls.\nDisk space: %.1f GB.\n"
+                              L"While you play: up to 1 GB of the graphics card's memory.",
+                   g_tex_time[0] ? g_tex_time : L"a few minutes", g_tex_mb / 1000.0);
+        text[699] = 0;
+        control(L"STATIC", text, SS_NOPREFIX, PAGE_TEXTURES, 0, x, y + S(98), w, S(60));
+        g_tex_state = control(L"STATIC", L"", SS_NOPREFIX | SS_CENTERIMAGE | SS_ENDELLIPSIS, PAGE_TEXTURES, 0, x,
+                              y + S(172), w, S(22));
+        g_tex_bar = control(PROGRESS_CLASSW, L"", 0, PAGE_TEXTURES, 0, x, y + S(198), w, S(18));
+        g_tex_make = control(L"BUTTON", L"Make", WS_TABSTOP | BS_PUSHBUTTON, PAGE_TEXTURES, ID_TEX_MAKE, x,
+                             y + S(228), S(110), S(28));
+        g_tex_delete = control(L"BUTTON", L"Delete\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_TEXTURES,
+                               ID_TEX_DELETE, x + S(120), y + S(228), S(110), S(28));
+        g_tex_use = control(L"BUTTON", L"Use them in the game (F7 switches them while you play)",
+                            WS_TABSTOP | BS_AUTOCHECKBOX, PAGE_TEXTURES, ID_TEX_USE, x, y + S(272), w, S(24));
+    }
 
     /* Controls and sound: what acts only from a start. */
     y = page.top + S(8);
@@ -1307,15 +1692,18 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
         switch (id) {
         case ID_PLAY:
         case IDOK:
-            if (!game_running() && start_game(L"", h))
+            if (!g_tex.process && !game_running() && start_game(L"", h))
                 DestroyWindow(h);
             break;
         case ID_CLOSE:
         case IDCANCEL:
-            DestroyWindow(h);
+            if (may_close())
+                DestroyWindow(h);
             break;
         case ID_UPDATE: {
             wchar_t setup[MAX_PATH];
+            if (!may_close())
+                break;
             path(setup, L"%lssetup.exe", g_root);
             if ((INT_PTR)ShellExecuteW(h, L"open", setup, NULL, g_root, SW_SHOWNORMAL) > 32)
                 DestroyWindow(h);
@@ -1326,6 +1714,20 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
             graphics_read();
             break;
         }
+        case ID_TEX_MAKE:
+            if (g_tex.process)
+                textures_cancel();
+            else
+                textures_make();
+            break;
+        case ID_TEX_DELETE:
+            textures_delete();
+            break;
+        case ID_TEX_USE:
+            if (code == BN_CLICKED)
+                textures_use(SendMessageW(g_tex_use, BM_GETCHECK, 0, 0) == BST_CHECKED);
+            textures_note();
+            break;
         case ID_KEYBOARD:
             if (code == BN_CLICKED)
                 switches_write();
@@ -1418,6 +1820,17 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
         free((void *)l);
         about_text();
         return 0;
+    case WM_APP_TEX_LINE:
+        textures_line((const wchar_t *)l);
+        free((void *)l);
+        return 0;
+    case WM_APP_TEX_END:
+        textures_ended((DWORD)w);
+        return 0;
+    case WM_CLOSE:
+        if (!may_close())
+            return 0;
+        break;
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
@@ -1444,6 +1857,11 @@ static void read_folder(void)
     /* The game's name, from setup's description of it. */
     path(file, L"%lssource\\game\\config\\setup.json", g_root);
     if ((text = read_file(file, NULL))) {
+        if ((p = strstr(text, "\"textures\""))) {     /* { "mb": 1700, "time": "..." } */
+            char time[128] = "";
+            sscanf(p, "\"textures\" : { \"mb\" : %d , \"time\" : \"%127[^\"]", &g_tex_mb, time);
+            widen(time, g_tex_time, 128);
+        }
         if ((p = strstr(text, "\"name\"")) && (p = strchr(p + 6, '"'))) {
             char *end = strchr(++p, '"');
             if (end) {
@@ -1459,7 +1877,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
 {
     WNDCLASSEXW wc = { sizeof wc };
     NONCLIENTMETRICSW m = { sizeof m };
-    INITCOMMONCONTROLSEX icc = { sizeof icc, ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES };
+    INITCOMMONCONTROLSEX icc = { sizeof icc, ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES
+                                                | ICC_PROGRESS_CLASS };
     wchar_t *rest, title[300];
     RECT r;
     MSG msg;
@@ -1471,6 +1890,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
         return 1;
     wcsrchr(g_root, L'\\')[1] = 0;
     path(g_exe, L"%lsbin\\%ls", g_root, WIDEN(XR_GAME_EXE));
+    path(g_texexe, L"%ls", g_exe);
+    if (wcsrchr(g_texexe, L'.') && wcslen(g_texexe) + 10 < MAX_PATH)
+        wcscpy(wcsrchr(g_texexe, L'.'), L"-textures.exe");
+    if (!exists(g_texexe))
+        g_texexe[0] = 0;
     read_folder();
 
     /* Arguments: the game at once, as before the launcher had a window. */
@@ -1481,6 +1905,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     InitCommonControlsEx(&icc);
     describe();
+    textures_version();
 
     wc.lpfnWndProc = window;
     wc.hInstance = instance;
