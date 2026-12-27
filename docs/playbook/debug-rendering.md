@@ -40,8 +40,8 @@ Part of the [recompilation playbook](README.md).
   goes out, so frame captures and replays never show it. Replay captures
   at two settings: identical frames mean the ramp. D3D writes it at once
   only when asked to; otherwise its flip service does, at a flip queued
-  by its own interrupt handler (`[NV2A] PCRTC_START` stays 0 in the log
-  when that never runs). The toolkit's
+  by its own interrupt handler (with `RECOMP_NV2A_TRACE=1`,
+  `[NV2A] PCRTC_START` stays 0 in the log when that never runs). The toolkit's
   `display-gamma` branch models the palette and applies it in the present.
 - Judge an image-quality change by switching it at the same spot (the
   settings menu, Esc), not by headless metrics: generated mips with a Kaiser filter once
@@ -58,8 +58,9 @@ Part of the [recompilation playbook](README.md).
   per frame. Compare at the console's rate: read the title's presentation
   interval (render state 127; `80000002` is 30 fps). The title's own D3D
   holds to it, given guest vblanks (`RECOMP_VBLANK=paced`); check the
-  log's `[GPU] ... fps` lines, and that `RECOMP_FLIP_INTERVAL` or a saved
-  frame-rate setting is not forcing another.
+  log's `[GPU] ... fps` lines (`RECOMP_PB_REPORT_MS=10000`),
+  and that `RECOMP_FLIP_INTERVAL` or a saved frame-rate setting is not
+  forcing another.
 - What the window shows: `RECOMP_NV2A_VK_PRESENT_DUMP=<prefix>`.
   Screenshots of the desktop are unreliable: the game window may not be in
   front.
