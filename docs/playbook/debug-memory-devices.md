@@ -97,7 +97,7 @@ pushbuffer).
 - Read a device model's state in a live game with `cdbX64 -pvr` and a
   script file (`-cf`). When a global's name is shared by two models (the
   APU's and the GPU's `g_state`), cast its address to the type instead.
-- A crash in the pushbuffer walk (`nv2a_pb_scan`) on an unmapped
+- A crash in the pushbuffer walk (`nv2a_pb_walk.c`) on an unmapped
   address: find out what it was walking before guarding the read. Print
   the walk's last commands and the words around the CALL or JUMP it
   followed. Halo's, under the segment scan (removed 2026-12-13), were map
