@@ -62,6 +62,7 @@ before the work it covers.
 | A crash log whose last lines blame the newest code | [running.md](running.md) |
 | A new seed has no effect | [debug-lifting.md](debug-lifting.md) |
 | `[ABI]` report, a register changes across a call | [debug-lifting.md](debug-lifting.md) |
+| A crash far away after a wrapper runs a `_gen` body twice or skips it | [mods.md](mods.md#data-or-code) |
 | Unresolved call targets after a regen | [debug-lifting.md](debug-lifting.md) |
 | `[ICALL] Failed to resolve VA` | [debug-lifting.md](debug-lifting.md) |
 | `[ICALL] Failed to resolve VA` inside a lifted function (a missed switch arm) | [debug-lifting.md](debug-lifting.md) |

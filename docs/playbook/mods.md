@@ -14,6 +14,11 @@ addresses: Fourth Degree Burns' `docs/mods.md` (a data mod and two code mods).
   the function in `src/recomp/recomp_manual.c` (`sub_X` calls your code,
   which calls `sub_X_gen`), ask `xr_mod_on("id")` once, and put back
   anything you change after the call. One file per mod, named for it.
+- A `sub_X_gen` body ends with the guest's `ret`, which takes its return
+  address off `g_esp`. Call it exactly once per call of yours: to run it
+  twice, push a copy of `MEM32(g_esp)` before the first (a function without
+  stack arguments); to skip it, do the `ret` yourself (`g_esp += 4`). Get it
+  wrong and the caller's saved registers shift: a crash later, elsewhere.
 
 ## Finding a value
 
