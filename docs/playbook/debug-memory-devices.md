@@ -12,9 +12,13 @@ pushbuffer).
 - Wrong data at a crash: `XR_PEEK=addr,*addr` dumps it. Heap and stack
   addresses are the same across runs, so reuse them.
 - Who wrote that value: `XR_WATCH=addr[,addr...]` (hardware watchpoints,
-  up to 4, on the guest thread) prints the writing function and the guest
-  stack. `XR_POLL=addr[,addr...]` prints each change whichever thread
-  writes it, with the time.
+  up to 4, on every thread of the process) prints the time, the writing
+  thread and function and, for a thread that runs guest code, the guest
+  stack. Not seen: a write the host kernel makes (a file read into the
+  buffer) and a new thread's first 10 ms. Threads are suspended for a moment
+  to arm them, so timing changes: use it for one run.
+  `XR_POLL=addr[,addr...]` prints each change, with the time, without
+  saying who made it.
 - Code zeroing live memory inside an allocation call: the toolkit's memory
   emulation is wrong, not the lifter.
 - One physical address used by two owners: memory model 2 (the toolkit's

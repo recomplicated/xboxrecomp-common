@@ -157,7 +157,7 @@ variable (addresses in hex):
 |---|---|
 | `XR_PEEK=va[,*va...]` | at a crash, dump 64 bytes at each address (`*` dereferences once) |
 | `XR_PEEK_AT=N` | also dump them N seconds in |
-| `XR_WATCH=va[,va...]` | hardware write watchpoints on the guest thread (up to 4): value, writer, guest stack |
+| `XR_WATCH=va[,va...]` | hardware write watchpoints on every thread (up to 4): time, thread, value, writer, guest stack |
 | `XR_POLL=va[,va...]` | print each change of these dwords, whichever thread writes them |
 | `XR_SAMPLE=N` | N seconds in, sample the guest thread and print its hottest generated functions |
 | `XR_SHOTS=N` | save the software GPU's frame every N seconds to `runs/shots` |

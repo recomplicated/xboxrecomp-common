@@ -192,36 +192,92 @@ static DWORD WINAPI peek_at(LPVOID arg)
 
 static uint32_t s_watch_va[4];
 static int s_watch_n;
-static unsigned s_watch_hits;
+static volatile LONG s_watch_hits;
+static ULONGLONG s_watch_t0;
 
-/* Debug registers can only be set on a suspended thread, so a helper thread
- * arms them on the guest thread. */
-static DWORD WINAPI watch_arm(LPVOID arg)
+/* Debug registers are a thread's own and can only be set while it is
+ * suspended. 0 when the thread could not be armed (it ended meanwhile). */
+static int watch_arm_thread(HANDLE th)
 {
-    HANDLE th = (HANDLE)arg;
     CONTEXT c;
-    int i;
+    int i, ok;
 
-    SuspendThread(th);
+    if (SuspendThread(th) == (DWORD)-1)
+        return 0;
     memset(&c, 0, sizeof c);
     c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
-    GetThreadContext(th, &c);
-    for (i = 0; i < s_watch_n; i++) {
+    ok = GetThreadContext(th, &c);
+    for (i = 0; ok && i < s_watch_n; i++) {
         (&c.Dr0)[i] = (DWORD64)(uintptr_t)GUEST_PTR(s_watch_va[i]);
         c.Dr7 |= 1ull << (i * 2);               /* local enable */
         c.Dr7 |= 1ull << (16 + i * 4);          /* R/W = 01: write */
         c.Dr7 |= 3ull << (18 + i * 4);          /* LEN = 11: 4 bytes */
     }
-    SetThreadContext(th, &c);
+    ok = ok && SetThreadContext(th, &c);
     ResumeThread(th);
-    return 0;
+    return ok;
+}
+
+/* Arms every thread of the process but this one, then every 10 ms the ones
+ * started since: a write shows whichever thread makes it, the toolkit's own
+ * included. A thread's first 10 ms can go unseen. */
+#define WATCH_THREADS 1024
+static DWORD WINAPI watch_threads(LPVOID started)
+{
+    static DWORD armed[WATCH_THREADS], now[WATCH_THREADS];
+    int n = 0, full = 0;
+    DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId();
+
+    for (;;) {
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        THREADENTRY32 te;
+        int m = 0;
+
+        te.dwSize = sizeof te;
+        if (snap != INVALID_HANDLE_VALUE && Thread32First(snap, &te)) {
+            do {
+                int k, seen = 0;
+                HANDLE th;
+
+                if (te.th32OwnerProcessID != pid || te.th32ThreadID == me)
+                    continue;
+                if (m == WATCH_THREADS) {
+                    if (!full++)
+                        fprintf(stderr, "[WATCH] over %d threads: the rest are not watched\n",
+                                WATCH_THREADS);
+                    break;
+                }
+                for (k = 0; k < n && !seen; k++)
+                    seen = armed[k] == te.th32ThreadID;
+                if (!seen) {
+                    th = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT,
+                                    FALSE, te.th32ThreadID);
+                    seen = th && watch_arm_thread(th);
+                    if (th)
+                        CloseHandle(th);
+                }
+                if (seen)
+                    now[m++] = te.th32ThreadID;
+            } while (Thread32Next(snap, &te));
+        }
+        if (snap != INVALID_HANDLE_VALUE)
+            CloseHandle(snap);
+        /* Only the threads still there stay listed: an id is used again. */
+        memcpy(armed, now, m * sizeof now[0]);
+        n = m;
+        if (started) {
+            SetEvent((HANDLE)started);
+            started = NULL;
+        }
+        Sleep(10);
+    }
 }
 
 static void watch_start(void)
 {
     const char *spec = getenv("XR_WATCH");
     char buf[256], *tok, *ctx = NULL;
-    HANDLE self, helper;
+    HANDLE started;
 
     if (!spec)
         return;
@@ -230,33 +286,40 @@ static void watch_start(void)
     for (tok = strtok_s(buf, ",", &ctx); tok && s_watch_n < 4;
          tok = strtok_s(NULL, ",", &ctx))
         s_watch_va[s_watch_n++] = (uint32_t)strtoul(tok, NULL, 16) & ~3u;
-    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(),
-                    &self, 0, FALSE, DUPLICATE_SAME_ACCESS);
-    helper = CreateThread(NULL, 0, watch_arm, self, 0, NULL);
-    WaitForSingleObject(helper, INFINITE);
-    CloseHandle(helper);
-    CloseHandle(self);
-    fprintf(stderr, "[WATCH] %d write watchpoint(s) armed\n", s_watch_n);
+    if (!s_watch_n)
+        return;
+    s_watch_t0 = GetTickCount64();
+    started = CreateEventW(NULL, TRUE, FALSE, NULL);
+    CloseHandle(CreateThread(NULL, 0, watch_threads, started, 0, NULL));
+    WaitForSingleObject(started, INFINITE);     /* this thread is armed from here */
+    CloseHandle(started);
+    fprintf(stderr, "[WATCH] %d write watchpoint(s) armed on every thread\n", s_watch_n);
 }
 
+/* 1 when the single step was a watchpoint's. The guest registers and stack
+ * are the writing thread's: all 0, and no stack, on a thread that runs no
+ * guest code. */
 static int watch_hit(PEXCEPTION_POINTERS ep)
 {
     DWORD64 dr6 = ep->ContextRecord->Dr6;
-    int i;
+    int i, hit = 0;
 
     for (i = 0; i < s_watch_n; i++) {
         if (!(dr6 & (1ull << i)))
             continue;
-        if (++s_watch_hits <= 200) {
-            fprintf(stderr, "[WATCH] write %08X = %08X (eax=%08X ecx=%08X esi=%08X edi=%08X esp=%08X)\n",
+        hit = 1;
+        if (InterlockedIncrement(&s_watch_hits) <= 200) {
+            fprintf(stderr, "[WATCH] +%llu ms thread %lu: write %08X = %08X (eax=%08X ecx=%08X esi=%08X edi=%08X esp=%08X)\n",
+                    (unsigned long long)(GetTickCount64() - s_watch_t0), GetCurrentThreadId(),
                     s_watch_va[i], *(uint32_t *)GUEST_PTR(s_watch_va[i]),
                     g_eax, g_ecx, g_esi, g_edi, g_esp);
             xr_print_host_symbol((void *)ep->ContextRecord->Rip);
             xr_print_guest_stack_at(g_esp);
         }
     }
-    ep->ContextRecord->Dr6 = 0;
-    return 1;
+    if (hit)
+        ep->ContextRecord->Dr6 = 0;
+    return hit;
 }
 
 /* ── XR_POLL ──────────────────────────────────────────────────────────── */
