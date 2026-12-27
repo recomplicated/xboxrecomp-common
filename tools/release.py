@@ -344,8 +344,8 @@ def make_zip(release):
     files.update(build_programs(files))
     readme = files[setup + "README.txt"].decode()
     readme = readme.replace("{textures}", "" if "source/realesrgan/upscale.bin" not in files else (
-        "  Its Textures tab can draw the game's textures again, sharper, before you play\n"
-        "  (experimental): it says how long that takes and how much disk space.\n"))
+        "  Its Textures tab can create upscaled textures (experimental), and says how long\n"
+        "  that takes and how much disk space it needs.\n"))
     for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"])):
         readme = readme.replace("{" + key + "}", value)
     files["README.txt"] = readme.replace("\r\n", "\n").replace("\n", "\r\n").encode()

@@ -13,7 +13,7 @@
  * Nothing is changed while the game runs.
  *
  * A game that has bin\<game>-textures.exe (xr_textures() in cmake/recomp-game.cmake)
- * gets a Textures tab: it runs that program, which makes the sharper textures in
+ * gets a Textures tab: it runs that program, which makes the upscaled textures in
  * bin\upscaled, shows its lines, and counts the files there. Ended at any time, the
  * program goes on from there the next time.
  *
@@ -814,7 +814,7 @@ static void saves_refresh(void)
     EnableWindow(g_restore, !g_running && SendMessageW(g_backups, LB_GETCURSEL, 0, 0) >= 0);
 }
 
-/* ---- sharper textures ---- */
+/* ---- upscaled textures ---- */
 
 static struct {
     HANDLE job, process;                /* while they are being made */
@@ -877,7 +877,7 @@ static void textures_note(void)
 {
     if (!g_running && !g_tex.process)
         SetWindowTextW(g_status, g_tex.old && SendMessageW(g_tex_use, BM_GETCHECK, 0, 0) == BST_CHECKED
-                                     ? L"The sharper textures are out of date: see Textures." : L"");
+                                     ? L"The upscaled textures are out of date. Update them under Textures." : L"");
 }
 
 static void textures_enable(void)
@@ -903,20 +903,20 @@ static void textures_refresh(void)
         return;
     textures_count();
     if (!g_tex.have)
-        _snwprintf(text, 256, L"None made yet.");
+        _snwprintf(text, 256, L"Not created yet.");
     else if (textures_whole())
         _snwprintf(text, 256, L"Ready: %u textures, %.1f GB.", g_tex.have, g_tex.bytes / 1e9);
     else if (g_tex.old)
         _snwprintf(text, 256, L"Out of date: %u textures from an earlier version. They still work.", g_tex.have);
     else if (g_tex.total)
-        _snwprintf(text, 256, L"Not finished: %u of %u textures, %.1f GB. Make goes on from there.",
+        _snwprintf(text, 256, L"Not finished: %u of %u textures, %.1f GB.",
                    g_tex.have, g_tex.total, g_tex.bytes / 1e9);
     else
-        _snwprintf(text, 256, L"%u textures, %.1f GB, perhaps not all. Make finds out.", g_tex.have,
+        _snwprintf(text, 256, L"%u textures, %.1f GB. Some may be missing.", g_tex.have,
                    g_tex.bytes / 1e9);
     text[255] = 0;
     SetWindowTextW(g_tex_state, text);
-    SetWindowTextW(g_tex_make, g_tex.old ? L"Update" : g_tex.have && !textures_whole() ? L"Go on" : L"Make");
+    SetWindowTextW(g_tex_make, g_tex.old ? L"Update" : g_tex.have && !textures_whole() ? L"Continue" : L"Create");
     SendMessageW(g_tex_bar, PBM_SETRANGE32, 0, g_tex.total ? g_tex.total : 1);
     SendMessageW(g_tex_bar, PBM_SETPOS, g_tex.total ? g_tex.have : 0, 0);
     settings_read(&s);
@@ -992,7 +992,7 @@ static void textures_make(void)
 
     path(dir, L"%lsbin", g_root);
     if (runs(g_texexe)) {
-        MessageBoxW(g_win, L"They are being made already, from another window.", g_name,
+        MessageBoxW(g_win, L"The upscaled textures are already being created in another window.", g_name,
                     MB_OK | MB_ICONINFORMATION);
         return;
     }
@@ -1000,7 +1000,7 @@ static void textures_make(void)
         const unsigned long long needs = ((unsigned long long)g_tex_mb + 200) * 1000000;
 
         if (space.QuadPart + g_tex.bytes < needs) {
-            _snwprintf(text, 512, L"There is not enough space on this drive: they need %.1f GB more, and "
+            _snwprintf(text, 512, L"Not enough disk space. The upscaled textures need %.1f GB, and "
                                   L"%.1f GB is free.", (needs - g_tex.bytes) / 1e9, space.QuadPart / 1e9);
             text[511] = 0;
             MessageBoxW(g_win, text, g_name, MB_OK | MB_ICONWARNING);
@@ -1042,7 +1042,7 @@ static void textures_make(void)
     CloseHandle(CreateThread(NULL, 0, textures_thread, r, 0, NULL));
     SetWindowTextW(g_tex_make, L"Cancel");
     SetWindowTextW(g_tex_state, L"Starting\u2026");
-    SetWindowTextW(g_status, L"Making the textures. Cancel to play now.");
+    SetWindowTextW(g_status, L"Creating upscaled textures. Cancel to play now.");
     textures_enable();
 }
 
@@ -1084,7 +1084,7 @@ static void textures_ended(DWORD code)
         textures_use(TRUE);             /* what they were made for */
     textures_refresh();
     if (code && !cancelled) {
-        _snwprintf(text, 600, L"The textures were not all made.\n\n%ls", g_tex.last);
+        _snwprintf(text, 600, L"Not all textures were created.\n\n%ls", g_tex.last);
         text[599] = 0;
         MessageBoxW(g_win, text, g_name, MB_OK | MB_ICONWARNING);
     } else if (!cancelled && GetForegroundWindow() != g_win) {
@@ -1109,8 +1109,8 @@ static void textures_delete(void)
     unsigned failed = 0;
     HANDLE h;
 
-    _snwprintf(text, 256, L"Delete the sharper textures? That frees %.1f GB. The game draws its own again, and "
-                          L"Make can make them again.", g_tex.bytes / 1e9);
+    _snwprintf(text, 256, L"Delete the upscaled textures? This frees %.1f GB. You can create them "
+                          L"again later.", g_tex.bytes / 1e9);
     text[255] = 0;
     if (MessageBoxW(g_win, text, g_name, MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK)
         return;
@@ -1138,15 +1138,15 @@ static void textures_delete(void)
         textures_use(FALSE);
     textures_refresh();
     if (failed)
-        MessageBoxW(g_win, L"Some of them could not be deleted. Is one open?", g_name, MB_OK | MB_ICONWARNING);
+        MessageBoxW(g_win, L"Some files could not be deleted. They may be in use.", g_name, MB_OK | MB_ICONWARNING);
 }
 
 /* Whether the window may close: not over a run without asking. */
 static BOOL may_close(void)
 {
     return !g_tex.process
-        || MessageBoxW(g_win, L"Stop making the textures? Those made so far are kept, and it goes on from there "
-                              L"the next time.", g_name, MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
+        || MessageBoxW(g_win, L"Stop creating upscaled textures? The finished ones are kept, and you can "
+                              L"continue later.", g_name, MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
 }
 
 /* What can change, and Play, only while the game is closed. */
@@ -1362,7 +1362,7 @@ static void problem_report(void)
     }
     if (g_tex.have) {
         size_t used = wcslen(text);
-        _snwprintf(text + used, size - used, L"Sharper textures: %u of %u%ls, %ls\r\n", g_tex.have, g_tex.total,
+        _snwprintf(text + used, size - used, L"Upscaled textures: %u of %u%ls, %ls\r\n", g_tex.have, g_tex.total,
                    g_tex.old ? L", out of date" : L"",
                    SendMessageW(g_tex_use, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"on" : L"off");
     }
@@ -1532,24 +1532,23 @@ static void create_controls(void)
         wchar_t text[700];
 
         y = page.top + S(8);
-        control(L"STATIC", L"Sharper textures (experimental)\n\n"
-                           L"Draws the game's textures again at twice their size with a small neural network, so "
-                           L"roads, cars and signs look sharper up close. It works from your own disc's files, "
-                           L"on this PC's graphics card; nothing is sent anywhere.",
+        control(L"STATIC", L"Upscaled textures (experimental)\n\n"
+                           L"Doubles the size of the game's textures, so roads, cars and signs look clearer up "
+                           L"close. They are created on this PC, from your own copy of the game.",
                 SS_NOPREFIX, PAGE_TEXTURES, 0, x, y, w, S(88));
-        _snwprintf(text, 700, L"Once, before you play: %ls.\nDisk space: %.1f GB.\n"
-                              L"While you play: up to 1 GB of the graphics card's memory.",
+        _snwprintf(text, 700, L"Time to create: %ls.\nDisk space: %.1f GB.\n"
+                              L"Graphics memory: up to 1 GB while you play.",
                    g_tex_time[0] ? g_tex_time : L"a few minutes", g_tex_mb / 1000.0);
         text[699] = 0;
         control(L"STATIC", text, SS_NOPREFIX, PAGE_TEXTURES, 0, x, y + S(98), w, S(60));
         g_tex_state = control(L"STATIC", L"", SS_NOPREFIX | SS_CENTERIMAGE | SS_ENDELLIPSIS, PAGE_TEXTURES, 0, x,
                               y + S(172), w, S(22));
         g_tex_bar = control(PROGRESS_CLASSW, L"", 0, PAGE_TEXTURES, 0, x, y + S(198), w, S(18));
-        g_tex_make = control(L"BUTTON", L"Make", WS_TABSTOP | BS_PUSHBUTTON, PAGE_TEXTURES, ID_TEX_MAKE, x,
+        g_tex_make = control(L"BUTTON", L"Create", WS_TABSTOP | BS_PUSHBUTTON, PAGE_TEXTURES, ID_TEX_MAKE, x,
                              y + S(228), S(110), S(28));
         g_tex_delete = control(L"BUTTON", L"Delete\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_TEXTURES,
                                ID_TEX_DELETE, x + S(120), y + S(228), S(110), S(28));
-        g_tex_use = control(L"BUTTON", L"Use them in the game (F7 switches them while you play)",
+        g_tex_use = control(L"BUTTON", L"Use upscaled textures (press F7 in the game to turn them on or off)",
                             WS_TABSTOP | BS_AUTOCHECKBOX, PAGE_TEXTURES, ID_TEX_USE, x, y + S(272), w, S(24));
     }
 

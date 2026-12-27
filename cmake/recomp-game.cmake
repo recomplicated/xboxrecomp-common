@@ -241,7 +241,7 @@ function(_xr_launcher)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _xr_launcher)
 
-# ── The game's textures made sharper ahead of playing ──────────
+# ── The game's textures upscaled ahead of playing ──────────────
 # xr_textures(<game target> <source>...): <target>-textures.exe beside the game, with
 # upscale.bin, the network it runs. The source knows where the textures are in the game's
 # files (the toolkit's tools/texture_upscale/prebuild.h). The launcher runs it. A release
