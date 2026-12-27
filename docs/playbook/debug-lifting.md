@@ -33,6 +33,15 @@ what the translator reports.
   `ret`; missing it made the first level ignore the controller. Find the
   whole table (dwords pointing into the range that are not function
   starts) and seed every entry in one regen.
+- `[ICALL] Failed to resolve VA x` with x inside a lifted function, after
+  an unconditional `jmp` (reachable only through a table): a switch arm the
+  lifter missed. Read the table the function's `jmp [reg*4 + T]` indexes,
+  slot by slot. Fable's object-type switches have zero slots (unused case
+  values) between their arms; a reader that stopped at the first zero left
+  the arms past it without code, and the first object of a late type
+  crashed the game 25 minutes in. The lifter passes over zero slots since
+  toolkit 96b0983d. A skipped dispatch shows next as `[ABI] ... epilogue
+  never ran` and null indirect calls.
 - XDK sections (XPP, XNET, BINK...) often start with data tables: expect
   missed or misaligned functions right after them.
 - C++ exceptions: `[KERNEL] RtlRaiseException ... code=0xE06D7363` then a

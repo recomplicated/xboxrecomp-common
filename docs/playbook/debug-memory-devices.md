@@ -19,6 +19,12 @@ pushbuffer).
   to arm them, so timing changes: use it for one run.
   `XR_POLL=addr[,addr...]` prints each change, with the time, without
   saying who made it.
+- A file the title says is missing, with no failed open or probe in the
+  log (`RECOMP_MISSING_FILES=all`): the bridge refused the path's buffer
+  before looking. Follow the error's throw back to the caller's arguments
+  (the stack above a C++ throw survives it) and check where the string
+  lives. Fable's `File does not exist` came from a heap above the mirrors
+  (`RECOMP_EXT_VMA`), which the bridge did not count as mapped.
 - Code zeroing live memory inside an allocation call: the toolkit's memory
   emulation is wrong, not the lifter.
 - One physical address used by two owners: memory model 2 (the toolkit's

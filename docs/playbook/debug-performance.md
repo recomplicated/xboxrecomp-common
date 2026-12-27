@@ -31,6 +31,13 @@ Part of the [recompilation playbook](README.md). For build-side speed
   about 1 us: 80 to 91 fps at MechAssault's busiest spot. Clearing it at
   the top of the GPU thread's loop alone changed nothing, and only the
   timing showed why.
+- The same KickOff spin in D3D's graphics interrupt routine as well as
+  the main thread, the pushbuffer thread waiting for the acknowledgement
+  of a software-method trap: the handler kicks off before it acknowledges
+  the trap, and the wait cleared the flush once per 2 ms. Fable ran at
+  20 fps, 60% of its main thread in the spin, until the wait answered the
+  flush too: a steady 30. Visible at a capped 30 fps too, as main-thread
+  load: profile, do not judge by the frame rate.
 - A flat run of slow GPU frames right after a light stretch (a movie, a
   menu), same draws, ending abruptly: the card clocking up from a low
   power state, not the renderer. In DOAX about 13 island frames took

@@ -30,6 +30,11 @@ Part of the [recompilation playbook](README.md).
   so `dd` reads guest memory. Sample a few times. Some screens wait for a
   button with frames stopped (Splinter Cell's Training-complete screen):
   they look frozen and are not.
+- The main thread waits in a worker's idle loop (its stack runs through
+  `bridge_run_thread_inline`; the log says `out of thread stacks`): the
+  toolkit ran a new worker on the creating thread, and that worker never
+  returns. Fable keeps ten workers alive; the pool held 8 until toolkit
+  419e0b0.
 - Never set a breakpoint in the user's running game. The runtime raises
   access violations on purpose, so cdb stops at the first one, and when
   its script ends it quits still attached, which kills the game. Read
@@ -42,6 +47,15 @@ Part of the [recompilation playbook](README.md).
 
 ## Host parallelism
 
+- A freeze after many minutes in a lock-free XDK protocol that a thread and
+  an interrupt routine share (a `cmpxchg` on one side, a plain read and
+  write on the other): on the console no thread runs while the routine
+  does. Fable's D3D patch list froze the game after 8.5 minutes that way
+  while routines ran on a host thread of their own. On the one guest CPU a
+  routine runs at a thread's safe point with the thread stopped, as on the
+  console; the safe points in a loop with no kernel call are the back-edge
+  yields (`BACK_EDGE_YIELD`, on by default in `regen.sh`). A title's own
+  `cli` lock must call `xbox_GuestInterruptsOff`/`On`.
 - Guest threads take turns on one guest CPU, as on the console (the
   toolkit's only threading model since its stage 8; `RECOMP_DISPATCH_GATE`
   and `RECOMP_CPU` are gone), so two guest threads never race on host
@@ -101,3 +115,15 @@ never traps, and the title waits for ever.
   voice's last command (a scratch edit in `mcpx_apu_vp_frame`) and play
   Burnout 3's route `race`. With no trap at all the title hangs, rightly.
 - `[APU] front-end method 0x... is not known` names what the model skips.
+
+## Fences
+
+- Frozen with sound playing, the main thread in D3D's `BlockOnTime`:
+  read D3D's fence with `cdbX64 -pv` (the device's submitted value, and
+  the word its completed-fence pointer names) and DMA_GET/DMA_PUT
+  (`0xFD800044`/`0xFD800040`). GET at PUT with the fence behind means the
+  walker passed releases without running them. Fable replays recorded
+  pushbuffers (`RunPushBuffer`, a JUMP out of the ring and back); a buffer
+  replayed while still queued gets its jump back patched by D3D's
+  interrupt handler, so the walk needs the software-method traps, which
+  are always on.

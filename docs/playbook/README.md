@@ -59,12 +59,15 @@ before the work it covers.
 | A scripted menu run lands somewhere else | [running.md](running.md) |
 | Sound breaks up while logging from PowerShell | [running.md](running.md) |
 | Logs unreadable (binary bytes, UTF-16) | [running.md](running.md) |
+| A crash log whose last lines blame the newest code | [running.md](running.md) |
 | A new seed has no effect | [debug-lifting.md](debug-lifting.md) |
 | `[ABI]` report, a register changes across a call | [debug-lifting.md](debug-lifting.md) |
 | Unresolved call targets after a regen | [debug-lifting.md](debug-lifting.md) |
 | `[ICALL] Failed to resolve VA` | [debug-lifting.md](debug-lifting.md) |
+| `[ICALL] Failed to resolve VA` inside a lifted function (a missed switch arm) | [debug-lifting.md](debug-lifting.md) |
 | `RtlRaiseException ... code=0xE06D7363`, then a crash | [debug-lifting.md](debug-lifting.md) |
 | Garbled string or path | [debug-memory-devices.md](debug-memory-devices.md) |
+| A title says a file is missing, nothing failed in the log | [debug-memory-devices.md](debug-memory-devices.md) |
 | Wrong data at a crash; who wrote a value | [debug-memory-devices.md](debug-memory-devices.md) |
 | Input works in menus but not in a level | [debug-memory-devices.md](debug-memory-devices.md) |
 | Any audio glitch: where to start, marking it | [debug-memory-devices.md](debug-memory-devices.md) |
@@ -76,6 +79,9 @@ before the work it covers.
 | The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |
 | Waiting for a sound to stop; `[APU] BUG: ... links to itself` | [debug-hangs.md](debug-hangs.md) |
 | A live session looks hung | [debug-hangs.md](debug-hangs.md) |
+| Main thread stuck in a worker's idle loop | [debug-hangs.md](debug-hangs.md) |
+| Frozen with sound playing, main thread in `BlockOnTime` | [debug-hangs.md](debug-hangs.md) |
+| Freeze after minutes in a lock-free protocol a thread shares with an interrupt | [debug-hangs.md](debug-hangs.md) |
 | A game frozen after a debugger script | [debug-hangs.md](debug-hangs.md) |
 | Hang 1 run in N, survives a level reload | [debug-hangs.md](debug-hangs.md) |
 | Middleware deadlock, damaged movie blocks | [debug-hangs.md](debug-hangs.md) |
@@ -85,6 +91,7 @@ before the work it covers.
 | Slow GPU frames right after a movie or menu | [debug-performance.md](debug-performance.md) |
 | Main thread waiting in `RtlEnterCriticalSection` | [debug-performance.md](debug-performance.md) |
 | A guest function spins on a device bit | [debug-performance.md](debug-performance.md) |
+| KickOff spin in the interrupt routine too, with traps on | [debug-performance.md](debug-performance.md) |
 | Black window on the software GPU | [debug-rendering.md](debug-rendering.md) |
 | Text or a texture the title fills shows a frame late or stale | [debug-rendering.md](debug-rendering.md) |
 | Black screen at a high frame rate, cache files locked | [running.md](running.md) |
