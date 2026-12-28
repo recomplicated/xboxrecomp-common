@@ -49,7 +49,10 @@ what the translator reports.
   or pushes that lands right after a `ret` or `jmp`, in no function or inside
   one; (2) the start of each stretch of real code no function covers; (3) each
   pointer in data to such a place with known starts beside it. Look for (3) at
-  every 2 bytes: tables carried over from a 68000 are not 4-aligned. Skip
+  every 2 bytes: tables carried over from a 68000 are not 4-aligned, and
+  for both kinds of place: a scan that took uncovered code only at every 4
+  bytes missed 50. After each regen run all three again, until none finds
+  anything. Skip
   `mov eax, x; ret` with x the next address (a catch's continuation). Numbers
   such as 0x00030003 look like handlers too: a real one is always on a code
   boundary, and one taken for a start cuts the function it lands in

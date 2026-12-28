@@ -16,6 +16,10 @@ Part of the [recompilation playbook](README.md). For build-side speed
   to one folder, then `tools/etw-summary.py <trace>.etl --exe <game>.exe`
   (needs xperf; `--help`). The GPU thread spins, so read its "work"
   column, not "busy".
+- `NtWriteFile` under `recomp_icall_fail_log`: a missing function is called
+  for every object, every frame, and each failure is logged and flushed
+  (Metal Slug 3: 60 to 15 fps). Seed the function; Third Slime Lucky's
+  `recomp_manual.c` also counts the failures instead of printing each.
 - The main thread waiting under `RtlEnterCriticalSection` at a drop:
   find the holder in the same profile. MechAssault's sound thread held the
   sound lock across a synchronous music read opened without buffering; the
