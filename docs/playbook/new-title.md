@@ -41,7 +41,7 @@ Part of the [recompilation playbook](README.md).
    then off again.
 9. After the first regen, grep `build/xr/recomp.log` for `UNIMPL` and
    `unresolved`, run `tools/missed_prologues.py` and seed every hit.
-10. Build and run.
+10. Build and run, with `RECOMP_BRINGUP=1`.
 
 ## No console window
 

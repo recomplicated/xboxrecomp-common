@@ -2,6 +2,7 @@
 #include "xr_mods.h"
 #include "kernel.h"                         /* xbox_file_patch_add */
 #include "../platform/xr_settings.h"        /* beside kernel.h's folder in the toolkit */
+#include "../platform/host_log.h"
 #include "../nv2a_vk/nv2a_vk_mods.h"        /* the settings menu's Mods tab */
 
 #include <stdlib.h>
@@ -32,7 +33,7 @@ static void from_variable(const char *list)
         if (i >= 0)
             s_on[i] = 1;
         else if (n)
-            fprintf(stderr, "[MODS] RECOMP_MODS: no mod %.*s in this game\n", (int)n, p);
+            xbox_HostLog("[MODS] RECOMP_MODS: no mod %.*s in this game\n", (int)n, p);
         p += n;
         p += strspn(p, ", ");
     }
@@ -52,8 +53,8 @@ static void from_settings(void)
         else if (!_stricmp(value, "off"))
             s_on[i] = 0;
         else
-            fprintf(stderr, "[MODS] settings.ini: %s = %s is neither on nor off: %s, its default\n",
-                    xr_mod_table[i].id, value, s_on[i] ? "on" : "off");
+            xbox_HostLog("[MODS] settings.ini: %s = %s is neither on nor off: %s, its default\n",
+                         xr_mod_table[i].id, value, s_on[i] ? "on" : "off");
     }
 }
 
@@ -90,13 +91,13 @@ static void values_read(int mod)
                 && (!v->whole || got == (double)(long long)got))
                 x = got;
             else
-                fprintf(stderr, "[MODS] settings.ini: %s = %s is not a%s number from %g "
-                        "to %g: %g, the mod's\n", key, text, v->whole ? " whole" : "",
-                        v->lowest, v->highest, v->mod);
+                xbox_HostLog("[MODS] settings.ini: %s = %s is not a%s number from %g "
+                             "to %g: %g, the mod's\n", key, text, v->whole ? " whole" : "",
+                             v->lowest, v->highest, v->mod);
         }
         value_set(mod, i, x);
         if (x != v->mod)
-            fprintf(stderr, "[MODS] %s = %s\n", key, number(text, sizeof text, x, v->whole));
+            xbox_HostLog("[MODS] %s = %s\n", key, number(text, sizeof text, x, v->whole));
     }
 }
 
@@ -112,8 +113,7 @@ static void value_changed(void *ctx, int i, double v)
     number(text, sizeof text, v, m->values[i].whole);
     xr_settings_set("mods", key, v == m->values[i].mod ? NULL : text);
     xr_settings_write();
-    fprintf(stderr, "[MODS] %s = %s (Mods tab)\n", key, text);
-    fflush(stderr);
+    xbox_HostLog("[MODS] %s = %s (Mods tab)\n", key, text);
 }
 
 /* A mod that is on, with its values, into the Mods tab. */
@@ -160,13 +160,13 @@ void xr_mods_start(void)
     else
         from_settings();
 
-    fprintf(stderr, "[MODS] on:");
+    xbox_HostLog("[MODS] on:");
     for (i = 0; i < xr_mod_count; i++)
         if (s_on[i]) {
-            fprintf(stderr, "%s %s", any ? "," : "", xr_mod_table[i].id);
+            xbox_HostLog("%s %s", any ? "," : "", xr_mod_table[i].id);
             any = 1;
         }
-    fprintf(stderr, "%s%s\n", any ? "" : " none", list ? " (RECOMP_MODS)" : "");
+    xbox_HostLog("%s%s\n", any ? "" : " none", list ? " (RECOMP_MODS)" : "");
 
     for (i = 0; i < xr_mod_count; i++) {
         const XrMod *m = &xr_mod_table[i];
@@ -180,7 +180,6 @@ void xr_mods_start(void)
                                 p->length);
         }
     }
-    fflush(stderr);
 }
 
 int xr_mod_on(const char *id)
@@ -190,8 +189,8 @@ int xr_mod_on(const char *id)
     if (i < 0) {
         static int said;
         if (!said++)
-            fprintf(stderr, "[MODS] the game asked for %s, which config/mods.ini lacks\n",
-                    id ? id : "(null)");
+            xbox_HostLog("[MODS] the game asked for %s, which config/mods.ini lacks\n",
+                         id ? id : "(null)");
         return 0;
     }
     if (!s_started)
@@ -212,8 +211,8 @@ double xr_mod_value(const char *id, const char *name)
     {
         static int said;
         if (!said++)
-            fprintf(stderr, "[MODS] the game asked for %s.%s, which config/mods.ini lacks\n",
-                    id ? id : "(null)", name ? name : "(null)");
+            xbox_HostLog("[MODS] the game asked for %s.%s, which config/mods.ini lacks\n",
+                         id ? id : "(null)", name ? name : "(null)");
     }
     return 0.0;
 }

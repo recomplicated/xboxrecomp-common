@@ -58,9 +58,12 @@ Part of the [recompilation playbook](README.md). For build-side speed
   buffered until it exits). Alternate off and on for at least two pairs.
   While builds ran, one pair showed a 15% gain that the quiet pairs did
   not.
-- Never write a log line, to stderr or a file, from the GPU thread: one a
-  frame blocked it 12 to 31 ms now and then and dropped frames in MechAssault
-  (2026-12-27). Use `xbox_HostLog` (the toolkit's `src/platform/host_log.h`),
+- Never write a log line straight to stderr or a file, from any thread: one a
+  frame blocked the GPU thread 12 to 31 ms now and then and dropped frames in
+  MechAssault, and about 23,000 fewer lines took a Splinter Cell level load
+  from 5.9 to 3.8 s (2026-12-27). Use `xbox_HostLog` (the toolkit's `src/platform/host_log.h`),
   which another thread writes, with a switch that is off by default for
-  anything that repeats. A game's dropped frames with nothing late in the
+  anything that repeats (`RECOMP_BRINGUP`, `src/platform/bringup.h`). Only a
+  crash report writes directly, after `xbox_HostLogFlush()`; call that before
+  `ExitProcess` or `TerminateProcess` too. A game's dropped frames with nothing late in the
   title or the renderer: look at who writes the log.

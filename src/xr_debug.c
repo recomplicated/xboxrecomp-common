@@ -7,12 +7,14 @@
 #include <windows.h>
 #include <dbghelp.h>
 #include <tlhelp32.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "kernel.h"
+#include "../platform/host_log.h"         /* beside kernel.h's folder in the toolkit */
 #include "xbox_memory_layout.h"
 #include "xr_debug.h"
 
@@ -30,6 +32,24 @@ extern int xbox_FramebufferDumpBmp(const char *path);
 
 #define GUEST_PTR(va) ((void *)((uintptr_t)g_xbox_mem_offset + (uint32_t)(va)))
 
+/* A log line. A thread that crashed writes its own, in case it was a thread
+ * the log's writer needs. */
+static RECOMP_TLS int t_crashed;
+
+static void say(const char *format, ...)
+{
+    char text[1024];
+    va_list args;
+
+    va_start(args, format);
+    vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    if (t_crashed)
+        fputs(text, stderr);
+    else
+        xbox_HostLog("%s", text);
+}
+
 /* ── Symbols and the guest stack ──────────────────────────────────────── */
 
 /* Every generated function is a real symbol, so dbghelp turns a host code
@@ -46,13 +66,13 @@ void xr_print_host_symbol(void *addr)
     sym->SizeOfStruct = sizeof(SYMBOL_INFO);
     sym->MaxNameLen = 255;
     if (SymFromAddr(GetCurrentProcess(), (DWORD64)(uintptr_t)addr, &disp, sym))
-        fprintf(stderr, "  in %s+0x%llX", sym->Name, (unsigned long long)disp);
+        say("  in %s+0x%llX", sym->Name, (unsigned long long)disp);
     memset(&line, 0, sizeof(line));
     line.SizeOfStruct = sizeof(line);
     if (SymGetLineFromAddr64(GetCurrentProcess(), (DWORD64)(uintptr_t)addr,
                              &ldisp, &line))
-        fprintf(stderr, " (%s:%lu)", line.FileName, line.LineNumber);
-    fprintf(stderr, "\n");
+        say(" (%s:%lu)", line.FileName, line.LineNumber);
+    say("\n");
 }
 
 /* RAM below 64 MB and the contiguous window are always there. Where the heap
@@ -95,24 +115,24 @@ void xr_print_guest_stack_at(uint32_t esp)
           : xr_guest_readable(esp, 16 * 4) ? 16 : 0;
     if (!words) {
         if (esp)
-            fprintf(stderr, "  guest stack @%08X: not readable\n", esp);
+            say("  guest stack @%08X: not readable\n", esp);
         return;
     }
     sp = (const uint32_t *)GUEST_PTR(esp);
-    fprintf(stderr, "  guest stack @%08X:", esp);
+    say("  guest stack @%08X:", esp);
     for (i = 0; i < 16; i++)
-        fprintf(stderr, "%s%08X", (i % 8) ? " " : "\n    ", sp[i]);
-    fprintf(stderr, "\n  guest return candidates:");
+        say("%s%08X", (i % 8) ? " " : "\n    ", sp[i]);
+    say("\n  guest return candidates:");
     for (i = 0; i < words && shown < 12; i++) {
         uint32_t v = sp[i];
         if (v > g_xbox_code_lo && v < g_xbox_code_hi) {
-            fprintf(stderr, " %08X", v);
+            say(" %08X", v);
             shown++;
         }
     }
     if (!shown)
-        fprintf(stderr, " (none in range)");
-    fprintf(stderr, "\n");
+        say(" (none in range)");
+    say("\n");
 }
 
 /* Another thread's copy of a thread-local (g_esp is one): its TEB's TLS
@@ -161,29 +181,29 @@ static void dump_peeks(void)
 
         if (deref) {
             if (!xr_guest_readable(va, 4)) {
-                fprintf(stderr, "  peek *%08X: address out of range\n", va);
+                say("  peek *%08X: address out of range\n", va);
                 continue;
             }
-            fprintf(stderr, "  peek *%08X -> ", va);
+            say("  peek *%08X -> ", va);
             va = *(const uint32_t *)GUEST_PTR(va);
         } else
-            fprintf(stderr, "  peek ");
+            say("  peek ");
         if (!xr_guest_readable(va, 64)) {
-            fprintf(stderr, "%08X: out of range\n", va);
+            say("%08X: out of range\n", va);
             continue;
         }
         p = (const uint8_t *)GUEST_PTR(va);
-        fprintf(stderr, "%08X:", va);
+        say("%08X:", va);
         for (i = 0; i < 64; i++)
-            fprintf(stderr, "%s%02X", (i % 16) ? " " : "\n    ", p[i]);
-        fprintf(stderr, "\n");
+            say("%s%02X", (i % 16) ? " " : "\n    ", p[i]);
+        say("\n");
     }
 }
 
 static DWORD WINAPI peek_at(LPVOID arg)
 {
     Sleep((DWORD)(uintptr_t)arg * 1000u);
-    fprintf(stderr, "[PEEK] at %u s:\n", (unsigned)(uintptr_t)arg);
+    say("[PEEK] at %u s:\n", (unsigned)(uintptr_t)arg);
     dump_peeks();
     return 0;
 }
@@ -243,8 +263,8 @@ static DWORD WINAPI watch_threads(LPVOID started)
                     continue;
                 if (m == WATCH_THREADS) {
                     if (!full++)
-                        fprintf(stderr, "[WATCH] over %d threads: the rest are not watched\n",
-                                WATCH_THREADS);
+                        say("[WATCH] over %d threads: the rest are not watched\n",
+                            WATCH_THREADS);
                     break;
                 }
                 for (k = 0; k < n && !seen; k++)
@@ -293,7 +313,7 @@ static void watch_start(void)
     CloseHandle(CreateThread(NULL, 0, watch_threads, started, 0, NULL));
     WaitForSingleObject(started, INFINITE);     /* this thread is armed from here */
     CloseHandle(started);
-    fprintf(stderr, "[WATCH] %d write watchpoint(s) armed on every thread\n", s_watch_n);
+    say("[WATCH] %d write watchpoint(s) armed on every thread\n", s_watch_n);
 }
 
 /* 1 when the single step was a watchpoint's. The guest registers and stack
@@ -309,10 +329,10 @@ static int watch_hit(PEXCEPTION_POINTERS ep)
             continue;
         hit = 1;
         if (InterlockedIncrement(&s_watch_hits) <= 200) {
-            fprintf(stderr, "[WATCH] +%llu ms thread %lu: write %08X = %08X (eax=%08X ecx=%08X esi=%08X edi=%08X esp=%08X)\n",
-                    (unsigned long long)(GetTickCount64() - s_watch_t0), GetCurrentThreadId(),
-                    s_watch_va[i], *(uint32_t *)GUEST_PTR(s_watch_va[i]),
-                    g_eax, g_ecx, g_esi, g_edi, g_esp);
+            say("[WATCH] +%llu ms thread %lu: write %08X = %08X (eax=%08X ecx=%08X esi=%08X edi=%08X esp=%08X)\n",
+                (unsigned long long)(GetTickCount64() - s_watch_t0), GetCurrentThreadId(),
+                s_watch_va[i], *(uint32_t *)GUEST_PTR(s_watch_va[i]),
+                g_eax, g_ecx, g_esi, g_edi, g_esp);
             xr_print_host_symbol((void *)ep->ContextRecord->Rip);
             xr_print_guest_stack_at(g_esp);
         }
@@ -341,8 +361,8 @@ static DWORD WINAPI poll_thread(LPVOID arg)
         for (i = 0; i < n; i++) {
             uint32_t v = *(volatile const uint32_t *)GUEST_PTR(va[i]);
             if (v != last[i]) {
-                fprintf(stderr, "[POLL] t=%.2fs %08X = %08X (%d)\n",
-                        (double)(GetTickCount64() - t0) / 1000.0, va[i], v, (int)v);
+                say("[POLL] t=%.2fs %08X = %08X (%d)\n",
+                    (double)(GetTickCount64() - t0) / 1000.0, va[i], v, (int)v);
                 last[i] = v;
             }
         }
@@ -380,7 +400,7 @@ static DWORD WINAPI sampler(LPVOID arg)
         esp = (i % 100 == 50) ? other_thread_tls_u32(s_main_thread, &g_esp) : 0;
         ResumeThread(s_main_thread);
         if (esp) {
-            fprintf(stderr, "[SAMPLE] #%d rip 0x%llX\n", i, (unsigned long long)c.Rip);
+            say("[SAMPLE] #%d rip 0x%llX\n", i, (unsigned long long)c.Rip);
             xr_print_guest_stack_at(esp);
         }
         memset(buf, 0, sizeof buf);
@@ -405,7 +425,7 @@ static DWORD WINAPI sampler(LPVOID arg)
         }
         hot[j].n++;
     }
-    fprintf(stderr, "[SAMPLE] %d samples of the main thread:\n", total);
+    say("[SAMPLE] %d samples of the main thread:\n", total);
     for (i = 0; i < 15 && i < nhot; i++) {
         int best = i;
         for (j = i + 1; j < nhot; j++)
@@ -417,7 +437,7 @@ static DWORD WINAPI sampler(LPVOID arg)
             memcpy(&hot[i], &hot[best], sizeof tmp);
             memcpy(&hot[best], tmp, sizeof tmp);
         }
-        fprintf(stderr, "  %5.1f%%  %s\n", 100.0 * hot[i].n / total, hot[i].name);
+        say("  %5.1f%%  %s\n", 100.0 * hot[i].n / total, hot[i].name);
     }
     return 0;
 }
@@ -436,7 +456,7 @@ static DWORD WINAPI shots(LPVOID arg)
         Sleep(period * 1000u);
         snprintf(path, sizeof path, "runs\\shots\\f%03u.bmp", n);
         if (xbox_FramebufferDumpBmp(path) != 0)
-            fprintf(stderr, "[SHOT] %s: no framebuffer yet\n", path);
+            say("[SHOT] %s: no framebuffer yet\n", path);
     }
 }
 
@@ -538,21 +558,19 @@ static void freeze_dump(uint32_t flips, unsigned secs)
         ResumeThread(s_fz_th[i]);
     }
 
-    fprintf(stderr, "[FREEZE] no flip for %u s (%u so far); every thread's stack:\n",
-            secs, flips);
+    say("[FREEZE] no flip for %u s (%u so far); every thread's stack:\n",
+        secs, flips);
     for (i = 0; i < n; i++) {
         if (s_fz_ok[i]) {
-            fprintf(stderr, "[FREEZE] thread %lu\n", s_fz_tid[i]);
+            say("[FREEZE] thread %lu\n", s_fz_tid[i]);
             freeze_walk(s_fz_ctx[i]);
             if (s_fz_esp[i])
                 xr_print_guest_stack_at(s_fz_esp[i]);
         }
         CloseHandle(s_fz_th[i]);
     }
-    fflush(stderr);
     mcpx_apu_debug_dump_voices("freeze");
-    fprintf(stderr, "[FREEZE] end\n");
-    fflush(stderr);
+    say("[FREEZE] end\n");
 }
 
 /* XR_FREEZE_MINIDUMP=<s>: once per run, a full-memory dump of the process
@@ -570,7 +588,7 @@ static void freeze_minidump(unsigned secs)
     snprintf(path, sizeof path, "runs\\freeze-%lu.dmp", GetCurrentProcessId());
     f = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f == INVALID_HANDLE_VALUE) {
-        fprintf(stderr, "[FREEZE] minidump: cannot create %s (%lu)\n", path, GetLastError());
+        say("[FREEZE] minidump: cannot create %s (%lu)\n", path, GetLastError());
         return;
     }
     ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), f,
@@ -580,13 +598,12 @@ static void freeze_minidump(unsigned secs)
     if (ok) {
         LARGE_INTEGER size;
         GetFileSizeEx(f, &size);
-        fprintf(stderr, "[FREEZE] minidump after %u s of no flip: %s, %lld MB in %llu ms\n",
-                secs, path, size.QuadPart >> 20, GetTickCount64() - t0);
+        say("[FREEZE] minidump after %u s of no flip: %s, %lld MB in %llu ms\n",
+            secs, path, size.QuadPart >> 20, GetTickCount64() - t0);
     } else {
-        fprintf(stderr, "[FREEZE] minidump to %s failed (%lu)\n", path, GetLastError());
+        say("[FREEZE] minidump to %s failed (%lu)\n", path, GetLastError());
     }
     CloseHandle(f);
-    fflush(stderr);
 }
 
 /* Armed by the first flip, so a long boot before it prints nothing; then one
@@ -646,25 +663,28 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
         if (xbox_VehMmioFault(ep))
             return EXCEPTION_CONTINUE_EXECUTION;
 
-        fprintf(stderr, "[CRASH] access violation (%s) at RIP=0x%llX, "
-                        "host addr 0x%llX, guest VA 0x%08X\n",
-                ep->ExceptionRecord->ExceptionInformation[0] ? "write" : "read",
-                (unsigned long long)ep->ContextRecord->Rip,
-                (unsigned long long)fault, va);
-        fprintf(stderr, "  eax=%08X ecx=%08X edx=%08X ebx=%08X\n"
-                        "  esi=%08X edi=%08X esp=%08X\n",
-                g_eax, g_ecx, g_edx, g_ebx, g_esi, g_edi, g_esp);
+        xbox_HostLogFlush();
+        t_crashed = 1;
+        say("[CRASH] access violation (%s) at RIP=0x%llX, "
+            "host addr 0x%llX, guest VA 0x%08X\n",
+            ep->ExceptionRecord->ExceptionInformation[0] ? "write" : "read",
+            (unsigned long long)ep->ContextRecord->Rip,
+            (unsigned long long)fault, va);
+        say("  eax=%08X ecx=%08X edx=%08X ebx=%08X\n"
+            "  esi=%08X edi=%08X esp=%08X\n",
+            g_eax, g_ecx, g_edx, g_ebx, g_esi, g_edi, g_esp);
         {   /* the page as Windows has it: missing, or protected (a guest call may have changed it) */
             MEMORY_BASIC_INFORMATION mbi;
             if (VirtualQuery((void *)fault, &mbi, sizeof mbi))
-                fprintf(stderr, "  page: state 0x%lX protect 0x%lX type 0x%lX, region %p + 0x%llX\n",
-                        mbi.State, mbi.Protect, mbi.Type, mbi.BaseAddress,
-                        (unsigned long long)mbi.RegionSize);
+                say("  page: state 0x%lX protect 0x%lX type 0x%lX, region %p + 0x%llX\n",
+                    mbi.State, mbi.Protect, mbi.Type, mbi.BaseAddress,
+                    (unsigned long long)mbi.RegionSize);
         }
         xr_print_host_symbol((void *)ep->ContextRecord->Rip);
         xr_print_guest_stack_at(g_esp);
         dump_peeks();
         fflush(stderr);
+        t_crashed = 0;
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -701,8 +721,8 @@ void xr_debug_start(void)
         start_thread(shots, (unsigned)atoi(v));
     if ((v = getenv("XR_FREEZE_DUMP")) != NULL && atoi(v) > 0) {
         if (nv2a_pb_flip_count == xr_no_flip_count)
-            fprintf(stderr, "[FREEZE] XR_FREEZE_DUMP ignored: this toolkit has no"
-                            " nv2a_pb_flip_count\n");
+            say("[FREEZE] XR_FREEZE_DUMP ignored: this toolkit has no"
+                " nv2a_pb_flip_count\n");
         else
             start_thread(freeze_watcher, atoi(v) > 1 ? (unsigned)atoi(v) : 3u);
     }

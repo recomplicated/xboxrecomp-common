@@ -13,6 +13,10 @@ Part of the [recompilation playbook](README.md).
 - Titles relaunch themselves to load levels. The child outlives the
   watchdog: wait for it to exit (or a deadline) before ending it, or the
   kill lands as the parent exits and the level never loads.
+- The log says how the run is set up, what went wrong, and once a minute
+  `[STATUS]`: frame rate, memory and threads. `RECOMP_BRINGUP=1` adds the
+  routine lines: kernel calls, `[MEM]`, `[HEAP]`, `[CONTIG]`, `[CPU]`, `[IRQ]`,
+  vblanks, sound and the GPU's reports.
 - Give the user `cmd /c "bin\<game>.exe 2> runs\playN.log"` for a logged
   run from PowerShell 5.1. PowerShell's own `2>` is a pipe it drains
   slowly, and every line a thread writes waits on it: MechAssault's audio

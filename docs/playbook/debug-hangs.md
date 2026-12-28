@@ -4,7 +4,8 @@ Part of the [recompilation playbook](README.md).
 
 ## Finding where it waits
 
-- No crash, kernel calls nearly stop, the run idles: `XR_SAMPLE=<seconds>`
+- No crash, kernel calls nearly stop (`[KERNEL] summary`, with
+  `RECOMP_BRINGUP=1`), the run idles: `XR_SAMPLE=<seconds>`
   prints the main thread's hottest generated functions; read that
   function's disassembly. A spin on a device field is a missing hardware
   hand-off (the fence word, an interrupt never delivered), not a lifter bug.

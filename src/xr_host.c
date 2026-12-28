@@ -5,6 +5,7 @@
 #include "xr_host.h"
 #include "xr_mods.h"
 #include "../nv2a_vk/nv2a_vk_settings.h"   /* beside kernel.h's folder in the toolkit */
+#include "../platform/host_log.h"
 #include "../input/keyboard.h"
 #include "../input/input_map.h"
 
@@ -139,8 +140,8 @@ void xr_fail(const char *format, ...)
     va_start(args, format);
     vsnprintf(text, sizeof text, format, args);
     va_end(args);
-    fprintf(stderr, "%s\n", text);
-    fflush(stderr);
+    xbox_HostLog("%s\n", text);
+    xbox_HostLogFlush();
     if (!s_own_log)
         return;
     n = MultiByteToWideChar(CP_ACP, 0, text, -1, wide, 1024);
