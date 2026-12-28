@@ -65,6 +65,7 @@ before the work it covers.
 | A crash far away after a wrapper runs a `_gen` body twice or skips it | [mods.md](mods.md#data-or-code) |
 | Unresolved call targets after a regen | [debug-lifting.md](debug-lifting.md) |
 | `[ICALL] Failed to resolve VA` | [debug-lifting.md](debug-lifting.md) |
+| Hundreds of `[ICALL]` addresses: handlers kept in objects or tables | [debug-lifting.md](debug-lifting.md) |
 | `[ICALL] Failed to resolve VA` inside a lifted function (a missed switch arm) | [debug-lifting.md](debug-lifting.md) |
 | `RtlRaiseException ... code=0xE06D7363`, then a crash | [debug-lifting.md](debug-lifting.md) |
 | Garbled string or path | [debug-memory-devices.md](debug-memory-devices.md) |
@@ -79,6 +80,7 @@ before the work it covers.
 | Crash in the pushbuffer walk | [debug-memory-devices.md](debug-memory-devices.md) |
 | The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |
 | Waiting for a sound to stop; `[APU] BUG: ... links to itself` | [debug-hangs.md](debug-hangs.md) |
+| A thread sleeps for ever in `SleepEx`; a file copied to `Z:` is all zeros | [debug-hangs.md](debug-hangs.md#alertable-sleeps) |
 | A live session looks hung | [debug-hangs.md](debug-hangs.md) |
 | Main thread stuck in a worker's idle loop | [debug-hangs.md](debug-hangs.md) |
 | Frozen with sound playing, main thread in `BlockOnTime` | [debug-hangs.md](debug-hangs.md) |

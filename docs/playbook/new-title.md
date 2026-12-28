@@ -6,7 +6,8 @@ Part of the [recompilation playbook](README.md).
    sections and libraries.
 2. `tools.kernel_audit.coverage <analysis.json>` and
    `tools.kernel_audit.gen_ordinal_remap`: kernel gaps and the ordinal
-   remap.
+   remap. "Handled" counts stubs that only return success: when a thread
+   sleeps for ever, read the bridge function of what should wake it.
 3. Start the repository from an existing game's layout (Shrapnel Prison):
    `regen.sh` with the new `GAME_ID`, `CMakeLists.txt`, the
    `common` submodule, seeds in `config/seed_functions.json`,

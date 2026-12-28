@@ -42,6 +42,18 @@ what the translator reports.
   crashed the game 25 minutes in. The lifter passes over zero slots since
   toolkit 96b0983d. A skipped dispatch shows next as `[ABI] ... epilogue
   never ran` and null indirect calls.
+- A title that keeps handler addresses in its objects (Metal Slug 3, the
+  arcade's 68000 code in C) has hundreds of functions nothing calls directly.
+  Do not seed them one `[ICALL]` line at a time. In one pass, repeated until
+  it finds nothing new: seed (1) each immediate a decoded instruction stores
+  or pushes that lands right after a `ret` or `jmp`, in no function or inside
+  one; (2) the start of each stretch of real code no function covers; (3) each
+  pointer in data to such a place with known starts beside it. Look for (3) at
+  every 2 bytes: tables carried over from a 68000 are not 4-aligned. Skip
+  `mov eax, x; ret` with x the next address (a catch's continuation). Numbers
+  such as 0x00030003 look like handlers too: a real one is always on a code
+  boundary, and one taken for a start cuts the function it lands in
+  (`not_function`).
 - XDK sections (XPP, XNET, BINK...) often start with data tables: expect
   missed or misaligned functions right after them.
 - C++ exceptions: `[KERNEL] RtlRaiseException ... code=0xE06D7363` then a

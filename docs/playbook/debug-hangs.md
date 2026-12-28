@@ -46,6 +46,18 @@ Part of the [recompilation playbook](README.md).
   by a timeout, cdb then leaves the game frozen, which looks like a new hang.
   Undo it with `cdbX64 -pv -p <pid> -c "~*m; q"`.
 
+## Alertable sleeps
+
+A thread in `SleepEx(INFINITE, TRUE)` (`KeDelayExecutionThread` with no end)
+waits for a routine queued to it:
+
+- By another thread: `QueueUserAPC`, `NtQueueApcThread`.
+- By its own `ReadFileEx` / `WriteFileEx`: the toolkit runs that routine inside
+  the read unless `main.c` calls `xbox_SetDeferredIoApc(1)` after
+  `xbox_kernel_bridge_init()`, and then nothing ends the sleep. CRI's file
+  worker does this with its asynchronous handles (Metal Slug 3: a file copied
+  to `Z:` had the right size and only zeros); so does Halo's cache copy.
+
 ## Host parallelism
 
 - A freeze after many minutes in a lock-free XDK protocol that a thread and
