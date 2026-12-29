@@ -111,7 +111,8 @@ endif()
 if(NOT MSVC)
     add_compile_options(-ffp-contract=off -fno-strict-aliasing -fwrapv)
 endif()
-if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT MSVC)
+# Not on Arm: an acquire or release faults on the guest's unaligned addresses.
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT MSVC AND NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
     add_compile_options(-fms-volatile)      # MSVC's /volatile:ms, x86's default
 endif()
 # llvm-mingw, the compiler of the releases and of tools/build.py: what the games
@@ -138,11 +139,14 @@ endif()
 set(XBOXRECOMP_NV2A_VK ON CACHE BOOL "Build the Vulkan rasteriser for the pushbuffer executor" FORCE)
 set(XBOXRECOMP_VULKAN_INCLUDE "${XR_VULKAN_INCLUDE_DIR}" CACHE PATH "Folder with vulkan/vulkan_core.h")
 set(XBOXRECOMP_IMGUI "${XR_GAME_ROOT}/../deps/imgui" CACHE PATH "Dear ImGui's folder, for the panel and the menu")
-if(NOT EXISTS "${XBOXRECOMP_IMGUI}/imgui.h")
+if((WIN32 OR ANDROID) AND NOT EXISTS "${XBOXRECOMP_IMGUI}/imgui.h")
     message(FATAL_ERROR "No Dear ImGui at ${XBOXRECOMP_IMGUI}: "
                         "clone https://github.com/ocornut/imgui (v1.93.0) there or set XBOXRECOMP_IMGUI")
 endif()
 
+if(ANDROID)
+    set(XBOXRECOMP_BUILD_D3D8 OFF CACHE BOOL "Build the bundled xbox_d3d8 compatibility layer" FORCE)
+endif()
 add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 
 # Debug info inside the objects of the runtime libraries most often on a crash
@@ -272,6 +276,9 @@ endfunction()
 # main() stays the entry point; it calls xr_log_open() (src/xr_host.h) first,
 # or everything printed is lost. The game's exe: it also gets the title icon.
 function(xr_windowed target)
+    if(NOT WIN32)
+        return()
+    endif()
     set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE ON)
     if(MSVC)
         target_link_options(${target} PRIVATE /ENTRY:mainCRTStartup)
@@ -282,8 +289,12 @@ endfunction()
 # ── Shared debugging support, defaults and log file (src/xr_*.c) ──
 # Compiled into the game, which supplies the toolkit's include directories.
 get_filename_component(_xr_common "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(XR_DEBUG_SOURCES "${_xr_common}/src/xr_debug.c" "${_xr_common}/src/xr_defaults.c"
-    "${_xr_common}/src/xr_host.c" "${_xr_common}/src/xr_mods.c")
+set(XR_DEBUG_SOURCES "${_xr_common}/src/xr_defaults.c" "${_xr_common}/src/xr_mods.c")
+if(WIN32)
+    list(APPEND XR_DEBUG_SOURCES "${_xr_common}/src/xr_debug.c" "${_xr_common}/src/xr_host.c")
+else()
+    list(APPEND XR_DEBUG_SOURCES "${_xr_common}/src/xr_posix.c")
+endif()
 
 # The game's mods (config/mods.ini, docs/mods.md) as a table in C. Without the
 # file the table is empty and no Python is needed.
@@ -308,3 +319,6 @@ else()
 endif()
 list(APPEND XR_DEBUG_SOURCES "${_xr_mods_c}")
 set(XR_DEBUG_INCLUDE_DIR "${_xr_common}/src")
+if(NOT WIN32)                       # a <windows.h> out of the toolkit's own
+    list(APPEND XR_DEBUG_INCLUDE_DIR "${_xr_common}/src/posix")
+endif()

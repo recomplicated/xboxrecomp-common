@@ -8,6 +8,9 @@
 
 #include <stdlib.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <windows.h>      /* src/posix: _putenv_s */
+#endif
 
 void xr_default(const char *name, const char *value, int presence_only)
 {
