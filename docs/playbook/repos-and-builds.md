@@ -76,8 +76,8 @@ CMake option, `--get-tools` downloads the tools into `../deps`.
 | the game's own sources (`main.c`) | build the game target only |
 | `recomp_manual.c` (its `_gen` bodies) | `./regen.sh`, then build the game target |
 | a compile definition | full rebuild |
-| the toolkit runtime (`src/`, `templates/runtime`, other tools) | rebuild, no regen |
-| the toolkit's translator (`tools/translator-paths.txt`) | `./regen.sh`, then a rebuild |
+| the toolkit runtime (`src/`, other tools) | rebuild, no regen |
+| the toolkit's translator, or `recomp_types.h`, which each game has a copy of (`tools/translator-paths.txt`) | `./regen.sh`, then a rebuild |
 | seeds, `not_function`, the XBE | `./regen.sh`: it redoes the disassembly itself |
 | `TRANSLATOR_ARGS` (translator probes), or a file it names | `./regen.sh` with it set, then a rebuild |
 | `config/apu_gp_fx.txt`, the toolkit's `tools/apu/` | `./regen.sh` (seconds: only the effects file), then build the game target |

@@ -8,3 +8,4 @@ tools/conformance
 tools/ghidra_naming
 tools/seed_from_log
 tools/recomp_rs
+templates/runtime/recomp_types.h
