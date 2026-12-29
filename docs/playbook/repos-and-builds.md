@@ -61,6 +61,11 @@ CMake option, `--get-tools` downloads the tools into `../deps`.
 - Clang optimises on undefined behaviour MSVC let pass. A bug that came with
   this compiler is most likely such code of ours: read the warnings of the
   file first.
+- Thread-local variables are `RECOMP_TLS` (`recomp_types.h`), never
+  `__declspec(thread)`: this compiler ignores that with only the warning
+  `unknown attribute 'thread' ignored`, and every thread shares the variable.
+  Fable's page-fault depth and stack were shared so, and it ended in about one
+  start in three with three copies running at once.
 - The games' CMake files still build with MSVC (`-G "Visual Studio 17 2022"`,
   in another build folder), to tell whether a bug comes with the compiler.
 

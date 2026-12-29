@@ -54,6 +54,7 @@ before the work it covers.
 | Symptom | File |
 |---|---|
 | A failed build seems to pass; the run uses the old exe | [repos-and-builds.md](repos-and-builds.md) |
+| A thread-local value changes by itself, or is another thread's | [repos-and-builds.md](repos-and-builds.md#building) |
 | The link cannot write the exe: it is locked | [repos-and-builds.md](repos-and-builds.md) |
 | A level never loads after a scripted run | [running.md](running.md) |
 | A scripted menu run lands somewhere else | [running.md](running.md) |
