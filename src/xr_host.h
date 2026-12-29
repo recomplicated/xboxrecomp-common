@@ -23,4 +23,9 @@ int xr_installed(const char *save_dir_variable);
  * file. Never with stderr redirected: a script would wait on the box. */
 void xr_fail(const char *format, ...);
 
+/* Just before the title's entry point: opens the window, unless the run has none, and
+ * checks that what the title needs is there: the sound chip's model, and a window that
+ * shows pictures. If not, xr_fail() says why and the process ends. */
+void xr_ready(void);
+
 #endif /* XR_HOST_H */

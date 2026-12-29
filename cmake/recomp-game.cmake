@@ -289,7 +289,8 @@ endfunction()
 # ── Shared debugging support, defaults and log file (src/xr_*.c) ──
 # Compiled into the game, which supplies the toolkit's include directories.
 get_filename_component(_xr_common "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(XR_DEBUG_SOURCES "${_xr_common}/src/xr_defaults.c" "${_xr_common}/src/xr_mods.c")
+set(XR_DEBUG_SOURCES "${_xr_common}/src/xr_defaults.c" "${_xr_common}/src/xr_mods.c"
+    "${_xr_common}/src/xr_ready.c")
 if(WIN32)
     list(APPEND XR_DEBUG_SOURCES "${_xr_common}/src/xr_debug.c" "${_xr_common}/src/xr_host.c")
 else()

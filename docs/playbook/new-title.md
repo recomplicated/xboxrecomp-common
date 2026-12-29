@@ -49,7 +49,9 @@ Part of the [recompilation playbook](README.md).
 `xr_windowed(<target>)` in the game's `CMakeLists.txt` links a windowed
 program. Its `main()` then calls `xr_log_open()` before anything prints, and
 reports startup errors with `xr_fail()`, which adds a message box when stderr
-is not redirected (`src/xr_host.h`).
+is not redirected (`src/xr_host.h`). `xr_ready()`, the last call before the
+title starts, opens the window and ends the run when it, or the sound chip's
+model, is not there: check anything else a title needs there too.
 
 ## Defaults in main.c
 
