@@ -27,8 +27,10 @@
 #include "xr_debug.h"
 #include "xr_host.h"
 
+#ifndef RECOMP_REGS_IN_ONE
 extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
 extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi;
+#endif
 extern ptrdiff_t g_xbox_mem_offset;
 extern uint32_t nv2a_pb_flip_count(void);
 extern void mcpx_apu_debug_dump_voices(const char *why);

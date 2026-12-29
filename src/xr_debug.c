@@ -20,8 +20,10 @@
 
 /* RECOMP_TLS is required: the runtime defines these thread-local, and a plain
  * extern resolves to the image's TLS template rather than this thread's copy. */
+#ifndef RECOMP_REGS_IN_ONE
 extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
 extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi;
+#endif
 extern ptrdiff_t g_xbox_mem_offset;
 
 /* The toolkit's NV2A register model (nv2a_mmio_hook.h, declared here to keep
