@@ -65,6 +65,7 @@ before the work it covers.
 | `[ABI]` report, a register changes across a call | [debug-lifting.md](debug-lifting.md) |
 | A crash far away after a wrapper runs a `_gen` body twice or skips it | [mods.md](mods.md#data-or-code) |
 | Unresolved call targets after a regen | [debug-lifting.md](debug-lifting.md) |
+| Something missing, dead or crashing late in play (`bin/missing-calls.txt`) | [debug-lifting.md](debug-lifting.md) |
 | `[ICALL] Failed to resolve VA` | [debug-lifting.md](debug-lifting.md) |
 | Hundreds of `[ICALL]` addresses: handlers kept in objects or tables | [debug-lifting.md](debug-lifting.md) |
 | `[ICALL] Failed to resolve VA` inside a lifted function (a missed switch arm) | [debug-lifting.md](debug-lifting.md) |

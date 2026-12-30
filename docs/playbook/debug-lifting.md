@@ -24,6 +24,10 @@ what the translator reports.
   followed by junk (`salc`, `aad` UNIMPLs) is a switch table. Mark both
   `not_function`. The translator never deletes an old stub file: remove it
   once the log stops reporting unresolved targets.
+- Something is missing, dead or crashes late in play: look in
+  `bin/missing-calls.txt` first. It has every address without a function that
+  any run called, with the time and the indirect calls before it; F1, Calls,
+  shows the current run's.
 - `[ICALL] Failed to resolve VA x`: check that the bytes at x decode as a
   prologue and add a seed; find why the sweep missed it (usually data
   before it). Never write one off as noise. A start inside the nop padding
