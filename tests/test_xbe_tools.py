@@ -119,10 +119,6 @@ class XbeToolsTest(unittest.TestCase):
         self.assertEqual(self.run_tool('xbewstr.py', self.xbe, self.analysis, '-a', '12101'),
                          ["0x00012101 'Hello World'"])
 
-    def test_missed_prologues(self):
-        out = self.run_tool('missed_prologues.py', self.xbe, self.analysis, self.functions)
-        self.assertEqual(out, ['0x00011100 .text', '0x00011250 .text inside sub_00011200'])
-
     def test_cxx_eh(self):
         out = self.run_tool('cxx_eh.py', self.xbe, self.analysis, self.functions)
         text = '\n'.join(out)

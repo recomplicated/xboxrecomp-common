@@ -175,7 +175,7 @@ with `python -I`.
 | `tools/build.py` | Configures and builds a game with the compiler of its releases, llvm-mingw, at below-normal priority. `--get-tools` downloads it, CMake and Ninja into `../deps`. |
 | `tools/translator-paths.txt` | The toolkit paths the generated C depends on; `regen.sh` and CMake read it. |
 | `tools/pre-push-check.sh` | Pre-push hook: refuses disc images, executables, asset formats, generated C, runtime folders and files over 1 MB. |
-| `tools/missed_prologues.py <xbe> <analysis> <functions.json>` | Function starts the disassembler missed: addresses something points to that begin with a frame prologue. |
+| `tools/missing_functions.py <xbe> <analysis> <functions.json> <recomp_dispatch.c>` | What the game can call that the regen gave no function: exception handlers, table entries, stored addresses. `regen.sh` runs it; `--seeds <file> --write` adds the clear ones to the seeds. |
 | `tools/cxx_eh.py <xbe> <analysis> [functions.json]` | MSVC C++ exception tables; flags handlers that need seeds. |
 | `tools/xbefind.py <xbe> <analysis> <text>...` | Where a string is (UTF-16LE and ASCII), as virtual addresses. |
 | `tools/xbewstr.py <xbe> <analysis> [-a] <va>...` | The string at a virtual address. |

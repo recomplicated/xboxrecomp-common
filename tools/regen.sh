@@ -8,6 +8,8 @@
 #   func_id       library-function identification (CRT, XDK)
 #   abi_analysis  calling convention / params / return type
 #   recomp        emits C into src/recomp/gen (gitignored)
+#   missing_functions  lists what the game can call that got no function
+#                 -> build/xr/missing-functions.txt
 #   effects       the DirectSound effects images config/apu_gp_fx.txt lists,
 #                 translated for the APU's GP effects runtime
 #                 -> src/recomp/gen/recomp_apu_gp_fx.c
@@ -328,6 +330,21 @@ else
     [ $st -ne 0 ] && failed recomp $st "$OUT/recomp.log"
 fi
 grep -aE "unresolved|functions \(|Complete" "$OUT/recomp.log" || true
+
+# A report only: a failure here leaves the generated C good.
+echo "==> missing functions"
+MISSING="$OUT/missing-functions.txt"
+MISSING_ARGS=()
+(( ${#SEEDS[@]} )) && MISSING_ARGS=(--seeds "${SEEDS[1]}")
+if "${PY[@]}" -I "$(dirname "${BASH_SOURCE[0]}")/missing_functions.py" "$XBE" "$OUT/analysis.json" \
+        "$OUT/disasm/functions.json" "$GEN/recomp_dispatch.c" "${MISSING_ARGS[@]}" --all > "$MISSING" 2>&1; then
+    echo "    $(tail -1 "$MISSING"): $MISSING"
+    grep -q '^0 callable' <(tail -1 "$MISSING") || \
+        echo "    seed the clear ones: missing_functions.py ... --seeds config/seed_functions.json --write"
+else
+    echo "!! the check failed:" >&2
+    tail -3 "$MISSING" >&2
+fi
 printf '%s\n' "$MADE_FROM" > "$STAMP"
 effects || exit 1
 echo "==> done. Now: python common/tools/build.py"

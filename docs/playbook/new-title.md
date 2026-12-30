@@ -41,7 +41,9 @@ Part of the [recompilation playbook](README.md).
    which slows every build; turn it on only to chase an `[ABI]`-type bug,
    then off again.
 9. After the first regen, grep `build/xr/recomp.log` for `UNIMPL` and
-   `unresolved`, run `tools/missed_prologues.py` and seed every hit.
+   `unresolved`. Add the clear finds of `build/xr/missing-functions.txt` to the
+   seeds (`tools/missing_functions.py ... --write`) and regenerate until it
+   lists none.
 10. Build and run, with `RECOMP_BRINGUP=1`.
 
 ## No console window

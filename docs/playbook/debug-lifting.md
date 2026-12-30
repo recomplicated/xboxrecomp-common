@@ -28,7 +28,7 @@ what the translator reports.
   prologue and add a seed; find why the sweep missed it (usually data
   before it). Never write one off as noise. A start inside the nop padding
   before x (`imm_ref_target`, first bytes `90`) swallows x, so x gets no
-  dispatch entry; `missed_prologues.py` only finds `push ebp` prologues. Splinter Cell's 0x1B5C8C
+  dispatch entry. Splinter Cell's 0x1B5C8C
   (130,000 a run) was a CRT x87 math stub reached by `jmp [table]` after a
   `ret`; missing it made the first level ignore the controller. Find the
   whole table (dwords pointing into the range that are not function
@@ -44,23 +44,14 @@ what the translator reports.
   never ran` and null indirect calls.
 - A title that keeps handler addresses in its objects (Metal Slug 3, the
   arcade's 68000 code in C) has hundreds of functions nothing calls directly.
-  Do not seed them one `[ICALL]` line at a time. In one pass, repeated until
-  it finds nothing new: seed (1) each immediate a decoded instruction stores
-  or pushes that lands right after a `ret` or `jmp`, in no function or inside
-  one; (2) the start of each stretch of real code no function covers; (3) each
-  pointer in data to such a place with known starts beside it. Look for (3) at
-  every byte: tables carried over from a 68000 are not 4-aligned, and some
-  have entries of 10 bytes at odd addresses. Look for (1) and (3) inside
-  covered functions too, after `e9 00000000` as well (a tail call to the
-  function right behind): scans of uncovered code alone missed 8, and taking
-  that code only at every 4 bytes missed 50 more. A missed
-  one shows as part of a character gone and its controls dead, with one
-  `[ICALL]` line in the log. After each regen run all three again, until none finds
-  anything. Skip
-  `mov eax, x; ret` with x the next address (a catch's continuation). Numbers
-  such as 0x00030003 look like handlers too: a real one is always on a code
-  boundary, and one taken for a start cuts the function it lands in
-  (`not_function`).
+  Do not seed them one `[ICALL]` line at a time: `tools/missing_functions.py`,
+  which every regen runs, lists them (`build/xr/missing-functions.txt`). With
+  the 68 handlers found late in play taken out of its seeds, the translator
+  finds 3 and it lists 59 as clear; nothing in the XBE points at the other 6.
+  A missed one shows as
+  part of a character gone and its controls dead, with one `[ICALL]` line.
+  Its doubtful finds lie inside code another function reaches: read them before
+  seeding, a wrong one cuts that function (`not_function`).
 - `.rdata` can be flagged executable (both Fables): a scan for pointers in
   "data sections" that goes by the flag skips every method table. Name the
   sections instead. A method-table slot is real when most slots around it are
