@@ -292,9 +292,11 @@ def find(im, known, not_functions, order):
                 or im.read(va, 3) == b"\x8b\x65\xe8")
 
     def is_data(site):
-        """No instruction and no switch table holds the dword at `site`."""
+        """No instruction, switch table or text holds the dword at `site`."""
         if site in cov.owner or site + 3 in cov.owner:
             return False
+        if all(0x20 <= c < 0x7F for c in im.read(site - 2, 5) or b"\0"):
+            return False            # the end of a string
         i = bisect.bisect_right(tables, (site, 1 << 40)) - 1
         return not (i >= 0 and site < tables[i][1])
 

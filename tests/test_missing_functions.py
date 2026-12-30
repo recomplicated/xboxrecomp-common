@@ -12,6 +12,7 @@ import unittest
 
 TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'missing_functions.py')
 TEXT, DATA, SIZE = 0x11000, 0x13000, 0x2000
+HIGH = 0x616000                            # code whose addresses read as text
 BODY = b'\x33\xc0\xc3'                     # xor eax, eax; ret
 
 
@@ -22,17 +23,18 @@ def u32(*values):
 class MissingFunctionsTest(unittest.TestCase):
     def check(self, code, data, known, *args, seeds=()):
         """{address: line} of the finds for {va: bytes} and the known starts."""
-        image = bytearray(b'\xcc' * SIZE + b'\0' * SIZE)
+        image = bytearray(b'\xcc' * SIZE + b'\0' * SIZE + b'\xcc' * SIZE)
         for va, blob in {**code, **data}.items():
-            image[va - TEXT:va - TEXT + len(blob)] = blob
+            raw = va - HIGH + 2 * SIZE if va >= HIGH else va - TEXT
+            image[raw:raw + len(blob)] = blob
         with tempfile.TemporaryDirectory() as d:
             path = {n: os.path.join(d, n) for n in ('xbe', 'analysis', 'functions', 'dispatch', 'seeds')}
             with open(path['xbe'], 'wb') as f:
                 f.write(image)
             text = {
                 'analysis': json.dumps({'sections': [
-                    {'name': n, 'virtual_addr': va, 'raw_addr': va - TEXT, 'raw_size': SIZE, 'executable': True}
-                    for n, va in (('.text', TEXT), ('.data', DATA))]}),
+                    {'name': n, 'virtual_addr': va, 'raw_addr': raw, 'raw_size': SIZE, 'executable': True}
+                    for n, va, raw in (('.text', TEXT, 0), ('.data', DATA, SIZE), ('XONLINE', HIGH, 2 * SIZE))]}),
                 'functions': json.dumps([{'start': hex(k), 'detection_method': 'call_target'} for k in known]),
                 'dispatch': ''.join(f'    {{ 0x{k:08X}u, (recomp_func_t)sub_{k:08X} }},\n' for k in known),
                 'seeds': json.dumps(list(seeds)),
@@ -87,6 +89,11 @@ class MissingFunctionsTest(unittest.TestCase):
         data = {DATA + 0x100: u32(0x11200, 0, 0x11280, 0, 0x11300)}
         self.assertEqual(self.check(code, data, [0x11100], '--all',
                                     seeds=[{'start': '0x11300', 'not_function': True}]), {})
+
+    def test_the_end_of_a_string_is_no_pointer(self):
+        code = {0x11100: BODY, 0x617461: BODY}
+        self.assertEqual(self.check(code, {DATA + 0x100: b'GameData\0'}, [0x11100], '--all'), {})
+        self.assertEqual(list(self.check(code, {DATA + 0x100: u32(1, 0x617461)}, [0x11100])), [0x617461])
 
     def test_write_adds_the_clear_finds(self):
         code = {0x11100: BODY, 0x11200: BODY}
