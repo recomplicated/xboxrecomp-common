@@ -340,7 +340,7 @@ static const struct {
     { "sound", "output", L"Sound",
       { "stereo", "5.1" }, { L"Stereo", L"5.1 surround" } },
     { "input", "rumble", L"Rumble",
-      { "on", "console", "off" }, { L"On", L"Like the console", L"Off" } } };
+      { "on", "console", "off" }, { L"On", L"Original Xbox", L"Off" } } };
 enum { SWITCH_SOUND, SWITCH_RUMBLE, SWITCHES };
 
 /* ---- starting the game ---- */
@@ -377,7 +377,7 @@ static BOOL start_game(const wchar_t *args, HWND owner)
         wchar_t text[2 * MAX_PATH];
         _snwprintf(text, 2 * MAX_PATH,
                    L"Could not start %ls (error %lu).\n\n"
-                   L"If it is missing, run setup.exe in this folder again.",
+                   L"Run setup.exe to repair the game.",
                    g_exe, GetLastError());
         text[2 * MAX_PATH - 1] = 0;
         MessageBoxW(owner, text, g_name, MB_OK | MB_ICONERROR);
@@ -491,10 +491,10 @@ static void saves_text(const struct saves *s, wchar_t *out, int n)
     wchar_t at[32];
 
     if (!s->count) {
-        _snwprintf(out, n, L"No saves here yet.");
+        _snwprintf(out, n, L"No saved games.");
     } else {
         when(&s->newest, at, 32);
-        _snwprintf(out, n, L"%d saved game%ls, last saved %ls.", s->count, s->count == 1 ? L"" : L"s", at);
+        _snwprintf(out, n, L"%d saved game%ls. Last saved: %ls.", s->count, s->count == 1 ? L"" : L"s", at);
     }
     out[n - 1] = 0;
 }
@@ -527,18 +527,18 @@ static BOOL replace_saves(HWND owner, const wchar_t *from, const wchar_t *why)
     saves_in(saves, &now);
     if (exists(saves)) {
         if (!new_backup(why, backup) || !copy_tree(saves, backup, NULL)) {
-            MessageBoxW(owner, L"Could not back up the saves that are here, so nothing was changed.",
+            MessageBoxW(owner, L"Could not back up your current saves. Nothing was changed.",
                         g_name, MB_OK | MB_ICONERROR);
             return FALSE;
         }
         if (!delete_tree(saves)) {
-            MessageBoxW(owner, L"Could not empty the saves folder. Is a file in it open?", g_name,
+            MessageBoxW(owner, L"Could not replace the saves. A file in the saves folder may be in use.", g_name,
                         MB_OK | MB_ICONERROR);
             return FALSE;
         }
     }
     if (!copy_tree(from, saves, NULL)) {
-        _snwprintf(text, 2 * MAX_PATH, L"The copy failed. The saves that were here are in\n%ls",
+        _snwprintf(text, 2 * MAX_PATH, L"Could not copy the saves. Your previous saves are in\n%ls",
                    exists(saves) && now.count ? backup : L"(there were none)");
         text[2 * MAX_PATH - 1] = 0;
         MessageBoxW(owner, text, g_name, MB_OK | MB_ICONERROR);
@@ -551,7 +551,7 @@ static BOOL replace_saves(HWND owner, const wchar_t *from, const wchar_t *why)
 
 static HWND g_win, g_tabs, g_about, g_update, g_status, g_play, g_tip, g_defaults;
 static HWND g_keyboard, g_keylist, g_switch[SWITCHES], g_saves_text, g_backups, g_restore;
-static HWND g_modlist, g_mod_text, g_mods_off, g_mods_defaults;
+static HWND g_modlist, g_mod_text, g_mods_off, g_mods_defaults, g_controls_text;
 static int g_tab_page[PAGES], g_tab_count;   /* the page of each tab shown */
 static HWND g_tex_state, g_tex_bar, g_tex_make, g_tex_delete, g_tex_use;
 static BOOL g_mods_filling;                 /* the list's checks set from the file, not clicked */
@@ -579,6 +579,18 @@ static HWND control(const wchar_t *cls, const wchar_t *text, DWORD style, int pa
     } else {
         ShowWindow(c, SW_SHOW);
     }
+    return c;
+}
+
+/* A page's description box: text to read, with room around it. */
+static HWND text_box(const wchar_t *text, int page, int x, int y, int w, int h)
+{
+    HWND c = control(WC_EDITW, text, WS_BORDER | ES_MULTILINE | ES_READONLY, page, 0, x, y, w, h);
+    RECT r;
+
+    GetClientRect(c, &r);
+    InflateRect(&r, -S(8), -S(6));
+    SendMessageW(c, EM_SETRECT, 0, (LPARAM)&r);
     return c;
 }
 
@@ -766,12 +778,13 @@ static void mod_text(int i)
     wchar_t text[1024];
 
     if (i < 0 || i >= g_mods) {
-        SetWindowTextW(g_mod_text, L"Choose a mod to see what it changes.");
+        SetWindowTextW(g_mod_text, L"Select a mod to see its description.\r\n\r\n"
+                                   L"Turn all mods off to play the original game.");
         return;
     }
-    _snwprintf(text, 1024, L"%ls\r\n\r\n%ls%ls%ls", g_mod[i].text, g_mod[i].credit,
-               g_mod[i].default_on ? L"\r\n\r\nOn unless you untick it." : L"",
-               g_mod[i].saves ? L"\r\n\r\nIt changes what the game writes to its saves." : L"");
+    _snwprintf(text, 1024, L"%ls%ls%ls\r\n\r\nCredits: %ls", g_mod[i].text,
+               g_mod[i].default_on ? L"\r\n\r\nOn by default." : L"",
+               g_mod[i].saves ? L"\r\n\r\nThis mod changes your saved games." : L"", g_mod[i].credit);
     text[1023] = 0;
     SetWindowTextW(g_mod_text, text);
 }
@@ -787,8 +800,7 @@ static void saves_refresh(void)
     saves_in(saves, &s);
     saves_text(&s, line, 256);
     _snwprintf(text, 512, L"%ls%ls", line,
-               s.count ? L"" : L" If you played an older version in another folder, copy its saves "
-                               L"here with the button below.");
+               s.count ? L"" : L" To use saves from another folder, choose Import saves.");
     text[511] = 0;
     SetWindowTextW(g_saves_text, text);
 
@@ -1022,8 +1034,8 @@ static void textures_make(void)
     SetInformationJobObject(g_tex.job, JobObjectExtendedLimitInformation, &limit, sizeof limit);
     if (!CreateProcessW(g_texexe, line, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, dir, &si,
                         &pi)) {
-        _snwprintf(text, 512, L"Could not start %ls (error %lu).\n\nIf it is missing, run setup.exe in this "
-                              L"folder again.", g_texexe, GetLastError());
+        _snwprintf(text, 512, L"Could not start %ls (error %lu).\n\nRun setup.exe to repair the game.",
+                   g_texexe, GetLastError());
         text[511] = 0;
         CloseHandle(r);
         CloseHandle(w);
@@ -1189,7 +1201,7 @@ static void tip_of(int row)
     wchar_t text[1200];
 
     if (g_row[row].forced[0])
-        _snwprintf(text, 1200, L"%ls\r\n\r\nSet by the environment variable %hs, which wins over this.",
+        _snwprintf(text, 1200, L"%ls\r\n\r\nOverridden by the environment variable %hs.",
                    g_row[row].tip, g_row[row].forced);
     else
         _snwprintf(text, 1200, L"%ls", g_row[row].tip);
@@ -1220,7 +1232,7 @@ static BOOL pick_folder(wchar_t *out)
         return FALSE;
     IFileOpenDialog_GetOptions(d, &o);
     IFileOpenDialog_SetOptions(d, o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-    IFileOpenDialog_SetTitle(d, L"The other install's folder, or its saves folder");
+    IFileOpenDialog_SetTitle(d, L"Select a game folder or saves folder");
     if (SUCCEEDED(IFileOpenDialog_Show(d, g_win)) && SUCCEEDED(IFileOpenDialog_GetResult(d, &item))) {
         if (SUCCEEDED(IShellItem_GetDisplayName(item, SIGDN_FILESYSPATH, &chosen))) {
             wcsncpy(out, chosen, MAX_PATH - 1);
@@ -1261,20 +1273,20 @@ static void copy_saves(void)
     }
     path(file, L"%lssaves", g_root);
     if (!_wcsicmp(from, file)) {
-        MessageBoxW(g_win, L"That is this install's own saves folder.", g_name, MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(g_win, L"This saves folder is already in use by this game.", g_name, MB_OK | MB_ICONINFORMATION);
         return;
     }
     saves_in(from, &s);
     if (!s.count || !(same || s.title)) {
-        _snwprintf(text, 1024, L"%ls has no saves of %ls.\n\nChoose the folder of the other install "
-                               L"(where its setup.exe is), or its saves folder.", from, g_name);
+        _snwprintf(text, 1024, L"No saves for %ls found in\n%ls\n\nSelect the folder that contains "
+                               L"setup.exe, or its saves folder.", g_name, from);
         text[1023] = 0;
         MessageBoxW(g_win, text, g_name, MB_OK | MB_ICONWARNING);
         return;
     }
     saves_text(&s, line, 256);
-    _snwprintf(text, 1024, L"Copy the saves from\n%ls%ls%ls%ls\n\n%ls\n\nThey replace the saves here, "
-                           L"which are backed up to saves-backup first.",
+    _snwprintf(text, 1024, L"Import saves from\n%ls%ls%ls%ls\n\n%ls\n\nThis replaces your current saves. "
+                           L"A backup will be made first.",
                from, version[0] ? L"\n(version " : L"", version, version[0] ? L")" : L"", line);
     text[1023] = 0;
     if (MessageBoxW(g_win, text, g_name, MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK)
@@ -1283,8 +1295,8 @@ static void copy_saves(void)
         MessageBoxW(g_win, L"Close the game first.", g_name, MB_OK | MB_ICONWARNING);
         return;
     }
-    if (replace_saves(g_win, from, L"before copying saves from another install"))
-        MessageBoxW(g_win, L"The saves are copied.", g_name, MB_OK | MB_ICONINFORMATION);
+    if (replace_saves(g_win, from, L"before import"))
+        MessageBoxW(g_win, L"Saves imported.", g_name, MB_OK | MB_ICONINFORMATION);
     saves_refresh();
 }
 
@@ -1297,8 +1309,8 @@ static void restore_backup(void)
         return;
     SendMessageW(g_backups, LB_GETTEXT, i, (LPARAM)name);
     path(from, L"%lssaves-backup\\%ls", g_root, name);
-    _snwprintf(text, 1024, L"Put back the saves from \"%ls\"?\n\nThey replace the saves here, which are "
-                           L"backed up to saves-backup first, so this can be undone.", name);
+    _snwprintf(text, 1024, L"Restore \"%ls\"?\n\nThis replaces your current saves. A backup will be "
+                           L"made first.", name);
     text[1023] = 0;
     if (MessageBoxW(g_win, text, g_name, MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK)
         return;
@@ -1306,8 +1318,8 @@ static void restore_backup(void)
         MessageBoxW(g_win, L"Close the game first.", g_name, MB_OK | MB_ICONWARNING);
         return;
     }
-    if (replace_saves(g_win, from, L"before restoring a backup"))
-        MessageBoxW(g_win, L"The saves are back.", g_name, MB_OK | MB_ICONINFORMATION);
+    if (replace_saves(g_win, from, L"before restore"))
+        MessageBoxW(g_win, L"Backup restored.", g_name, MB_OK | MB_ICONINFORMATION);
     saves_refresh();
 }
 
@@ -1383,9 +1395,8 @@ static void problem_report(void)
             if (!SetClipboardData(CF_UNICODETEXT, mem))
                 GlobalFree(mem);
             CloseClipboard();
-            MessageBoxW(g_win, L"The report is copied: paste it into your problem report.\n\nIt has the "
-                               L"end of setup's log and of the game's last log, which hold this PC's "
-                               L"Windows version, graphics card and folder names.",
+            MessageBoxW(g_win, L"Report copied to the clipboard. Paste it into your bug report.\n\n"
+                               L"It includes your Windows version, graphics card and folder names.",
                         g_name, MB_OK | MB_ICONINFORMATION);
         } else {
             GlobalFree(mem);
@@ -1398,8 +1409,8 @@ static void clear_cache(void)
 {
     wchar_t cache[MAX_PATH];
 
-    if (MessageBoxW(g_win, L"Delete the saved shaders? The next start compiles them again, which takes "
-                           L"about half a minute.", g_name, MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+    if (MessageBoxW(g_win, L"Clear the shader cache? The next launch will take about 30 seconds "
+                           L"longer.", g_name, MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
         return;
     if (game_running()) {
         MessageBoxW(g_win, L"Close the game first.", g_name, MB_OK | MB_ICONWARNING);
@@ -1407,7 +1418,7 @@ static void clear_cache(void)
     }
     path(cache, L"%lsbin\\nv2a.cache", g_root);
     if (DeleteFileW(cache) || GetLastError() == ERROR_FILE_NOT_FOUND)
-        MessageBoxW(g_win, L"The shader cache is cleared.", g_name, MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(g_win, L"Shader cache cleared.", g_name, MB_OK | MB_ICONINFORMATION);
     else
         MessageBoxW(g_win, L"Could not delete bin\\nv2a.cache.", g_name, MB_OK | MB_ICONERROR);
 }
@@ -1438,7 +1449,7 @@ static void about_text(void)
     wchar_t text[256];
 
     if (g_newer[0])
-        _snwprintf(text, 256, L"Version %ls is out.", g_newer);
+        _snwprintf(text, 256, L"Version %ls is available.", g_newer);
     else
         _snwprintf(text, 256, L"Version %ls", g_version);
     text[255] = 0;
@@ -1476,8 +1487,8 @@ static void create_controls(void)
     g_about = control(L"STATIC", L"", SS_NOPREFIX, -1, 0, X, S(48), W - M - X - S(130), S(20));
     g_update = control(L"BUTTON", L"Update\u2026", WS_TABSTOP | BS_PUSHBUTTON, -1, ID_UPDATE,
                        W - M - S(120), S(43), S(120), S(28));
-    control(L"STATIC", L"In the game, press Esc or hold Back on the pad for its settings menu. "
-                       L"Quit game is there too.", SS_NOPREFIX, -1, 0, X, S(76), W - M - X, S(20));
+    control(L"STATIC", L"In game, press Esc or hold Back / View to open the settings menu.",
+            SS_NOPREFIX, -1, 0, X, S(76), W - M - X, S(20));
 
     g_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, -1, ID_TABS, S(10), S(98),
                      W - S(20), H - S(98) - S(54));
@@ -1504,8 +1515,8 @@ static void create_controls(void)
     /* Graphics: the game's Basic settings, in its groups. */
     y = page.top + S(8);
     if (!g_rows)
-        control(L"STATIC", L"The game did not say what its settings are. Is bin\\ complete? Running "
-                           L"setup.exe again builds it again.", SS_NOPREFIX, PAGE_GRAPHICS, 0, x, y, w, S(40));
+        control(L"STATIC", L"Could not load the settings. Run setup.exe to repair the game.",
+                SS_NOPREFIX, PAGE_GRAPHICS, 0, x, y, S(450), S(40));
     for (i = 0; i < g_rows; i++) {
         wchar_t label[96];
 
@@ -1521,10 +1532,9 @@ static void create_controls(void)
             SendMessageW(g_row[i].combo, CB_ADDSTRING, 0, (LPARAM)g_row[i].value[v]);
         y += S(30);
     }
-    g_tip = control(WC_EDITW, L"Choose a setting to see what it does. They take effect from the next "
-                              L"start; the in-game menu changes most of them while you play.",
-                    WS_BORDER | ES_MULTILINE | ES_READONLY | WS_VSCROLL, PAGE_GRAPHICS, 0, x2,
-                    page.top + S(8), w2, page.bottom - page.top - S(16));
+    g_tip = text_box(L"Select a setting to see its description.\r\n\r\n"
+                     L"You can also change these in game.",
+                     PAGE_GRAPHICS, x2, page.top + S(8), w2, page.bottom - page.top - S(16));
     /* As far above the panel's bottom as the first row is below its top. */
     g_defaults = control(L"BUTTON", L"Defaults", WS_TABSTOP | BS_PUSHBUTTON, PAGE_GRAPHICS, ID_DEFAULTS, x,
                          page.bottom - S(8 + 28), S(110), S(28));
@@ -1534,11 +1544,11 @@ static void create_controls(void)
 
         y = page.top + S(8);
         control(L"STATIC", L"Upscaled textures (experimental)\n\n"
-                           L"Doubles the size of the game's textures, so roads, cars and signs look clearer up "
-                           L"close. They are created on this PC, from your own copy of the game.",
+                           L"Sharper, 2x versions of the game's textures, created on this PC from your copy of "
+                           L"the game.",
                 SS_NOPREFIX, PAGE_TEXTURES, 0, x, y, w, S(56));
-        _snwprintf(text, 700, L"Time to create: %ls.\nDisk space: %.1f GB.\n"
-                              L"Graphics memory: up to 1 GB while you play.",
+        _snwprintf(text, 700, L"Time to create: %ls\nDisk space: %.1f GB\n"
+                              L"Video memory: up to 1 GB",
                    g_tex_time[0] ? g_tex_time : L"a few minutes", g_tex_mb / 1000.0);
         text[699] = 0;
         control(L"STATIC", text, SS_NOPREFIX, PAGE_TEXTURES, 0, x, y + S(66), w, S(60));
@@ -1549,13 +1559,13 @@ static void create_controls(void)
                              y + S(196), S(110), S(28));
         g_tex_delete = control(L"BUTTON", L"Delete\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_TEXTURES,
                                ID_TEX_DELETE, x + S(120), y + S(196), S(110), S(28));
-        g_tex_use = control(L"BUTTON", L"Use upscaled textures (press F7 in the game to turn them on or off)",
+        g_tex_use = control(L"BUTTON", L"Use upscaled textures (F7 in game)",
                             WS_TABSTOP | BS_AUTOCHECKBOX, PAGE_TEXTURES, ID_TEX_USE, x, y + S(240), w, S(24));
     }
 
     /* Controls and sound: what acts only from a start. */
     y = page.top + S(8);
-    g_keyboard = control(L"BUTTON", L"Use the keyboard as a pad (player 1). A pad still works with it.",
+    g_keyboard = control(L"BUTTON", L"Use the keyboard as controller 1",
                          WS_TABSTOP | BS_AUTOCHECKBOX, PAGE_CONTROLS, ID_KEYBOARD, x, y, w, S(24));
     g_keylist = control(WC_LISTVIEWW, L"", WS_BORDER | LVS_REPORT | LVS_NOSORTHEADER | LVS_SINGLESEL,
                         PAGE_CONTROLS, 0, x, y + S(30), S(450), page.bottom - S(8) - y - S(30));
@@ -1563,7 +1573,7 @@ static void create_controls(void)
     col.pszText = L"Key";
     SendMessageW(g_keylist, LVM_INSERTCOLUMNW, 0, (LPARAM)&col);
     col.cx = S(450 - 200 - 30);
-    col.pszText = L"On the pad";
+    col.pszText = L"Controller";
     SendMessageW(g_keylist, LVM_INSERTCOLUMNW, 1, (LPARAM)&col);
     for (i = 0; i < g_keys; i++) {
         LVITEMW it = { LVIF_TEXT };
@@ -1574,39 +1584,29 @@ static void create_controls(void)
         it.pszText = g_key[i][1];
         SendMessageW(g_keylist, LVM_SETITEMTEXTW, i, (LPARAM)&it);
     }
-    y += S(30);
     for (i = 0; i < SWITCHES; i++) {
         control(L"STATIC", kSwitch[i].label, SS_NOPREFIX | SS_CENTERIMAGE, PAGE_CONTROLS, 0, x2, y, S(120),
                 S(26));
         g_switch[i] = control(WC_COMBOBOXW, L"", WS_TABSTOP | CBS_DROPDOWNLIST, PAGE_CONTROLS,
-                              i ? ID_RUMBLE : ID_SOUND, x2 + S(130), y, S(220), S(200));
+                              i ? ID_RUMBLE : ID_SOUND, x2 + S(130), y, w2 - S(130), S(200));
         for (v = 0; v < 3 && kSwitch[i].value[v]; v++)
             SendMessageW(g_switch[i], CB_ADDSTRING, 0, (LPARAM)kSwitch[i].value[v]);
         y += S(32);
     }
-    control(L"STATIC", L"5.1 surround: the game mixes for six speakers. For surround speakers, or a "
-                       L"headset Windows sees as one; with two speakers, stereo is closer to the console.\n"
-                       L"Rumble like the console: weak rumble, which the original pad's motors hardly "
-                       L"turned at, is softened, as it felt on the console.\n"
-                       L"These take effect from the next start.",
-            SS_NOPREFIX, PAGE_CONTROLS, 0, x2, y + S(8), w2, page.bottom - S(8) - y - S(8));
+    g_controls_text = text_box(L"Sound\r\n"
+                               L"Stereo: for two speakers or headphones.\r\n"
+                               L"5.1 surround: for surround speakers, or a headset set to 5.1 in Windows.\r\n\r\n"
+                               L"Rumble\r\n"
+                               L"On: standard rumble.\r\n"
+                               L"Original Xbox: weak rumble is softer, like on the original controller.",
+                               PAGE_CONTROLS, x2, y + S(4), w2, page.bottom - S(8) - y - S(4));
 
     /* Mods: what the game lists, each off until ticked unless the list says otherwise. */
     if (g_mods) {
-        BOOL some_on = FALSE;
-
-        for (i = 0; i < g_mods; i++)
-            some_on |= g_mod[i].default_on;
         y = page.top + S(8);
-        control(L"STATIC", some_on ? L"Mods change how the game plays, from the next start. A few are ticked from "
-                                     L"the first start, as most players want them; with none ticked, the game is "
-                                     L"the original."
-                                   : L"Mods change how the game plays, from the next start. All are off until you "
-                                     L"tick them; with none ticked, the game is the original.",
-                SS_NOPREFIX, PAGE_MODS, 0, x, y, w, S(40));
         g_modlist = control(WC_LISTVIEWW, L"", WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_NOCOLUMNHEADER |
-                            LVS_SINGLESEL | LVS_SHOWSELALWAYS, PAGE_MODS, ID_MODS, x, y + S(46), S(450),
-                            page.bottom - S(8 + 28 + 8) - y - S(46));
+                            LVS_SINGLESEL | LVS_SHOWSELALWAYS, PAGE_MODS, ID_MODS, x, y, S(450),
+                            page.bottom - S(8 + 28 + 8) - y);
         SendMessageW(g_modlist, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT,
                      LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT);
         col.cx = S(450 - 28);
@@ -1620,8 +1620,7 @@ static void create_controls(void)
             SendMessageW(g_modlist, LVM_INSERTITEMW, 0, (LPARAM)&it);
         }
         g_mods_filling = FALSE;
-        g_mod_text = control(WC_EDITW, L"", WS_BORDER | ES_MULTILINE | ES_READONLY | WS_VSCROLL, PAGE_MODS, 0,
-                             x2, y + S(46), w2, page.bottom - S(8) - y - S(46));
+        g_mod_text = text_box(L"", PAGE_MODS, x2, y, w2, page.bottom - S(8) - y);
         mod_text(-1);
         g_mods_defaults = control(L"BUTTON", L"Defaults", WS_TABSTOP | BS_PUSHBUTTON, PAGE_MODS,
                                   ID_MODS_DEFAULTS, x, page.bottom - S(8 + 28), S(110), S(28));
@@ -1631,41 +1630,38 @@ static void create_controls(void)
 
     /* Saves. */
     y = page.top + S(8);
-    g_saves_text = control(L"STATIC", L"", SS_NOPREFIX, PAGE_SAVES, 0, x, y, w, S(40));
-    control(L"BUTTON", L"Open the saves folder", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES, ID_OPEN_SAVES, x,
-            y + S(46), S(200), S(28));
-    control(L"BUTTON", L"Copy saves from another install\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES,
-            ID_COPY_SAVES, x + S(210), y + S(46), S(260), S(28));
-    control(L"STATIC", L"Backups: setup makes one before each update, and copying or restoring saves "
-                       L"backs up the saves here first.", SS_NOPREFIX, PAGE_SAVES, 0, x, y + S(88), w, S(24));
+    g_saves_text = control(L"STATIC", L"", SS_NOPREFIX, PAGE_SAVES, 0, x, y, w, S(20));
+    control(L"BUTTON", L"Open saves folder", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES, ID_OPEN_SAVES, x,
+            y + S(26), S(200), S(28));
+    control(L"BUTTON", L"Import saves\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES,
+            ID_COPY_SAVES, x + S(210), y + S(26), S(200), S(28));
+    control(L"STATIC", L"Backups are made before every update, import and restore.", SS_NOPREFIX,
+            PAGE_SAVES, 0, x, y + S(74), w, S(20));
     g_backups = control(WC_LISTBOXW, L"", WS_TABSTOP | WS_BORDER | WS_VSCROLL | LBS_NOTIFY |
-                        LBS_NOINTEGRALHEIGHT, PAGE_SAVES, ID_BACKUPS, x, y + S(114), w,
-                        page.bottom - S(8 + 28 + 8) - y - S(114));
-    g_restore = control(L"BUTTON", L"Restore this backup\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES,
+                        LBS_NOINTEGRALHEIGHT, PAGE_SAVES, ID_BACKUPS, x, y + S(98), w,
+                        page.bottom - S(8 + 28 + 8) - y - S(98));
+    g_restore = control(L"BUTTON", L"Restore backup\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES,
                         ID_RESTORE, x, page.bottom - S(8 + 28), S(200), S(28));
-    control(L"BUTTON", L"Open the backups folder", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES, ID_OPEN_BACKUPS,
-            x + S(210), page.bottom - S(8 + 28), S(220), S(28));
+    control(L"BUTTON", L"Open backups folder", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES, ID_OPEN_BACKUPS,
+            x + S(210), page.bottom - S(8 + 28), S(200), S(28));
 
     /* Help. */
     {
         static const struct { int id; const wchar_t *button, *text; } kHelp[] = {
-            { ID_REPORT, L"Copy a problem report",
-              L"The end of setup's log and of the game's last log, for pasting into a report." },
-            { ID_LOGS, L"Open the log folder", L"logs\\: what setup and the game's last start printed." },
-            { ID_README, L"Open the README", L"How to install, update and play, and what is needed." },
-            { ID_CACHE, L"Clear the shader cache",
-              L"If the game fails at its start after it ran before. The next start compiles the shaders "
-              L"again." } };
+            { ID_REPORT, L"Copy problem report", L"Copies the setup and game logs, to paste into a bug report." },
+            { ID_LOGS, L"Open logs folder", L"Setup and game logs." },
+            { ID_README, L"Open README", L"Requirements, installation and updates." },
+            { ID_CACHE, L"Clear shader cache", L"Try this if the game used to work and no longer launches." } };
         y = page.top + S(8);
         for (i = 0; i < (int)(sizeof kHelp / sizeof *kHelp); i++) {
             control(L"BUTTON", kHelp[i].button, WS_TABSTOP | BS_PUSHBUTTON, PAGE_HELP, kHelp[i].id, x, y,
                     S(200), S(28));
-            control(L"STATIC", kHelp[i].text, SS_NOPREFIX, PAGE_HELP, 0, x + S(212), y + S(2), w - S(212),
-                    S(40));
-            y += S(50);
+            control(L"STATIC", kHelp[i].text, SS_NOPREFIX | SS_CENTERIMAGE, PAGE_HELP, 0, x + S(212), y,
+                    w - S(212), S(28));
+            y += S(38);
         }
-        control(L"STATIC", L"Setup (setup.exe in this folder) updates the game, and builds it again if "
-                           L"something in bin\\ is broken.", SS_NOPREFIX, PAGE_HELP, 0, x, y + S(8), w, S(40));
+        control(L"STATIC", L"To update or repair the game, run setup.exe in the game's folder.",
+                SS_NOPREFIX, PAGE_HELP, 0, x, y + S(8), w, S(20));
     }
 
     g_status = control(L"STATIC", L"", SS_NOPREFIX | SS_CENTERIMAGE, -1, 0, M, H - S(42), W - 2 * M - S(240),
@@ -1805,7 +1801,7 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
     case WM_CTLCOLORBTN:                /* a button's corners, on a page the panel's colour */
         return (LRESULT)(on_page((HWND)l) ? pane_brush() : GetSysColorBrush(COLOR_WINDOW));
     case WM_CTLCOLORSTATIC:
-        if ((HWND)l == g_tip || ((HWND)l == g_mod_text && g_mod_text))
+        if (l && ((HWND)l == g_tip || (HWND)l == g_mod_text || (HWND)l == g_controls_text))
             break;
         SetBkMode((HDC)w, TRANSPARENT);
         return (LRESULT)(on_page((HWND)l) ? pane_brush() : GetSysColorBrush(COLOR_WINDOW));
