@@ -61,6 +61,17 @@ what the translator reports.
   such as 0x00030003 look like handlers too: a real one is always on a code
   boundary, and one taken for a start cuts the function it lands in
   (`not_function`).
+- `.rdata` can be flagged executable (both Fables): a scan for pointers in
+  "data sections" that goes by the flag skips every method table. Name the
+  sections instead. A method-table slot is real when most slots around it are
+  known functions; text and small constants pass any looser test.
+- A function reached only through a stored address (`mov eax, offset f`) is
+  found by the translator, unless the function before it swallowed it: 3 of 217
+  object factories in Fable: The Lost Chapters. Check a candidate against that
+  game's own `recomp_dispatch.c`, before seeding it and before dropping a seed.
+- A second game on the same engine: search its XBE for the first one's
+  functions with the addresses masked, and read the new addresses of globals
+  from the matches. All of Fable's overrides and all but one seed were found so.
 - XDK sections (XPP, XNET, BINK...) often start with data tables: expect
   missed or misaligned functions right after them.
 - C++ exceptions: `[KERNEL] RtlRaiseException ... code=0xE06D7363` then a

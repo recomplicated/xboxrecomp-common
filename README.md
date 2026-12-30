@@ -20,7 +20,8 @@ The games draw with the toolkit's pushbuffer Vulkan renderer.
 | [third-degree-burns](https://github.com/rtaranu/third-degree-burns) | Burnout 3: Takedown (Xbox) |
 | [fourth-degree-burns](https://github.com/rtaranu/fourth-degree-burns) | Burnout Revenge (Xbox) |
 | [fork-in-the-road](https://github.com/rtaranu/fork-in-the-road) | OutRun 2 (Xbox) |
-| chicken-kicker (not on GitHub) | Fable (Xbox) |
+| chicken-chaser (not on GitHub) | Fable (Xbox) |
+| chicken-kicker (not on GitHub) | Fable: The Lost Chapters (Xbox) |
 
 Only the Burnout repositories are public so far.
 
