@@ -89,6 +89,14 @@ rm -f "$marker"
 prefix=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/xbox-setup.XXXXXX") || exit 1
 trap 'rm -rf "$prefix"' EXIT           # Proton's own files, only for this run of setup
 export SETUP_FROM_LINUX=1
+
+# The desktop's scale, as X programs are told it. Proton does not ask, and setup would be tiny.
+dpi=$(xrdb -query 2> /dev/null | sed -n 's/^Xft\.dpi:[[:space:]]*\([0-9]*\).*/\1/p')
+scale_with() {
+    [ "${dpi:-0}" -gt 96 ] || return
+    with_proton "$1" reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d "$dpi" /f
+}
+
 proton=$(find_proton)
 command -v notify-send > /dev/null && notify-send Setup "Setup is starting: its window opens in a moment."
 if [ -n "$proton" ]; then
@@ -99,8 +107,9 @@ if [ -n "$proton" ]; then
     if [ "$steam" = "$flatpak" ]; then
         # Proton's usual way starts its steam.exe first, which needs ~/.steam: such a
         # Steam has none. The first command only makes the prefix.
-        with_proton getcompatpath "$PWD" && with_proton runinprefix "$PWD/setup.exe"
+        with_proton getcompatpath "$PWD" && { scale_with runinprefix; with_proton runinprefix "$PWD/setup.exe"; }
     else
+        scale_with waitforexitandrun
         with_proton waitforexitandrun "$PWD/setup.exe"
     fi
 elif command -v umu-run > /dev/null; then
