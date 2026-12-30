@@ -77,6 +77,7 @@ before the work it covers.
 | Garbage or buzzing audio | [debug-memory-devices.md](debug-memory-devices.md) |
 | Holes, crackle or a steady tone in the sound | [debug-memory-devices.md](debug-memory-devices.md) |
 | Crackle all the time, `dpc stall` + `seq stop` in the Glitches tab | [debug-memory-devices.md](debug-memory-devices.md) |
+| Movies at a few fps, slower as they play, main thread in `KeStallExecutionProcessor` | [debug-memory-devices.md](debug-memory-devices.md) |
 | Pops when a streamed sound ends, pauses or resumes | [debug-memory-devices.md](debug-memory-devices.md) |
 | Crash in the pushbuffer walk | [debug-memory-devices.md](debug-memory-devices.md) |
 | The run idles, kernel calls nearly stop | [debug-hangs.md](debug-hangs.md) |

@@ -92,6 +92,10 @@ pushbuffer).
   the game sets it once at boot (`fourth-degree-burns` `src/main.c`,
   `ep_alive_set`). 440 sequencer stops and 180 holes in 25 s went to none.
   Find the check from the stall's caller in the DirectSound disassembly.
+  Fable: The Lost Chapters (XDK 5849) has the same check of the same word,
+  and showed it as movies falling from 30 to 5 fps, worse the longer they
+  played. The original Fable, also XDK 5849, has no such check: look for the
+  constant 0xCCCCCC in the DSOUND section of each new title.
 - Pops when a streamed sound pauses, ends or resumes: run
   `RECOMP_APU_SSL_LOG=<voice>` on that voice first, before building
   detectors. Halo's dialogue popped at each line's end: the voice replayed
