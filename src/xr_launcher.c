@@ -1449,7 +1449,7 @@ static void about_text(void)
 static void create_controls(void)
 {
     RECT c, page;
-    int W, H, x, y, w, i, v, M;
+    int W, H, x, y, w, x2, w2, i, v, M;
     TCITEMW item = { TCIF_TEXT };
     static const wchar_t *const kTabs[PAGES] = { L"Graphics", L"Textures", L"Controls and sound", L"Mods",
                                                   L"Saves", L"Help" };
@@ -1479,8 +1479,8 @@ static void create_controls(void)
     control(L"STATIC", L"In the game, press Esc or hold Back on the pad for its settings menu. "
                        L"Quit game is there too.", SS_NOPREFIX, -1, 0, X, S(76), W - M - X, S(20));
 
-    g_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, -1, ID_TABS, S(10), S(106),
-                     W - S(20), H - S(106) - S(54));
+    g_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, -1, ID_TABS, S(10), S(98),
+                     W - S(20), H - S(98) - S(54));
     for (i = 0; i < PAGES; i++) {
         if (i == PAGE_MODS && !g_mods)
             continue;           /* a game without mods has no Mods tab */
@@ -1495,9 +1495,11 @@ static void create_controls(void)
     SetWindowPos(g_tabs, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     GetClientRect(g_tabs, &page);
     SendMessageW(g_tabs, TCM_ADJUSTRECT, FALSE, (LPARAM)&page);
-    OffsetRect(&page, S(10), S(106));
+    OffsetRect(&page, S(10), S(98));
     x = page.left + S(10);
     w = page.right - page.left - S(20);
+    x2 = x + S(470);                    /* a page's right half: what explains the left one */
+    w2 = w - S(470);
 
     /* Graphics: the game's Basic settings, in its groups. */
     y = page.top + S(8);
@@ -1512,18 +1514,17 @@ static void create_controls(void)
         _snwprintf(label, 96, L"%ls%ls", g_row[i].label, g_row[i].forced[0] ? L" *" : L"");
         label[95] = 0;
         g_row[i].title = control(L"STATIC", label, SS_NOPREFIX | SS_CENTERIMAGE, PAGE_GRAPHICS, 0, x, y,
-                                 S(220), S(26));
+                                 S(200), S(26));
         g_row[i].combo = control(WC_COMBOBOXW, L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST,
-                                 PAGE_GRAPHICS, ID_ROW + i, x + S(230), y, S(260), S(240));
+                                 PAGE_GRAPHICS, ID_ROW + i, x + S(205), y, S(245), S(240));
         for (v = 0; v < g_row[i].values; v++)
             SendMessageW(g_row[i].combo, CB_ADDSTRING, 0, (LPARAM)g_row[i].value[v]);
         y += S(30);
     }
-    v = page.bottom - S(8 + 28 + 8) - y - S(6);   /* the tip fills what is left, 40 at least */
     g_tip = control(WC_EDITW, L"Choose a setting to see what it does. They take effect from the next "
                               L"start; the in-game menu changes most of them while you play.",
-                    WS_BORDER | ES_MULTILINE | ES_READONLY | WS_VSCROLL, PAGE_GRAPHICS, 0, x, y + S(6), w,
-                    v > S(40) ? v : S(40));
+                    WS_BORDER | ES_MULTILINE | ES_READONLY | WS_VSCROLL, PAGE_GRAPHICS, 0, x2,
+                    page.top + S(8), w2, page.bottom - page.top - S(16));
     /* As far above the panel's bottom as the first row is below its top. */
     g_defaults = control(L"BUTTON", L"Defaults", WS_TABSTOP | BS_PUSHBUTTON, PAGE_GRAPHICS, ID_DEFAULTS, x,
                          page.bottom - S(8 + 28), S(110), S(28));
@@ -1535,21 +1536,21 @@ static void create_controls(void)
         control(L"STATIC", L"Upscaled textures (experimental)\n\n"
                            L"Doubles the size of the game's textures, so roads, cars and signs look clearer up "
                            L"close. They are created on this PC, from your own copy of the game.",
-                SS_NOPREFIX, PAGE_TEXTURES, 0, x, y, w, S(88));
+                SS_NOPREFIX, PAGE_TEXTURES, 0, x, y, w, S(56));
         _snwprintf(text, 700, L"Time to create: %ls.\nDisk space: %.1f GB.\n"
                               L"Graphics memory: up to 1 GB while you play.",
                    g_tex_time[0] ? g_tex_time : L"a few minutes", g_tex_mb / 1000.0);
         text[699] = 0;
-        control(L"STATIC", text, SS_NOPREFIX, PAGE_TEXTURES, 0, x, y + S(98), w, S(60));
+        control(L"STATIC", text, SS_NOPREFIX, PAGE_TEXTURES, 0, x, y + S(66), w, S(60));
         g_tex_state = control(L"STATIC", L"", SS_NOPREFIX | SS_CENTERIMAGE | SS_ENDELLIPSIS, PAGE_TEXTURES, 0, x,
-                              y + S(172), w, S(22));
-        g_tex_bar = control(PROGRESS_CLASSW, L"", 0, PAGE_TEXTURES, 0, x, y + S(198), w, S(18));
+                              y + S(140), w, S(22));
+        g_tex_bar = control(PROGRESS_CLASSW, L"", 0, PAGE_TEXTURES, 0, x, y + S(166), w, S(18));
         g_tex_make = control(L"BUTTON", L"Create", WS_TABSTOP | BS_PUSHBUTTON, PAGE_TEXTURES, ID_TEX_MAKE, x,
-                             y + S(228), S(110), S(28));
+                             y + S(196), S(110), S(28));
         g_tex_delete = control(L"BUTTON", L"Delete\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_TEXTURES,
-                               ID_TEX_DELETE, x + S(120), y + S(228), S(110), S(28));
+                               ID_TEX_DELETE, x + S(120), y + S(196), S(110), S(28));
         g_tex_use = control(L"BUTTON", L"Use upscaled textures (press F7 in the game to turn them on or off)",
-                            WS_TABSTOP | BS_AUTOCHECKBOX, PAGE_TEXTURES, ID_TEX_USE, x, y + S(272), w, S(24));
+                            WS_TABSTOP | BS_AUTOCHECKBOX, PAGE_TEXTURES, ID_TEX_USE, x, y + S(240), w, S(24));
     }
 
     /* Controls and sound: what acts only from a start. */
@@ -1557,11 +1558,11 @@ static void create_controls(void)
     g_keyboard = control(L"BUTTON", L"Use the keyboard as a pad (player 1). A pad still works with it.",
                          WS_TABSTOP | BS_AUTOCHECKBOX, PAGE_CONTROLS, ID_KEYBOARD, x, y, w, S(24));
     g_keylist = control(WC_LISTVIEWW, L"", WS_BORDER | LVS_REPORT | LVS_NOSORTHEADER | LVS_SINGLESEL,
-                        PAGE_CONTROLS, 0, x, y + S(30), w, S(200));
+                        PAGE_CONTROLS, 0, x, y + S(30), S(450), page.bottom - S(8) - y - S(30));
     col.cx = S(200);
     col.pszText = L"Key";
     SendMessageW(g_keylist, LVM_INSERTCOLUMNW, 0, (LPARAM)&col);
-    col.cx = w - S(230);
+    col.cx = S(450 - 200 - 30);
     col.pszText = L"On the pad";
     SendMessageW(g_keylist, LVM_INSERTCOLUMNW, 1, (LPARAM)&col);
     for (i = 0; i < g_keys; i++) {
@@ -1573,12 +1574,12 @@ static void create_controls(void)
         it.pszText = g_key[i][1];
         SendMessageW(g_keylist, LVM_SETITEMTEXTW, i, (LPARAM)&it);
     }
-    y += S(244);
+    y += S(30);
     for (i = 0; i < SWITCHES; i++) {
-        control(L"STATIC", kSwitch[i].label, SS_NOPREFIX | SS_CENTERIMAGE, PAGE_CONTROLS, 0, x, y, S(120),
+        control(L"STATIC", kSwitch[i].label, SS_NOPREFIX | SS_CENTERIMAGE, PAGE_CONTROLS, 0, x2, y, S(120),
                 S(26));
         g_switch[i] = control(WC_COMBOBOXW, L"", WS_TABSTOP | CBS_DROPDOWNLIST, PAGE_CONTROLS,
-                              i ? ID_RUMBLE : ID_SOUND, x + S(130), y, S(220), S(200));
+                              i ? ID_RUMBLE : ID_SOUND, x2 + S(130), y, S(220), S(200));
         for (v = 0; v < 3 && kSwitch[i].value[v]; v++)
             SendMessageW(g_switch[i], CB_ADDSTRING, 0, (LPARAM)kSwitch[i].value[v]);
         y += S(32);
@@ -1588,7 +1589,7 @@ static void create_controls(void)
                        L"Rumble like the console: weak rumble, which the original pad's motors hardly "
                        L"turned at, is softened, as it felt on the console.\n"
                        L"These take effect from the next start.",
-            SS_NOPREFIX, PAGE_CONTROLS, 0, x, y + S(4), w, S(80));
+            SS_NOPREFIX, PAGE_CONTROLS, 0, x2, y + S(8), w2, page.bottom - S(8) - y - S(8));
 
     /* Mods: what the game lists, each off until ticked unless the list says otherwise. */
     if (g_mods) {
@@ -1604,10 +1605,11 @@ static void create_controls(void)
                                      L"tick them; with none ticked, the game is the original.",
                 SS_NOPREFIX, PAGE_MODS, 0, x, y, w, S(40));
         g_modlist = control(WC_LISTVIEWW, L"", WS_TABSTOP | WS_BORDER | LVS_REPORT | LVS_NOCOLUMNHEADER |
-                            LVS_SINGLESEL | LVS_SHOWSELALWAYS, PAGE_MODS, ID_MODS, x, y + S(46), w, S(190));
+                            LVS_SINGLESEL | LVS_SHOWSELALWAYS, PAGE_MODS, ID_MODS, x, y + S(46), S(450),
+                            page.bottom - S(8 + 28 + 8) - y - S(46));
         SendMessageW(g_modlist, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT,
                      LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT);
-        col.cx = w - S(28);
+        col.cx = S(450 - 28);
         col.pszText = L"Mod";
         SendMessageW(g_modlist, LVM_INSERTCOLUMNW, 0, (LPARAM)&col);
         g_mods_filling = TRUE;
@@ -1618,9 +1620,8 @@ static void create_controls(void)
             SendMessageW(g_modlist, LVM_INSERTITEMW, 0, (LPARAM)&it);
         }
         g_mods_filling = FALSE;
-        v = page.bottom - S(8 + 28 + 8) - (y + S(244)) - S(6);
         g_mod_text = control(WC_EDITW, L"", WS_BORDER | ES_MULTILINE | ES_READONLY | WS_VSCROLL, PAGE_MODS, 0,
-                             x, y + S(244), w, v > S(40) ? v : S(40));
+                             x2, y + S(46), w2, page.bottom - S(8) - y - S(46));
         mod_text(-1);
         g_mods_defaults = control(L"BUTTON", L"Defaults", WS_TABSTOP | BS_PUSHBUTTON, PAGE_MODS,
                                   ID_MODS_DEFAULTS, x, page.bottom - S(8 + 28), S(110), S(28));
@@ -1636,13 +1637,14 @@ static void create_controls(void)
     control(L"BUTTON", L"Copy saves from another install\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES,
             ID_COPY_SAVES, x + S(210), y + S(46), S(260), S(28));
     control(L"STATIC", L"Backups: setup makes one before each update, and copying or restoring saves "
-                       L"backs up the saves here first.", SS_NOPREFIX, PAGE_SAVES, 0, x, y + S(92), w, S(40));
+                       L"backs up the saves here first.", SS_NOPREFIX, PAGE_SAVES, 0, x, y + S(88), w, S(24));
     g_backups = control(WC_LISTBOXW, L"", WS_TABSTOP | WS_BORDER | WS_VSCROLL | LBS_NOTIFY |
-                        LBS_NOINTEGRALHEIGHT, PAGE_SAVES, ID_BACKUPS, x, y + S(134), w, S(170));
+                        LBS_NOINTEGRALHEIGHT, PAGE_SAVES, ID_BACKUPS, x, y + S(114), w,
+                        page.bottom - S(8 + 28 + 8) - y - S(114));
     g_restore = control(L"BUTTON", L"Restore this backup\u2026", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES,
-                        ID_RESTORE, x, y + S(312), S(200), S(28));
+                        ID_RESTORE, x, page.bottom - S(8 + 28), S(200), S(28));
     control(L"BUTTON", L"Open the backups folder", WS_TABSTOP | BS_PUSHBUTTON, PAGE_SAVES, ID_OPEN_BACKUPS,
-            x + S(210), y + S(312), S(220), S(28));
+            x + S(210), page.bottom - S(8 + 28), S(220), S(28));
 
     /* Help. */
     {
@@ -1872,6 +1874,16 @@ static void read_folder(void)
     }
 }
 
+/* In SteamOS's gaming mode, whose compositor enlarges a window to the screen: a small
+ * one is blurred. */
+static BOOL gaming_mode(void)
+{
+    wchar_t desktop[64] = L"";
+
+    GetEnvironmentVariableW(L"XDG_CURRENT_DESKTOP", desktop, 64);
+    return GetEnvironmentVariableW(L"GAMESCOPE_WAYLAND_DISPLAY", NULL, 0) || !_wcsicmp(desktop, L"gamescope");
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show)
 {
     WNDCLASSEXW wc = { sizeof wc };
@@ -1881,6 +1893,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     wchar_t *rest, title[300];
     RECT r;
     MSG msg;
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    BOOL whole;
     DWORD n = GetModuleFileNameW(NULL, g_root, MAX_PATH);
 
     (void)previous;
@@ -1914,22 +1928,31 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     wc.lpszClassName = L"xboxrecomp launcher";
     RegisterClassExW(&wc);
     g_dpi = GetDpiForSystem();
+    whole = gaming_mode();
+    if (whole) {                        /* as large as the screen, so that it is sharp */
+        int by_w = MulDiv(96, GetSystemMetrics(SM_CXSCREEN), 960);
+        int by_h = MulDiv(96, GetSystemMetrics(SM_CYSCREEN), 540);
+
+        g_dpi = (UINT)(by_w < by_h ? by_w : by_h);
+        style = WS_POPUP | WS_SYSMENU;
+    }
     SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof m, &m, 0, g_dpi);
+    if (whole)                          /* message boxes take their size from this font */
+        SystemParametersInfoW(SPI_SETNONCLIENTMETRICS, sizeof m, &m, 0);
     g_font = CreateFontIndirectW(&m.lfMessageFont);
     m.lfMessageFont.lfHeight = m.lfMessageFont.lfHeight * 3 / 2;
     m.lfMessageFont.lfWeight = FW_SEMIBOLD;
     g_big = CreateFontIndirectW(&m.lfMessageFont);
 
     r.left = r.top = 0;
-    r.right = S(640);
-    r.bottom = S(640);
-    AdjustWindowRectExForDpi(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE,
-                             WS_EX_CONTROLPARENT, g_dpi);
+    r.right = S(960);                   /* 16:9 */
+    r.bottom = S(540);
+    AdjustWindowRectExForDpi(&r, style, FALSE, WS_EX_CONTROLPARENT, g_dpi);
     _snwprintf(title, 300, L"%ls %ls", g_name, g_version);
     title[299] = 0;
-    g_win = CreateWindowExW(WS_EX_CONTROLPARENT, wc.lpszClassName, title,
-                            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT,
-                            CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, instance, NULL);
+    g_win = CreateWindowExW(WS_EX_CONTROLPARENT, wc.lpszClassName, title, style,
+                            whole ? (GetSystemMetrics(SM_CXSCREEN) - r.right) / 2 : CW_USEDEFAULT,
+                            whole ? (GetSystemMetrics(SM_CYSCREEN) - r.bottom) / 2 : CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, instance, NULL);
     if (!g_win)
         return 1;
     create_controls();
