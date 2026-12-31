@@ -143,6 +143,19 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   `PrintWindow`, never a desktop screenshot. A window opened without focus
   can come out half drawn with `PW_RENDERFULLCONTENT` (flag 2) though it
   has painted; capture it with flag 0, which has it draw itself.
+- For RecompLauncher and Quiver, a game's `config/setup.json` has `title` (the
+  launcher's name, the XBE's title) and `title_id`, and `release.py settings`
+  writes `config/settings.txt` (`tag` refuses an old one). The zip then has
+  the launcher ready made, with setup's icon since the game's is game data, and a
+  `recomplauncher.json`. Check that against their schema
+  (github.com/elripalda/RecompLauncher, `docs/recomplauncher.schema.json`)
+  after a change to it.
+- Those launchers run `setup.exe --prepare --game=<disc>`: no window, `progress`
+  lines on stdout, `Already built` at once when `bin/VERSION` equals `VERSION`.
+  Under them (`RECOMPLAUNCHER=1`) nothing of ours looks for updates.
+- The zip stays `<release>-<version>.zip`: setups up to Burnout 3's 0.4 and Burnout
+  Revenge's 0.8 update only from that name. Later ones also take
+  `-windows-x64.zip`.
 - Setup has to run under Proton too: no program of Windows' own in its steps
   (PowerShell, `curl.exe` and `tar.exe` are missing or stubs there).
 
