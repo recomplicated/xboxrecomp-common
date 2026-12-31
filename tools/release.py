@@ -308,11 +308,6 @@ def build_program(files, about, cache):
                  "source/xboxrecomp/src/platform/xr_ini.c", "source/xboxrecomp/src/platform/xr_ini.h"):
         sources[name.rsplit("/", 1)[1]] = files[name]
     sources["setup.ico"] = files.get("source/game/config/icon.ico", sources["setup.ico"])
-    banner = files.get("source/game/config/banner.svg")
-    if banner:                      # the header of its window (window.c), drawn for up to 200 %
-        import svg_icon
-        sources["banner.bmp"] = svg_icon.bitmap(banner.decode(), 1920, 180)
-        sources["xr_launcher.rc"] += b'1 BITMAP "banner.bmp"\n'
     # Every file is in one folder here.
     sources["xr_launcher.c"] = sources["xr_launcher.c"].replace(b'"../tools/setup/', b'"')
     tools = os.path.join(unpacked_tool(files[SETUP + "tools.json"], "llvm-mingw", cache), "bin", "x86_64-w64-mingw32-")

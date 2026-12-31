@@ -1,8 +1,7 @@
 /*
  * The window of the release folder's one program, as setup (setup.c) and as the
- * launcher (src/xr_launcher.c): its size, and its header. The header is the program's
- * icon and three lines, over the game's banner if the release has one (bitmap 1,
- * config/banner.svg, tools/release.py), else on the window's plain background.
+ * launcher (src/xr_launcher.c): its size, and its header, the program's icon and three
+ * lines.
  */
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
@@ -13,7 +12,6 @@
 static UINT g_dpi = 96;
 static HFONT g_font, g_big;
 static HICON g_icon;
-static HBITMAP g_banner;
 static wchar_t g_line[HEADER_LINES][300];
 
 static int S(int v) { return MulDiv(v, g_dpi, 96); }
@@ -63,7 +61,6 @@ HWND window_open(HINSTANCE instance, WNDPROC proc, const wchar_t *cls, const wch
     m.lfMessageFont.lfWeight = FW_SEMIBOLD;
     g_big = CreateFontIndirectW(&m.lfMessageFont);
     g_icon = (HICON)LoadImageW(instance, MAKEINTRESOURCEW(1), IMAGE_ICON, S(64), S(64), 0);
-    g_banner = (HBITMAP)LoadImageW(instance, MAKEINTRESOURCEW(1), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
 
     r.right = S(WINDOW_W);
     r.bottom = S(WINDOW_H);
@@ -101,26 +98,14 @@ static void paint(HDC to)
     int i;
 
     FillRect(dc, &r, GetSysColorBrush(COLOR_WINDOW));
-    if (g_banner) {
-        BITMAP b;
-        HDC from = CreateCompatibleDC(to);
-        HGDIOBJ was = SelectObject(from, g_banner);
-
-        GetObjectW(g_banner, sizeof b, &b);
-        SetStretchBltMode(dc, HALFTONE);
-        SetBrushOrgEx(dc, 0, 0, NULL);
-        StretchBlt(dc, 0, 0, r.right, r.bottom, from, 0, 0, b.bmWidth, b.bmHeight, SRCCOPY);
-        SelectObject(from, was);
-        DeleteDC(from);
-    }
     if (g_icon)
         DrawIconEx(dc, S(16), S(13), g_icon, S(64), S(64), 0, NULL, DI_NORMAL);
     SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
     font = SelectObject(dc, g_big);
     for (i = 0; i < HEADER_LINES; i++) {
         RECT t = { S(g_icon ? 94 : 16), S(kTop[i]), r.right - S(16 + 130 + 10), r.bottom };
 
-        SetTextColor(dc, !g_banner ? GetSysColor(COLOR_WINDOWTEXT) : i ? RGB(214, 214, 220) : RGB(255, 255, 255));
         DrawTextW(dc, g_line[i], -1, &t, DT_NOPREFIX | DT_SINGLELINE | DT_END_ELLIPSIS);
         SelectObject(dc, g_font);
     }

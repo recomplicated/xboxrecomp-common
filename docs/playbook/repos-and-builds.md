@@ -142,9 +142,7 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   `config/icon.ico`, our own drawing (`config/icon.svg`, `tools/svg_icon.py`); the game's
   own exe and Steam's entry on Linux have the same one.
   Setup and the launcher are one window (`tools/setup/window.c`): the same size and the
-  same header, over `config/banner.svg` (960 x 90) if the game has one.
-  Keep its left half dark, behind the header's white text, and its letters as shapes:
-  a font is only there on the PC that has it.
+  same header.
   The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
   translator) are compiled there too, from the tagged toolkit with cargo,
   with their libraries' licences beside them.
