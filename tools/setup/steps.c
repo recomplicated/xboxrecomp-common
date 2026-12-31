@@ -473,13 +473,12 @@ static struct {
 static BOOL texture_line(void)
 {
     unsigned a, b;
-    const wchar_t *left;
 
     widen(g_tex.line, g_tex.last, 600);
     if (swscanf(g_tex.last, L"%u of %u textures", &a, &b) == 2) {
-        left = wcschr(g_tex.last, L',');
+        /* Without its time left: the launcher shows its own. */
         progress(g_tex.from + (0.99 - g_tex.from) * (g_tex.kept + a) / (g_tex.total ? g_tex.total : 1),
-                 L"Upscaling the textures, %u of %u%ls", g_tex.kept + a, g_tex.total, left ? left : L"");
+                 L"Upscaling the textures, %u of %u", g_tex.kept + a, g_tex.total);
         return TRUE;
     }
     report(L"    %ls\n", g_tex.last);

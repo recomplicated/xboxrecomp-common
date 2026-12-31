@@ -723,6 +723,10 @@ static BOOL already_built(void)
     return same;
 }
 
+/* The build's part of the progress when textures follow: Burnout 3 on a Core i7-4790 and
+ * an RX 480 takes 3 minutes, then 4.5. */
+#define BUILD_SHARE 0.4
+
 /* --prepare: its exit code. */
 static int prepare_only(const wchar_t *disc, BOOL textures)
 {
@@ -741,7 +745,7 @@ static int prepare_only(const wchar_t *disc, BOOL textures)
         return 1;
     }
     if (!there) {
-        g_share = textures ? 0.6 : 1;
+        g_share = textures ? BUILD_SHARE : 1;
         if ((code = run_steps(disc)))
             return (int)code;
         g_share = 1;
@@ -750,7 +754,7 @@ static int prepare_only(const wchar_t *disc, BOOL textures)
         progress(1, L"Ready");
         return 0;
     }
-    switch (make_textures(there ? 0.01 : 0.6, why, 600)) {
+    switch (make_textures(there ? 0.01 : BUILD_SHARE, why, 600)) {
     case TEXTURES_THERE:
         progress(1, there ? L"Already built" : L"Ready");
         break;

@@ -83,9 +83,9 @@ def sha256(path):
 
 reference = {}      # config/setup.json's rough times, by the step's log name
 show_progress = 0.0
-# Where each step starts, for --progress.
-STARTS = {"disc": 0.01, "unpack": 0.02, "xbe_parser": 0.18, "disasm": 0.19, "func_id": 0.23,
-          "abi_analysis": 0.27, "recomp": 0.29, "effects": 0.36, "configure": 0.37, "compile": 0.40}
+# Where each step starts, for --progress: Burnout 3's times on a Core i7-4790.
+STARTS = {"disc": 0.01, "unpack": 0.02, "xbe_parser": 0.18, "disasm": 0.19, "func_id": 0.25,
+          "abi_analysis": 0.31, "recomp": 0.33, "effects": 0.50, "configure": 0.51, "compile": 0.54}
 
 
 def progress(done, text):
