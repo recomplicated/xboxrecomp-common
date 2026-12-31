@@ -283,6 +283,16 @@ static BOOL single_folder(const wchar_t *folder, wchar_t *top)
     return files == 1 && is_folder;
 }
 
+/* With --prepare: the tools are the steps from 0.02 to 0.29, each an equal part of that. */
+static const wchar_t *g_tool = L"";
+static double g_tool_at = 0.02;
+#define TOOL_PART 0.09
+
+void download_progress(DWORD done, DWORD total)
+{
+    progress(g_tool_at + TOOL_PART * 0.7 * done / total, L"Downloading %ls, %lu of %lu MB", g_tool, done >> 20, total >> 20);
+}
+
 /* build\tools\<name>, from its zip without the zip's single top folder. It
  * appears only once complete, so an interrupted run starts that tool again. */
 static BOOL get_tool(const wchar_t *name, const wchar_t *file, const wchar_t *url, const char *sha256, const char *about)
@@ -319,6 +329,7 @@ static BOOL get_tool(const wchar_t *name, const wchar_t *file, const wchar_t *ur
         report(L"==> unpacking %ls (about %ls)\n", name, expected);
     else
         report(L"==> unpacking %ls\n", name);
+    progress(g_tool_at + TOOL_PART * 0.7, L"Unpacking %ls", name);
     path(part, L"%ls.part", to);
     if (!delete_tree(part) || !unzip(zip, part))
         return stop(L"could not unpack %ls (error %lu)", file, GetLastError());
@@ -346,7 +357,9 @@ static BOOL get_tools(const char *about)
             stop(L"%ls is damaged", file);
             break;
         }
+        g_tool = name;
         ok = get_tool(name, zip, url, sha256, about);
+        g_tool_at += TOOL_PART;
         free(sha256);
     }
     free(tools);
@@ -395,8 +408,8 @@ static DWORD build(const wchar_t *disc)
     /* A path ending in \ would escape its closing quote: E:\ becomes E:\. */
     _snwprintf(line, sizeof line / sizeof *line,
                L"\"%ls\" \"%lssource\\game\\common\\tools\\setup\\build.py\" --root \"%ls\" --game \"%lssource\\game\" "
-               L"--work \"%lsbuild\" --log \"%ls\"%ls%ls%ls%ls",
-               python, g_root, root, g_root, g_root, g_log, *disc ? L" --disc \"" : L"", disc,
+               L"--work \"%lsbuild\" --log \"%ls\"%ls%ls%ls%ls%ls",
+               python, g_root, root, g_root, g_root, g_log, g_prepare ? L" --progress" : L"", *disc ? L" --disc \"" : L"", disc,
                *disc && disc[wcslen(disc) - 1] == L'\\' ? L"." : L"", *disc ? L"\"" : L"");
     line[sizeof line / sizeof *line - 1] = 0;
 
@@ -467,9 +480,12 @@ static BOOL prepare(const wchar_t *disc)
         return stop(L"choose your disc image (.iso) first.");
     if (*disc && !exists(disc))
         return stop(L"there is no %ls", disc);
-    if (*disc && !(GetFileAttributesW(disc) & FILE_ATTRIBUTE_DIRECTORY) && !disc_image(disc))
+    if (*disc && !(GetFileAttributesW(disc) & FILE_ATTRIBUTE_DIRECTORY) && !disc_image(disc)) {
+        if (g_prepare)      /* RecompLauncher and Quiver ask for that file again */
+            say(L"wrong-input game This is not an Xbox disc image. Choose the image (.iso) of your own disc.\n");
         return stop(L"%ls is not an Xbox disc image. Choose the image (.iso) of your own disc.",
                     wcsrchr(disc, L'\\') + 1);
+    }
     GetSystemDirectoryW(file, MAX_PATH - 16);
     wcscat(file, L"\\vulkan-1.dll");
     if (!exists(file))
@@ -498,15 +514,14 @@ static BOOL prepare(const wchar_t *disc)
     return ok;
 }
 
-DWORD WINAPI steps_thread(void *chosen)
+DWORD run_steps(const wchar_t *chosen)
 {
     wchar_t disc[MAX_PATH] = L"";
     DWORD code = 1;
     size_t n;
 
-    if (*(wchar_t *)chosen && !GetFullPathNameW(chosen, MAX_PATH, disc, NULL))
+    if (*chosen && !GetFullPathNameW(chosen, MAX_PATH, disc, NULL))
         path(disc, L"%ls", chosen);
-    free(chosen);
     for (n = wcslen(disc); n > 3 && disc[n - 1] == L'\\';)    /* E:\ stays: E: is a folder on E */
         disc[--n] = 0;
     if (log_open()) {
@@ -517,6 +532,14 @@ DWORD WINAPI steps_thread(void *chosen)
         }
         note(L"===== setup ended, exit %lu\n", code);
     }
+    return code;
+}
+
+DWORD WINAPI steps_thread(void *chosen)
+{
+    DWORD code = run_steps(chosen);
+
+    free(chosen);
     PostMessageW(g_win, WM_APP_DONE, code, 0);
     return 0;
 }

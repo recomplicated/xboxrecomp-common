@@ -32,10 +32,15 @@ extern wchar_t g_version[64];
 extern wchar_t g_release_name[64];      /* the zip's name before -<version> */
 extern wchar_t g_repo[256];             /* owner/name on GitHub */
 extern struct release g_latest;
+extern BOOL g_prepare;                  /* --prepare: no window, everything to stdout */
 
 /* Text for the output box, from any thread: \r starts the line over. */
 void say(const wchar_t *format, ...);
 void say_bytes(const char *utf8, DWORD size);   /* a character may be cut */
+/* With --prepare, a line "progress <0 to 1> <text>" for the program that asked. */
+void progress(double done, const wchar_t *format, ...);
+/* A game launcher started this (RecompLauncher, Quiver): it does the updates. */
+BOOL from_launcher(void);
 /* A whole file, NUL-terminated and malloc'd; NULL if it cannot be read. */
 char *read_file(const wchar_t *path);
 /* Formats into out[MAX_PATH]. */
@@ -48,6 +53,8 @@ int compare_versions(const wchar_t *a, const wchar_t *b);
 /* A URL into a file, the progress shown; FALSE with the last error set, to the
  * HTTP status if that was not 200. */
 BOOL download(const wchar_t *url, const wchar_t *to);
+/* Where a download is among setup's steps (steps.c). */
+void download_progress(DWORD done, DWORD total);
 BOOL sha256_matches(const wchar_t *file, const char *hex);
 /* A zip into a folder; FALSE if any of it is damaged or could not be written. */
 BOOL unzip(const wchar_t *zip, const wchar_t *to);
@@ -55,7 +62,8 @@ BOOL unzip(const wchar_t *zip, const wchar_t *to);
 /* Wine's version, Proton's too; NULL on Windows. */
 const char *wine_version(void);
 
-DWORD WINAPI steps_thread(void *disc);          /* malloc'd wide path, or "" */
+DWORD run_steps(const wchar_t *disc);           /* the disc or ""; 0 once the game is built */
+DWORD WINAPI steps_thread(void *disc);          /* the same, on a thread; malloc'd */
 DWORD WINAPI check_thread(void *unused);
 DWORD WINAPI update_thread(void *unused);
 

@@ -2,15 +2,20 @@
 
     build.py --root <release folder> --game <its source/game>
              --work <root>/build [--disc <image or unpacked folder>]
-             [--log <file that also gets everything printed>]
+             [--log <file that also gets everything printed>] [--progress]
 
 Checks the disc, unpacks it to game-data/, generates the C, compiles it to
 bin/. Started from there, the game finds game-data/ and keeps its saves in
 saves/ and its log in logs/ (src/xr_host.c). Each step is skipped when its
 result is already there.
+With --progress it prints lines for a game launcher (setup.exe --prepare).
 The game repository describes itself in config/setup.json:
 
     name        shown to the user
+    title       the launcher's name without .exe; without it, the title in the
+                XBE. With it the release has that exe ready made, and a
+                recomplauncher.json (tools/release.py)
+    title_id    the XBE's, as the saves' folders are named: 4541005b
     id          GAME_ID in regen.sh; the exe is <id>.exe, and CMake's
                 <ID>_GEN_DIR and <ID>_BIN_DIR say where the C and it go
     release     the release zip's name (tools/release.py)
@@ -75,6 +80,15 @@ def sha256(path):
 
 
 reference = {}      # config/setup.json's rough times, by the step's log name
+show_progress = False
+# Where each step starts, for --progress; setup.exe's downloads come before.
+STARTS = {"disc": 0.30, "unpack": 0.31, "xbe_parser": 0.42, "disasm": 0.43, "func_id": 0.46,
+          "abi_analysis": 0.49, "recomp": 0.50, "effects": 0.55, "configure": 0.56, "compile": 0.58}
+
+
+def progress(done, text):
+    if show_progress:
+        print(f"progress {done:.3f} {text[:1].upper()}{text[1:]}", flush=True)
 
 
 def duration(seconds):
@@ -85,6 +99,7 @@ def duration(seconds):
 def announce(what, step):
     expected = reference.get(step)
     print(f"==> {what}" + (f" (about {expected})" if expected else ""), flush=True)
+    progress(STARTS[step], what)
 
 
 def what_failed(lines):
@@ -97,12 +112,32 @@ def what_failed(lines):
     return [lines[n] for n in shown[:40]] + lines[-5 if shown else -25:]
 
 
+def compiled(log):
+    """How much of the build is done, 0 to 1, from Ninja's last [12/345] in its log."""
+    with open(log, "rb") as f:
+        f.seek(max(0, os.path.getsize(log) - 8192))
+        counts = re.findall(rb"^\[(\d+)/(\d+)\]", f.read(), re.M)
+    return int(counts[-1][0]) / int(counts[-1][1]) if counts else 0.0
+
+
 def run(what, cmd, log, cwd=None):
     """Runs one step with its output in a log file; stops setup if it fails."""
-    announce(what, os.path.splitext(os.path.basename(log))[0])
+    step = os.path.splitext(os.path.basename(log))[0]
+    announce(what, step)
     start = time.monotonic()
     with open(log, "wb") as out:
-        code = subprocess.run(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT).returncode
+        process = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT)
+        shown = 0.0
+        while show_progress and step == "compile":
+            try:
+                process.wait(1)
+                break
+            except subprocess.TimeoutExpired:
+                done = compiled(log)
+                if done > shown:
+                    shown = done
+                    progress(STARTS[step] + (0.99 - STARTS[step]) * done, "compiling the game")
+        code = process.wait()
     if code:
         with open(log, encoding="utf-8", errors="replace") as f:
             print("".join(what_failed(f.readlines())))
@@ -123,8 +158,12 @@ def write_marker(path, text):
         f.write(text)
 
 
-def check_xbe(xbe, game):
+def check_xbe(xbe, game, picked=False):
+    """picked: it is from the disc the player chose, not from game-data."""
     if sha256(xbe) != game["xbe_sha256"]:
+        if picked and show_progress:        # the launcher asks for the disc again
+            print(f"wrong-input game This is not the disc this port is made for: {game['name']}. "
+                  "Another region or revision does not work.")
         fail(f"this is not the disc this port is made for: {game['name']}.\n"
              "Another game, region or revision has different code, so it cannot be built.")
 
@@ -146,8 +185,9 @@ def get_disc(args, game, logs):
         xbe = os.path.join(args.disc, "default.xbe")
         if not os.path.isfile(xbe):
             fail(f"{args.disc} has no default.xbe, so it is not an unpacked disc")
-        check_xbe(xbe, game)
+        check_xbe(xbe, game, picked=True)
         print("==> copying the disc", flush=True)
+        progress(STARTS["unpack"], "copying the disc")
         shutil.copytree(args.disc, part)
     else:
         os.makedirs(part)
@@ -155,7 +195,7 @@ def get_disc(args, game, logs):
         # The executable first: a wrong disc is refused before gigabytes are copied.
         run("reading the disc image", xiso + ["get", args.disc, "default.xbe", "-o", part + os.sep],
             os.path.join(logs, "disc.log"), args.toolkit)
-        check_xbe(os.path.join(part, "default.xbe"), game)
+        check_xbe(os.path.join(part, "default.xbe"), game, picked=True)
         run("unpacking the disc", xiso + ["unpack", args.disc, "-o", part],
             os.path.join(logs, "unpack.log"), args.toolkit)
     os.rename(part, disc)
@@ -260,8 +300,8 @@ def xbe_title(xbe):
 
 
 def launcher_name(game):
-    """The release folder's "<title>.exe", which starts bin\\<id>.exe: the
-    game's own name from its XBE, else setup.json's."""
+    """The release folder's "<title>.exe", which starts bin\\<id>.exe: setup.json's
+    title, else the one in its XBE, else setup.json's name."""
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", game.get("title") or "").strip(" .")
     return (name or re.sub(r'[<>:"/\\|?*]', "", game["name"])) + ".exe"
 
@@ -308,13 +348,33 @@ def compile_game(args, game, logs):
         [cmake, "--build", build, "--parallel", str(jobs)], os.path.join(logs, "compile.log"))
 
 
+def remove_old_sources(source):
+    """Files of source/ the release does not have (its list, source/FILES): some
+    launchers unpack a new version over the old one and leave them, and CMake
+    compiles every file it finds."""
+    listed = read_marker(os.path.join(source, "FILES"))
+    if listed is None:
+        return
+    keep = {os.path.normcase(os.path.join(source, name)) for name in listed.splitlines()}
+    for folder, folders, files in os.walk(source):
+        folders[:] = [name for name in folders if name != "__pycache__"]
+        for name in files:
+            path = os.path.join(folder, name)
+            if os.path.normcase(path) not in keep:
+                print(f"    removing an older version's {os.path.relpath(path, source)}")
+                os.remove(path)
+
+
 def main():
+    global show_progress
     parser = argparse.ArgumentParser()
     for name in ("root", "game", "work"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--disc")
     parser.add_argument("--log")
+    parser.add_argument("--progress", action="store_true")
     args = parser.parse_args()
+    show_progress = args.progress
     if args.log:
         log = open(args.log, "a", encoding="utf-8", newline="\n")
         sys.stdout, sys.stderr = Tee(sys.stdout, log), Tee(sys.stderr, log)
@@ -333,8 +393,12 @@ def main():
 
     logs = os.path.join(args.work, "logs")
     os.makedirs(logs, exist_ok=True)
+    built = os.path.join(args.root, "bin", "VERSION")   # the version bin/ was built from
+    if os.path.isfile(built):
+        os.remove(built)
+    remove_old_sources(os.path.abspath(os.path.join(args.game, "..")))
     disc = get_disc(args, game, logs)
-    game["title"] = xbe_title(os.path.join(disc, "default.xbe"))
+    game.setdefault("title", xbe_title(os.path.join(disc, "default.xbe")))
     generate(args, game, disc, logs)
     compile_game(args, game, logs)
 
@@ -353,6 +417,7 @@ def main():
     launcher = launcher_name(game)
     if not os.path.isfile(os.path.join(args.root, launcher)):
         fail(f"the build finished without making {launcher}")
+    shutil.copyfile(args.version, built)
     print(f"\n{game['name']} is ready. Start it with {launcher} in this folder.\n"
           "The build folder is no longer needed: you can delete it.")
 

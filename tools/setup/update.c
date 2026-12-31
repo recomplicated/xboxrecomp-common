@@ -206,7 +206,10 @@ static BOOL http_get(const wchar_t *url, char **body, HANDLE file)
                 goto done;
             if (length && (DWORD)((total + got) * 100.0 / length) != shown) {
                 shown = (DWORD)((total + got) * 100.0 / length);
-                say(L"\r    %lu of %lu MB, %lu%%", (total + got) >> 20, length >> 20, shown);
+                if (g_prepare)
+                    download_progress(total + got, length);
+                else
+                    say(L"\r    %lu of %lu MB, %lu%%", (total + got) >> 20, length >> 20, shown);
             }
         } else {
             char *more = realloc(data, total + got + 1);
@@ -217,10 +220,10 @@ static BOOL http_get(const wchar_t *url, char **body, HANDLE file)
         }
         total += got;
     }
-    if (file)
-        say(L"\n");
-    else
+    if (!file)
         data[total] = 0;
+    else if (!g_prepare)
+        say(L"\n");
     ok = !length || total == length;
 done:
     error = status && status != 200 ? status : GetLastError();
@@ -317,13 +320,16 @@ DWORD WINAPI check_thread(void *unused)
         result = CHECK_LATEST;
         goto done;
     }
-    /* The asset <release>-<version>.zip */
-    _snwprintf(wanted, 256, L"/%ls-%ls.zip", g_release_name, g_latest.version);
-    wanted[255] = 0;
-    WideCharToMultiByte(CP_UTF8, 0, wanted, -1, wanted8, sizeof wanted8, NULL, NULL);
-    if (find_asset(json, wanted8)) {
-        g_latest.notes = json_string(json, "body", NULL);
-        result = CHECK_NEWER;
+    /* The asset <release>-<version>.zip, or with the system in its name: releases
+     * can move to that once players' setups know it. */
+    for (n = 0; n < 2 && result != CHECK_NEWER; n++) {
+        _snwprintf(wanted, 256, L"/%ls-%ls%ls.zip", g_release_name, g_latest.version, n ? L"-windows-x64" : L"");
+        wanted[255] = 0;
+        WideCharToMultiByte(CP_UTF8, 0, wanted, -1, wanted8, sizeof wanted8, NULL, NULL);
+        if (find_asset(json, wanted8)) {
+            g_latest.notes = json_string(json, "body", NULL);
+            result = CHECK_NEWER;
+        }
     }
 done:
     free(json);
@@ -377,7 +383,8 @@ BOOL sha256_matches(const wchar_t *file, const char *hex)
 }
 
 /* What a release puts at the folder's top, and so what an update replaces. */
-static const wchar_t *const kReleaseFiles[] = { L"source", L"setup.exe", L"README.txt", L"VERSION" };
+static const wchar_t *const kReleaseFiles[] = { L"source", L"setup.exe", L"README.txt", L"VERSION",
+                                               L"recomplauncher.json" };
 #define RELEASE_FILES (sizeof kReleaseFiles / sizeof *kReleaseFiles)
 
 /* The old release files to old\, the new ones from fresh\; undone if a move fails. */

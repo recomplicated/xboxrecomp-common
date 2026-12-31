@@ -9,6 +9,11 @@
  *   setup.exe [disc image or unpacked folder]    (dragging one onto it works too)
  *   setup.exe --updated <old setup's process id> <old version>
  *                        the new version, started by the old one after an update
+ *   setup.exe --prepare [--game=<disc image or unpacked folder>]
+ *                        the same steps with no window, for a game launcher
+ *                        (recomplauncher.json, tools/release.py): all it says goes to
+ *                        stdout, with "progress <0 to 1> <text>" lines, the reason last
+ *                        if it fails. Without a disc it builds from game-data\.
  */
 #include "setup.h"
 #include <commctrl.h>
@@ -43,6 +48,7 @@ static wchar_t g_launcher[MAX_PATH];    /* "<title>.exe", once built */
 static wchar_t g_name[256] = L"the game";
 static wchar_t g_id[64];                /* bin\<id>.exe is the game */
 HANDLE g_job;
+BOOL g_prepare;
 static BOOL g_running, g_ready, g_updating;
 /* The output: UTF-8 bytes of a character not yet whole, where the last line
  * starts, and a \r seen (the next text overwrites that line: download progress). */
@@ -54,9 +60,14 @@ static int scale(int v) { return MulDiv(v, g_dpi, 96); }
 
 void say_bytes(const char *utf8, DWORD size)
 {
-    struct chunk *c = malloc(sizeof *c + size);
+    struct chunk *c;
 
-    if (!c)
+    if (g_prepare) {
+        DWORD put;
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), utf8, size, &put, NULL);
+        return;
+    }
+    if (!(c = malloc(sizeof *c + size)))
         return;
     c->size = size;
     memcpy(c->data, utf8, size);
@@ -79,6 +90,22 @@ void say(const wchar_t *format, ...)
     if (n > 1)
         say_bytes(utf8, (DWORD)n - 1);
 }
+
+void progress(double done, const wchar_t *format, ...)
+{
+    wchar_t text[256];
+    va_list args;
+
+    if (!g_prepare)
+        return;
+    va_start(args, format);
+    _vsnwprintf(text, 256, format, args);
+    va_end(args);
+    text[255] = 0;
+    say(L"progress %.3f %ls\n", done, text);
+}
+
+BOOL from_launcher(void) { return GetEnvironmentVariableW(L"RECOMPLAUNCHER", NULL, 0) != 0; }
 
 /* The game holds its exe open while it runs: no build or update then. */
 static BOOL game_running(void)
@@ -685,8 +712,54 @@ static void carry_on(DWORD old_process, const wchar_t *old_version)
 
 static void fail(const wchar_t *text)
 {
-    MessageBoxW(NULL, text, L"Setup", MB_OK | MB_ICONERROR);
+    if (g_prepare)
+        say(L"%ls\n", text);
+    else
+        MessageBoxW(NULL, text, L"Setup", MB_OK | MB_ICONERROR);
     ExitProcess(1);
+}
+
+/* Whether bin\ has this version's game (bin\VERSION, which build.py writes last)
+ * with all it needs to start. */
+static BOOL already_built(void)
+{
+    wchar_t file[MAX_PATH], exe[MAX_PATH];
+    char *now, *built;
+    BOOL same;
+
+    path(file, L"%lsgame-data\\default.xbe", g_root);
+    path(exe, L"%lsbin\\%ls.exe", g_root, g_id);
+    if (!exists(file) || !exists(exe) || !find_launcher())
+        return FALSE;
+    path(file, L"%lsVERSION", g_root);
+    now = read_file(file);
+    path(file, L"%lsbin\\VERSION", g_root);
+    built = read_file(file);
+    same = now && built && !strcmp(now, built);
+    free(now);
+    free(built);
+    return same;
+}
+
+/* --prepare: its exit code. */
+static int prepare_only(const wchar_t *disc)
+{
+    DWORD code;
+
+    /* One number while it only checks: the launcher opens its window at a second one. */
+    progress(0.01, L"Checking the game");
+    if (already_built()) {
+        progress(1, L"Already built");
+        return 0;
+    }
+    if (game_running()) {
+        say(L"Close the game first: it cannot be rebuilt while it runs.\n");
+        return 1;
+    }
+    code = run_steps(disc);
+    if (!code)
+        progress(1, L"Ready");
+    return (int)code;
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show)
@@ -730,10 +803,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     /* The launcher's question (src/xr_launcher.c): a newer version's number on
      * stdout, or nothing. No window. */
     argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    g_prepare = argv && argc > 1 && !wcscmp(argv[1], L"--prepare");
     if (argv && argc == 2 && !wcscmp(argv[1], L"--latest")) {
         char version[64];
         DWORD n;
 
+        if (from_launcher())
+            return 0;
         check_thread(NULL);
         if (g_latest.url[0]) {
             n = (DWORD)WideCharToMultiByte(CP_UTF8, 0, g_latest.version, -1, version, sizeof version,
@@ -743,7 +819,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
         }
         return 0;
     }
-    LocalFree(argv);
     if (!exists(g_script))
         fail(L"This is not the release download: part of the code is missing here.\n\n"
              L"Get the release zip from the project's Releases page and unpack all of it. "
@@ -759,6 +834,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     g_job = CreateJobObjectW(NULL, NULL);
     limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &limit, sizeof limit);
+    if (g_prepare)
+        return prepare_only(argc > 2 && !wcsncmp(argv[2], L"--game=", 7) ? argv[2] + 7 : L"");
+    LocalFree(argv);
 
     wc.lpfnWndProc = window;
     wc.hInstance = instance;
@@ -800,8 +878,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
         SetWindowTextW(g_disc, argv[1]);
     }
     LocalFree(argv);
-    SetWindowTextW(g_about, L"Checking for a newer version\u2026");
-    CloseHandle(CreateThread(NULL, 0, check_thread, NULL, 0, NULL));
+    if (from_launcher()) {
+        _snwprintf(title, 400, L"Version %ls.", g_version);
+        SetWindowTextW(g_about, title);
+    } else {
+        SetWindowTextW(g_about, L"Checking for a newer version\u2026");
+        CloseHandle(CreateThread(NULL, 0, check_thread, NULL, 0, NULL));
+    }
 
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         if (!IsDialogMessageW(g_win, &msg)) {
