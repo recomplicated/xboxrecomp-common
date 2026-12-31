@@ -73,7 +73,7 @@ def test_zip_holds_the_tagged_files_only(game):
         'source/game/common/tools/setup/setup.c',
         'source/game/common/tools/setup/tools.json', 'source/game/common/tools/setup/README.txt',
         'source/game/common/tools/setup/third-party.txt',
-        'source/game/common/tools/setup/setup-linux.sh', 'setup-linux.sh'}
+        'source/game/common/tools/setup/setup-linux.sh', 'setup-linux.sh', 'source/FILES'}
     assert files['setup.exe'] == b'exe of setup\n'
     assert files['README.txt'] == b'A Game 0.1 ag\r\n'
     assert b'changed' not in files['source/game/TOOLKIT_COMMIT']
@@ -112,3 +112,40 @@ def test_third_party_file_must_match_its_hash(tmp_path):
     (tmp_path / blob).write_bytes(b'other\n')
     with pytest.raises(SystemExit, match='not the expected file'):
         release.third_party(listing, str(tmp_path))
+
+
+SETTINGS = ('setting\tscale\t-\t3\tfirst\tInternal resolution\tSharper.\\nSlower.\t1=1x\t3=3x\n'
+            'setting\tvsync\t-\ton\t-\tVsync\tNo tearing.\toff=Off\ton=On\n')
+ABOUT = {'name': 'A Game (Xbox, USA)', 'id': 'ag', 'release': 'agame', 'title': 'A Game', 'title_id': '4541005b',
+         'disk_gb': 5}
+
+
+def test_launcher_file():
+    m = json.loads(json.dumps(release.launcher_file(ABOUT, 'o/pun', SETTINGS)))
+    assert m['name'] == 'A Game' and m['repo'] == 'o/pun'
+    # The copy is one argument: a launcher leaves it out to build again without the disc.
+    assert m['prepare']['args'] == ['--prepare', '--game={input:game}'] and m['prepare']['keeps_copy']
+    assert m['start'] == {'program': ['A Game.exe'], 'args': ['--play'], 'opens': 'game'}
+    assert m['config'][0]['new'] == {'video/scale': '3'}
+    scale = m['settings'][0]
+    assert scale['help'] == 'Sharper.\nSlower.'
+    assert scale['choices'][1] == {'label': '3x', 'set': {'video/scale': '3'}}
+    assert m['settings'][1]['defaults'] == {'video/vsync': 'on'}
+    assert '{install}/saves/UDATA/4541005b' in m['saves']
+
+
+def test_a_game_with_a_title_gets_its_launcher(game, monkeypatch):
+    monkeypatch.setattr(release, 'settings_of', lambda game, about: SETTINGS)
+    monkeypatch.setattr(release, 'build_launcher', lambda files, about, cache: b'launcher of ' + about['id'].encode())
+    commit(game, {'config/setup.json': json.dumps(ABOUT)})
+    with pytest.raises(SystemExit, match='release.py settings'):
+        release.make_tags(release.Release(str(game), '0.1'))
+    commit(game, {'config/settings.txt': SETTINGS})
+    r = release.Release(str(game), '0.2')
+    release.make_tags(r)
+    files = names(release.make_zip(r)[2])
+    assert files['A Game.exe'] == b'launcher of ag'
+    assert json.loads(files['recomplauncher.json'])['format'] == 1
+    # The list build.py keeps source/ by names every file there, and itself.
+    assert set(files['source/FILES'].decode().split('\n')) - {''} == {
+        n[len('source/'):] for n in files if n.startswith('source/')}

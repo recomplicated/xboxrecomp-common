@@ -5,6 +5,7 @@ Run from the game repository's root:
     release.py tag 0.1        tags what is checked out, in all three repositories
     release.py build 0.1      makes dist/<release>-0.1.zip from those tags
     release.py publish 0.1    pushes the tags and makes a draft GitHub release
+    release.py settings       writes config/settings.txt from bin/<id>.exe
 
 The tags are v0.1 in the game, and <game repository>-v0.1 in xboxrecomp-common
 (the submodule common/) and in the toolkit (XBOXRECOMP_DIR, or ../xboxrecomp),
@@ -18,6 +19,11 @@ llvm-mingw that setup itself downloads (tools/setup/tools.json), kept unpacked
 in dist/cache, and the disassembler and translator, source/xbtools/*.exe, from
 the toolkit's tools/recomp_rs with cargo (needs Rust and Visual Studio's C++
 tools; another Visual Studio version gives other bytes).
+
+A game whose config/setup.json has a "title" also gets, for RecompLauncher and
+Quiver, its launcher ready made ("<title>.exe", from src/xr_launcher.c) and a
+recomplauncher.json. That offers the settings in config/settings.txt, which tag
+checks against bin/<id>.exe, which it builds first.
 
 publish asks before it sends anything, refuses a version already published,
 and leaves the release a draft: publishing that is done on GitHub.
@@ -110,8 +116,43 @@ class Release:
         return commits
 
 
+def settings_of(game, about):
+    """The "setting" lines of bin/<id>.exe --settings, on a PC that sets none. Built
+    first: an older exe can list settings the release no longer has."""
+    build = subprocess.run([sys.executable, os.path.join(game, COMMON, "tools", "build.py"), "--target", about["id"]],
+                           cwd=game)
+    if build.returncode:
+        fail("the game does not build")
+    exe = os.path.join(game, "bin", about["id"] + ".exe")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("RECOMP_", "XR_"))}
+    r = subprocess.run([exe, "--settings"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=30)
+    lines = r.stdout.decode("utf-8").replace("\r", "").split("\n")
+    return "".join(line + "\n" for line in lines if line.startswith("setting\t"))
+
+
+def write_settings(game):
+    with open(os.path.join(game, "config", "setup.json"), encoding="utf-8") as f:
+        about = json.load(f)
+    text = settings_of(game, about)
+    if not text:
+        fail(f"bin/{about['id']}.exe --settings lists none")
+    with open(os.path.join(game, "config", "settings.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    print(f"config/settings.txt: {len(text.splitlines())} settings")
+
+
 def make_tags(release):
     game = release.repos["game"][0]
+    with open(os.path.join(game, "config", "setup.json"), encoding="utf-8") as f:
+        about = json.load(f)
+    if "title" in about:
+        try:
+            with open(os.path.join(game, "config", "settings.txt"), encoding="utf-8", newline="") as f:
+                listed = f.read()
+        except OSError:
+            listed = None
+        if listed != settings_of(game, about):
+            fail("config/settings.txt is not what the game has now: run 'release.py settings' and commit it")
     for part in ("game", "common"):
         dirty = git(release.repos[part][0], "status", "--short")
         if dirty:
@@ -189,27 +230,109 @@ def unpacked_tool(tools_json, name, cache):
     return folder
 
 
-def build_setup(files, cache):
-    """setup.exe from the tagged sources. No time stamps and no symbols: the
-    same sources give the same bytes."""
-    setup = f"source/game/{COMMON}/tools/setup/"
-    tools = os.path.join(unpacked_tool(files[setup + "tools.json"], "llvm-mingw", cache), "bin", "x86_64-w64-mingw32-")
-    names = sorted(n[len(setup):] for n in files if n.startswith(setup) and "/" not in n[len(setup):]
-                   and n.endswith((".c", ".h", ".rc", ".ico", ".manifest")))
+SETUP = f"source/game/{COMMON}/tools/setup/"
+
+
+def build_exe(what, sources, rc, args, files, cache):
+    """A windowed program from these sources (name -> bytes), its resources in rc.
+    No time stamps and no symbols: the same sources give the same bytes."""
+    tools = os.path.join(unpacked_tool(files[SETUP + "tools.json"], "llvm-mingw", cache), "bin", "x86_64-w64-mingw32-")
     with tempfile.TemporaryDirectory() as tmp:
-        for name in names:
+        for name, data in sources.items():
             with open(os.path.join(tmp, name), "wb") as f:
-                f.write(files[setup + name])
-        for cmd in ([tools + "windres.exe", "setup.rc", "-O", "coff", "-o", "setup.res.o"],
+                f.write(data)
+        for cmd in ([tools + "windres.exe", rc, "-O", "coff", "-o", "resources.o"],
                     [tools + "clang.exe", "-O2", "-Wall", "-municode", "-mwindows", "-s",
-                     "-Wl,--no-insert-timestamp", "-o", "setup.exe", *[n for n in names if n.endswith(".c")],
-                     "setup.res.o", "-lcomctl32", "-lcomdlg32", "-lshell32", "-lole32", "-luuid",
-                     "-lwinhttp", "-lbcrypt"]):
+                     "-Wl,--no-insert-timestamp", "-o", "made.exe", *sorted(n for n in sources if n.endswith(".c")),
+                     "resources.o", *args]):
             r = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True)
             if r.returncode or r.stderr.strip():
-                fail(f"building setup.exe, {os.path.basename(cmd[0])}:\n{r.stdout}{r.stderr}")
-        with open(os.path.join(tmp, "setup.exe"), "rb") as f:
+                fail(f"building {what}, {os.path.basename(cmd[0])}:\n{r.stdout}{r.stderr}")
+        with open(os.path.join(tmp, "made.exe"), "rb") as f:
             return f.read()
+
+
+def build_setup(files, cache):
+    """setup.exe from the tagged sources."""
+    sources = {n[len(SETUP):]: data for n, data in files.items() if n.startswith(SETUP) and "/" not in n[len(SETUP):]
+               and n.endswith((".c", ".h", ".rc", ".ico", ".manifest"))}
+    return build_exe("setup.exe", sources, "setup.rc",
+                     ["-lcomctl32", "-lcomdlg32", "-lshell32", "-lole32", "-luuid", "-lwinhttp", "-lbcrypt"],
+                     files, cache)
+
+
+def build_launcher(files, about, cache):
+    """The game's launcher as cmake/recomp-game.cmake builds it on the player's PC,
+    except for its icon: the game's own is game data, so it has setup's."""
+    common = f"source/game/{COMMON}/"
+    sources = {"icon.rc": b'#include "xr_launcher.rc"\n1 ICON "setup.ico"\n'}
+    for name in (common + "src/xr_launcher.c", common + "src/xr_launcher.rc", common + "src/xr_launcher.manifest",
+                 SETUP + "files.c", SETUP + "files.h", SETUP + "setup.ico",
+                 "source/xboxrecomp/src/platform/xr_ini.c", "source/xboxrecomp/src/platform/xr_ini.h"):
+        sources[name.rsplit("/", 1)[1]] = files[name]
+    # Every file is in one folder here.
+    sources["xr_launcher.c"] = sources["xr_launcher.c"].replace(b'"../tools/setup/files.h"', b'"files.h"')
+    return build_exe(about["title"] + ".exe", sources, "icon.rc",
+                     ["-DUNICODE", "-D_UNICODE", f'-DXR_GAME_EXE="{about["id"]}.exe"',
+                      "-lcomctl32", "-lshell32", "-lole32", "-luuid"], files, cache)
+
+
+def launcher_settings(text):
+    """config/settings.txt as recomplauncher.json's "settings", and what a new
+    settings.ini starts with: the settings the game writes itself when it makes one."""
+    settings, new = [], {}
+    for line in text.splitlines():
+        _, name, _, default, first, label, tip, *values = line.split("\t")
+        key = f"video/{name}"
+        settings.append({"id": name, "label": label, "help": tip.replace("\\n", "\n"), "group": "Graphics",
+                         "choices": [{"label": says, "set": {key: word}}
+                                     for word, says in (v.split("=", 1) for v in values)],
+                         "defaults": {key: default}})
+        if first == "first":
+            new[key] = default
+    # As src/xr_launcher.c's kSwitch has them.
+    for key, label, choices in (("sound/output", "Sound", (("stereo", "Stereo"), ("5.1", "5.1 surround"))),
+                                ("input/rumble", "Rumble", (("on", "On"), ("console", "Original Xbox"), ("off", "Off")))):
+        settings.append({"id": key.replace("/", "_"), "label": label, "group": "Controls and sound",
+                         "choices": [{"label": says, "set": {key: word}} for word, says in choices],
+                         "defaults": {key: choices[0][0]}})
+    return settings, new
+
+
+def launcher_file(about, repo, settings_text):
+    """recomplauncher.json, format 1: how RecompLauncher and Quiver set the game up
+    and start it (github.com/elripalda/RecompLauncher, docs/DEVELOPERS.md)."""
+    settings, new = launcher_settings(settings_text)
+    saves = [f"{{install}}/saves/{part}/{about['title_id']}" for part in ("UDATA", "TDATA")]
+    return {
+        "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+        "format": 1,
+        "name": about["name"].split(" (")[0],
+        "repo": repo,
+        "inputs": [{
+            "id": "game",
+            "label": f"Your disc image (.iso) of {about['name']}",
+            "help": "The game is built from it on this PC. That takes several minutes, and downloads "
+                    "about 240 MB of build tools.",
+            "formats": [{"type": "file", "extensions": ["iso", "xiso"]}],
+            "check": {"xdvdfs": "default.xbe"}}],
+        "prepare": {
+            "program": ["setup.exe"],
+            "args": ["--prepare", "--game={input:game}"],
+            "label": "Building the game from your disc",
+            "done": [f"{{install}}/bin/{about['id']}.exe", "{install}/bin/VERSION"],
+            "keeps_copy": True},
+        "start": {"program": [about["title"] + ".exe"], "args": ["--play"], "opens": "game"},
+        "config": [{"id": "main", "format": "ini", "file": [{"path": "{install}/bin/settings.ini"}], "new": new}],
+        "settings": settings,
+        "saves": saves,
+        "folders": {name: [{"path": "{install}/" + path}] for name, path in (
+            ("game", "game-data"), ("saves", "saves"), ("logs", "logs"))},
+        "system": {
+            "windows": {"version": "10", "graphics": {"vulkan": "1.3"}},
+            "minimum": {"gpu": "NVIDIA GTX 900 series or AMD RX 400 series, with a driver from 2023 or later",
+                        "storage": f"{about['disk_gb']} GB"}},
+    }
 
 
 # Real-ESRGAN's small network in its weak denoise version, for a game with xr_textures().
@@ -342,6 +465,14 @@ def make_zip(release):
         files = {name: data for name, data in files.items() if not name.startswith("source/realesrgan/")}
     files["setup.exe"] = build_setup(files, os.path.join(game, "dist", "cache"))
     files.update(build_programs(files))
+    if "title" in about:
+        settings = files.get("source/game/config/settings.txt")
+        if settings is None:
+            fail("the game's tag has no config/settings.txt: run 'release.py settings'")
+        files[about["title"] + ".exe"] = build_launcher(files, about, os.path.join(game, "dist", "cache"))
+        files["recomplauncher.json"] = (json.dumps(
+            launcher_file(about, release.repos["game"][2], settings.decode()), indent=2, ensure_ascii=False)
+            + "\n").encode()
     readme = files[setup + "README.txt"].decode()
     readme = readme.replace("{textures}", "" if "source/realesrgan/upscale.bin" not in files else (
         "  Its Textures tab can create upscaled textures (experimental), and says how long\n"
@@ -352,6 +483,10 @@ def make_zip(release):
     files["setup-linux.sh"] = files[setup + "setup-linux.sh"]
     files["VERSION"] = (f"{about['release']} {release.version}\n" + "".join(
         f"{release.repos[p][2]} {c}\n" for p, c in commits.items())).encode()
+
+    # What build.py keeps of source/ when a new version was unpacked over an older one.
+    files["source/FILES"] = "".join(sorted(
+        name[len("source/"):] + "\n" for name in files if name.startswith("source/"))).encode() + b"FILES\n"
 
     # One date for every file: a day before the game's commit. A zip has no time
     # zone, and Ninja never finishes configuring with files from the future.
@@ -417,9 +552,13 @@ def publish(release):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("tag", "build", "publish"))
-    parser.add_argument("version")
+    parser.add_argument("command", choices=("tag", "build", "publish", "settings"))
+    parser.add_argument("version", nargs="?")
     args = parser.parse_args()
+    if args.command == "settings":
+        return write_settings(os.path.abspath("."))
+    if not args.version:
+        parser.error("which version?")
     {"tag": make_tags, "build": build, "publish": publish}[args.command](Release(".", args.version))
 
 

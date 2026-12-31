@@ -18,7 +18,11 @@
  * program goes on from there the next time.
  *
  * With arguments it starts the game at once and passes them on (--play alone:
- * none), as before it had a window.
+ * none), as before it had a window. For a game launcher (RECOMPLAUNCHER=1) it then
+ * stays until the game ends, and ends with its exit code.
+ *
+ * A release's zip has it ready made too, with setup's icon (tools/release.py): until
+ * setup has built this version of the game, it opens setup.exe instead.
  */
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
@@ -362,7 +366,8 @@ static wchar_t *arguments(wchar_t *line)
     return line;
 }
 
-static BOOL start_game(const wchar_t *args, HWND owner)
+/* With code it waits for the game to end, and gives its exit code. */
+static BOOL start_game(const wchar_t *args, HWND owner, DWORD *code)
 {
     static wchar_t line[32768];
     wchar_t dir[MAX_PATH];
@@ -384,6 +389,10 @@ static BOOL start_game(const wchar_t *args, HWND owner)
         return FALSE;
     }
     AllowSetForegroundWindow(pi.dwProcessId);   /* the game's window comes to the front */
+    if (code) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, code);
+    }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return TRUE;
@@ -1689,7 +1698,7 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
         switch (id) {
         case ID_PLAY:
         case IDOK:
-            if (!g_tex.process && !game_running() && start_game(L"", h))
+            if (!g_tex.process && !game_running() && start_game(L"", h, NULL))
                 DestroyWindow(h);
             break;
         case ID_CLOSE:
@@ -1870,6 +1879,38 @@ static void read_folder(void)
     }
 }
 
+/* Whether bin\ has the game, made from this version (bin\VERSION, which
+ * tools/setup/build.py writes last). */
+static BOOL built(void)
+{
+    wchar_t file[MAX_PATH];
+    char *now, *made;
+    BOOL same;
+
+    if (!exists(g_exe))
+        return FALSE;
+    path(file, L"%lsVERSION", g_root);
+    now = read_file(file, NULL);
+    path(file, L"%lsbin\\VERSION", g_root);
+    made = read_file(file, NULL);
+    same = now && made && !strcmp(now, made);
+    free(now);
+    free(made);
+    return same;
+}
+
+static int open_setup(void)
+{
+    wchar_t setup[MAX_PATH];
+
+    path(setup, L"%lssetup.exe", g_root);
+    if ((INT_PTR)ShellExecuteW(NULL, L"open", setup, NULL, g_root, SW_SHOWNORMAL) > 32)
+        return 0;
+    MessageBoxW(NULL, L"Could not start setup.exe. Unpack the whole zip to a folder of its own, "
+                      L"then start setup.exe there.", g_name, MB_OK | MB_ICONERROR);
+    return 1;
+}
+
 /* In SteamOS's gaming mode, whose compositor enlarges a window to the screen: a small
  * one is blurred. */
 static BOOL gaming_mode(void)
@@ -1907,9 +1948,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     read_folder();
 
     /* Arguments: the game at once, as before the launcher had a window. */
+    if (!built())
+        return open_setup();
     rest = arguments(GetCommandLineW());
-    if (*rest)
-        return start_game(wcscmp(rest, L"--play") ? rest : L"", NULL) ? 0 : 1;
+    if (*rest) {
+        DWORD code = 0;
+        BOOL wait = GetEnvironmentVariableW(L"RECOMPLAUNCHER", NULL, 0) != 0;
+
+        return start_game(wcscmp(rest, L"--play") ? rest : L"", NULL, wait ? &code : NULL) ? (int)code : 1;
+    }
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     InitCommonControlsEx(&icc);
