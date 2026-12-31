@@ -28,6 +28,7 @@ struct release {
 extern HWND g_win;
 extern HANDLE g_job;                    /* what steps.c starts ends with setup */
 extern wchar_t g_root[MAX_PATH];        /* the release folder, ending in \ */
+extern wchar_t g_launcher[MAX_PATH];    /* "<title>.exe", this program */
 extern wchar_t g_version[64];
 extern wchar_t g_release_name[64];      /* the zip's name before -<version> */
 extern wchar_t g_repo[256];             /* owner/name on GitHub */

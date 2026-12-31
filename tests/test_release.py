@@ -44,11 +44,10 @@ def game(tmp_path, monkeypatch):
                              'tools/setup/setup-linux.sh': '#!/bin/bash\n',
                              'tools/setup/README.txt': '{name} {version} {id}\n'})
     commit(game, {'TOOLKIT_COMMIT': pin + '\n', '.gitignore': 'dist/\nsaves/\n',
-                  'config/setup.json': json.dumps({'name': 'A Game', 'id': 'ag', 'release': 'agame'})})
+                  'config/setup.json': json.dumps({'name': 'A Game', 'id': 'ag', 'title': 'A Game', 'release': 'agame'})})
     monkeypatch.setenv('XBOXRECOMP_DIR', str(toolkit))
     # The compiler is a 170 MB download: the tagged setup.c stands for the exe.
-    monkeypatch.setattr(release, 'build_setup',
-                        lambda files, cache: b'exe of ' + files['source/game/common/tools/setup/setup.c'])
+    monkeypatch.setattr(release, 'build_program', lambda files, about, cache: b'exe of ' + files['source/game/common/tools/setup/setup.c'])
     monkeypatch.setattr(release, 'build_programs', lambda files: {})        # needs cargo and the toolkit
     return game
 
@@ -64,20 +63,20 @@ def test_zip_holds_the_tagged_files_only(game):
     (game / 'saves').mkdir()
     (game / 'saves' / 'mine').write_text('x')
     (game / 'TOOLKIT_COMMIT').write_text('changed since\n')
-    _, name, data, _ = release.make_zip(r)
+    [(name, data)] = release.make_zip(r)[1].items()
     files = names(data)
-    assert name == 'agame-0.1.zip'
+    assert name == 'agame-0.1-windows-x64.zip'
     assert set(files) == {
-        'setup.exe', 'README.txt', 'VERSION', 'source/xboxrecomp/t.c',
+        'A Game.exe', 'README.txt', 'VERSION', 'source/xboxrecomp/t.c',
         'source/game/.gitignore', 'source/game/TOOLKIT_COMMIT', 'source/game/config/setup.json',
         'source/game/common/tools/setup/setup.c',
         'source/game/common/tools/setup/tools.json', 'source/game/common/tools/setup/README.txt',
         'source/game/common/tools/setup/third-party.txt',
         'source/game/common/tools/setup/setup-linux.sh', 'setup-linux.sh', 'source/FILES'}
-    assert files['setup.exe'] == b'exe of setup\n'
+    assert files['A Game.exe'] == b'exe of setup\n'
     assert files['README.txt'] == b'A Game 0.1 ag\r\n'
     assert b'changed' not in files['source/game/TOOLKIT_COMMIT']
-    assert release.make_zip(r)[2] == data
+    assert release.make_zip(r)[1] == {name: data}
     with zipfile.ZipFile(io.BytesIO(data)) as z:      # in the past in every time zone
         assert all(i.date_time < time.gmtime(time.time() - 12 * 3600)[:6] for i in z.infolist())
 
@@ -125,6 +124,7 @@ def test_launcher_file():
     assert m['name'] == 'A Game' and m['repo'] == 'o/pun'
     # The copy is one argument: a launcher leaves it out to build again without the disc.
     assert m['prepare']['args'] == ['--prepare', '--game={input:game}'] and m['prepare']['keeps_copy']
+    assert m['prepare']['program'] == m['start']['program']        # one program does both
     assert m['start'] == {'program': ['A Game.exe'], 'args': ['--play'], 'opens': 'game'}
     assert m['config'][0]['new'] == {'video/scale': '3'}
     scale = m['settings'][0]
@@ -134,18 +134,36 @@ def test_launcher_file():
     assert '{install}/saves/UDATA/4541005b' in m['saves']
 
 
-def test_a_game_with_a_title_gets_its_launcher(game, monkeypatch):
+def test_a_game_with_a_title_id_gets_its_launcher_file(game, monkeypatch):
     monkeypatch.setattr(release, 'settings_of', lambda game, about: SETTINGS)
-    monkeypatch.setattr(release, 'build_launcher', lambda files, about, cache: b'launcher of ' + about['id'].encode())
     commit(game, {'config/setup.json': json.dumps(ABOUT)})
     with pytest.raises(SystemExit, match='release.py settings'):
         release.make_tags(release.Release(str(game), '0.1'))
     commit(game, {'config/settings.txt': SETTINGS})
     r = release.Release(str(game), '0.2')
     release.make_tags(r)
-    files = names(release.make_zip(r)[2])
-    assert files['A Game.exe'] == b'launcher of ag'
+    files = names(release.make_zip(r)[1]['agame-0.2-windows-x64.zip'])
     assert json.loads(files['recomplauncher.json'])['format'] == 1
     # The list build.py keeps source/ by names every file there, and itself.
     assert set(files['source/FILES'].decode().split('\n')) - {''} == {
         n[len('source/'):] for n in files if n.startswith('source/')}
+
+
+def test_versions_that_had_a_setup_exe_get_a_zip_with_one(game):
+    commit(game, {'config/setup.json': json.dumps({'name': 'A Game', 'id': 'ag', 'title': 'A Game',
+                                                   'release': 'agame', 'setup_exe': True})})
+    r = release.Release(str(game), '0.1')
+    release.make_tags(r)
+    zips = release.make_zip(r)[1]
+    assert list(zips) == ['agame-0.1-windows-x64.zip', 'agame-0.1.zip']
+    new, old = (names(data) for data in zips.values())
+    assert old.pop('setup.exe') == new['A Game.exe']
+    assert old == new
+
+
+def test_a_title_must_name_a_file(game):
+    commit(game, {'config/setup.json': json.dumps({'name': 'A', 'id': 'ag', 'title': 'A: Game', 'release': 'a'})})
+    r = release.Release(str(game), '0.1')
+    release.make_tags(r)
+    with pytest.raises(SystemExit, match='no title'):
+        release.make_zip(r)

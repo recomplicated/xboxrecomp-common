@@ -1,1 +1,3 @@
+/* tools/release.py compiles this with every file in one folder. */
 1 24 "xr_launcher.manifest"
+1 ICON "setup.ico"

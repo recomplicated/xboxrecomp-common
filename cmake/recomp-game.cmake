@@ -182,7 +182,6 @@ function(_xr_title_icon target)
     endif()
     get_filename_component(xbe "${xbe}" ABSOLUTE)
     _xr_icon(${target} "${xbe}")
-    set_property(TARGET ${target} PROPERTY XR_TITLE_XBE "${xbe}")    # for the launcher
 endfunction()
 
 # <target>_icon.ico from the XBE, linked as icon resource 1.
@@ -200,50 +199,6 @@ function(_xr_icon target xbe)
     set_source_files_properties("${_rc}" PROPERTIES OBJECT_DEPENDS "${_ico}")
     target_sources(${target} PRIVATE "${_rc}" "${_ico}")
 endfunction()
-
-# ── A release's launcher: "<game name>.exe" beside bin\ ──────────
-# setup (tools/setup/build.py) sets XR_LAUNCHER_NAME to the game's name and
-# XR_LAUNCHER_FOR to its target. src/xr_launcher.c starts bin\<exe>; it has the
-# game's icon when the game has one. Made once the game's
-# CMakeLists has run, so no game needs to call anything.
-set(XR_LAUNCHER_NAME "" CACHE STRING "A release's launcher name (setup sets it)")
-set(XR_LAUNCHER_FOR "" CACHE STRING "The game target the launcher starts")
-function(_xr_launcher)
-    if(NOT XR_LAUNCHER_NAME OR NOT WIN32)
-        return()
-    endif()
-    if(NOT TARGET "${XR_LAUNCHER_FOR}")
-        message(FATAL_ERROR "XR_LAUNCHER_FOR: no target '${XR_LAUNCHER_FOR}'")
-    endif()
-    get_target_property(_bin "${XR_LAUNCHER_FOR}" RUNTIME_OUTPUT_DIRECTORY)
-    get_filename_component(_root "${_bin}/.." ABSOLUTE)
-    # Built under a plain name and copied: MinGW's link line splits a name
-    # with a comma, such as "(Xbox, USA)", in -Wl,--out-implib.
-    add_executable(xr_launcher WIN32 "${_xr_common}/src/xr_launcher.c"
-                   "${_xr_common}/tools/setup/files.c" "${_xr_common}/src/xr_launcher.rc"
-                   "${XBOXRECOMP_DIR}/src/platform/xr_ini.c")      # settings.ini's text
-    target_include_directories(xr_launcher PRIVATE "${XBOXRECOMP_DIR}/src/platform")
-    set_source_files_properties("${_xr_common}/src/xr_launcher.rc" PROPERTIES
-        OBJECT_DEPENDS "${_xr_common}/src/xr_launcher.manifest")
-    target_link_libraries(xr_launcher PRIVATE comctl32 shell32 ole32 uuid)
-    if(MSVC)
-        target_link_options(xr_launcher PRIVATE /MANIFEST:NO)   # xr_launcher.rc has it
-    endif()
-    add_custom_command(TARGET xr_launcher POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:xr_launcher>"
-                "${_root}/${XR_LAUNCHER_NAME}.exe"
-        VERBATIM)
-    target_compile_definitions(xr_launcher PRIVATE
-        XR_GAME_EXE="$<TARGET_FILE_NAME:${XR_LAUNCHER_FOR}>" UNICODE _UNICODE)
-    if(MINGW)
-        target_link_options(xr_launcher PRIVATE -municode)
-    endif()
-    get_target_property(_xbe "${XR_LAUNCHER_FOR}" XR_TITLE_XBE)
-    if(_xbe)
-        _xr_icon(xr_launcher "${_xbe}")
-    endif()
-endfunction()
-cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _xr_launcher)
 
 # ── The game's textures upscaled ahead of playing ──────────────
 # xr_textures(<game target> <source>...): <target>-textures.exe beside the game, with

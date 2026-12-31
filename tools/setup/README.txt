@@ -14,13 +14,13 @@ You need
 
 Install
   1. Unpack this zip to a folder of its own.
-  2. Start setup.exe, choose your disc image (or drag it onto the window)
+  2. Start {program}, choose your disc image (or drag it onto the window)
      and press Install. It takes a few minutes, and installs nothing outside
-     this folder. If Windows warns that setup.exe came from the internet,
-     choose More info, then Run anyway.
+     this folder. If Windows warns that it came from the internet, choose
+     More info, then Run anyway.
   3. Press Continue: the game's own window opens, where you can change the
-     settings before you press Play. From then on, start the exe named after
-     the game in this folder, or the desktop shortcut setup makes. The first
+     settings before you press Play. From then on, start the game with the
+     same {program}, or the desktop shortcut setup makes. The first
      start compiles shaders for the settings chosen, for about half a minute
      on an older PC. So does the first one after a driver update.
 
@@ -34,13 +34,13 @@ Linux
   4. Press Finish: the game is now in your Steam library. Play from there, and
      update it with the Update button in its window.
   If the game does not show up in Steam, choose Games, Add a Non-Steam Game,
-  and add the exe named after the game. If Steam will not start it, choose a
+  and add {program}. If Steam will not start it, choose a
   Proton version in its Properties, under Compatibility.
   With the Flatpak version of Steam, setup ends with two steps to do yourself:
   let Steam open the game's folder, and add the game to Steam.
 
 Playing
-  The exe named after the game opens a window with Play, the graphics
+  {program} opens a window with Play, the graphics
   settings, the keyboard keys, sound and rumble, the saves and help. In the
   game, press Esc, or Back and Start together on the pad, for its settings
   menu.
@@ -64,11 +64,13 @@ If setup fails
   contain folder names.
 
 New version
-  Setup looks for one each time it starts, and shows what is new in it.
-  Update downloads it, backs up your saves to saves-backup\, replaces the
-  code and rebuilds the game. game-data\, saves\ and your settings stay.
-  By hand: delete source\, unpack the new zip over this folder and run
-  setup.exe again.
+  The game's window says when there is one. Press Update there: setup opens and
+  shows what is new. Its Update button downloads it, backs up your saves to
+  saves-backup\, replaces the code and rebuilds the game. game-data\, saves\
+  and your settings stay.
+  By hand: delete source\, unpack the new zip over this folder and start
+  {program}.
+  To repair the game: Help, Repair or update.
 
 An unofficial fan project, not affiliated with or endorsed by the game's
 publisher or developer.

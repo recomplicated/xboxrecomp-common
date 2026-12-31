@@ -1,8 +1,9 @@
 /*
- * The release folder's "<game name>.exe": a window to start the game from, with the
- * settings that take effect from a start, the saves and help. Built only for a
- * release (XR_LAUNCHER_NAME in cmake/recomp-game.cmake); XR_GAME_EXE is the game's
- * file name in bin\.
+ * The release folder's "<title>.exe", the one program players start: a window to
+ * start the game from, with the settings that take effect from a start, the saves
+ * and help. Until this version of the game is built, and with --setup or another of
+ * its arguments, it is setup instead (tools/setup/setup.c). tools/release.py builds
+ * both into it; XR_GAME_EXE is the game's file name in bin\.
  *
  * Everything it sets is in bin\settings.ini, which the game reads itself (the
  * toolkit's xr_settings.h): the graphics settings, as the game describes them
@@ -20,9 +21,6 @@
  * With arguments it starts the game at once and passes them on (--play alone:
  * none), as before it had a window. For a game launcher (RECOMPLAUNCHER=1) it then
  * stays until the game ends, and ends with its exit code.
- *
- * A release's zip has it ready made too, with setup's icon (tools/release.py): until
- * setup has built this version of the game, it opens setup.exe instead.
  */
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
@@ -49,7 +47,7 @@
 enum {
     ID_UPDATE = 100, ID_TABS, ID_PLAY, ID_CLOSE, ID_DEFAULTS, ID_KEYBOARD, ID_SOUND, ID_RUMBLE,
     ID_OPEN_SAVES, ID_COPY_SAVES, ID_BACKUPS, ID_RESTORE, ID_OPEN_BACKUPS, ID_LOGS, ID_REPORT,
-    ID_README, ID_CACHE, ID_PAGE, ID_MODS, ID_MODS_OFF, ID_MODS_DEFAULTS, ID_TEX_MAKE, ID_TEX_DELETE,
+    ID_README, ID_CACHE, ID_REPAIR, ID_PAGE, ID_MODS, ID_MODS_OFF, ID_MODS_DEFAULTS, ID_TEX_MAKE, ID_TEX_DELETE,
     ID_TEX_USE, ID_ROW = 200
 };
 enum { PAGE_GRAPHICS, PAGE_TEXTURES, PAGE_CONTROLS, PAGE_MODS, PAGE_SAVES, PAGE_HELP, PAGES };
@@ -382,7 +380,7 @@ static BOOL start_game(const wchar_t *args, HWND owner, DWORD *code)
         wchar_t text[2 * MAX_PATH];
         _snwprintf(text, 2 * MAX_PATH,
                    L"Could not start %ls (error %lu).\n\n"
-                   L"Run setup.exe to repair the game.",
+                   L"To repair the game, open its window and choose Repair or update under Help.",
                    g_exe, GetLastError());
         text[2 * MAX_PATH - 1] = 0;
         MessageBoxW(owner, text, g_name, MB_OK | MB_ICONERROR);
@@ -1043,7 +1041,7 @@ static void textures_make(void)
     SetInformationJobObject(g_tex.job, JobObjectExtendedLimitInformation, &limit, sizeof limit);
     if (!CreateProcessW(g_texexe, line, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, dir, &si,
                         &pi)) {
-        _snwprintf(text, 512, L"Could not start %ls (error %lu).\n\nRun setup.exe to repair the game.",
+        _snwprintf(text, 512, L"Could not start %ls (error %lu).\n\nTo repair the game, choose Repair or update under Help.",
                    g_texexe, GetLastError());
         text[511] = 0;
         CloseHandle(r);
@@ -1287,8 +1285,8 @@ static void copy_saves(void)
     }
     saves_in(from, &s);
     if (!s.count || !(same || s.title)) {
-        _snwprintf(text, 1024, L"No saves for %ls found in\n%ls\n\nSelect the folder that contains "
-                               L"setup.exe, or its saves folder.", g_name, from);
+        _snwprintf(text, 1024, L"No saves for %ls found in\n%ls\n\nSelect the game's folder "
+                               L"or its saves folder.", g_name, from);
         text[1023] = 0;
         MessageBoxW(g_win, text, g_name, MB_OK | MB_ICONWARNING);
         return;
@@ -1432,14 +1430,23 @@ static void clear_cache(void)
         MessageBoxW(g_win, L"Could not delete bin\\nv2a.cache.", g_name, MB_OK | MB_ICONERROR);
 }
 
+/* This program again, as setup's window. */
+static BOOL open_setup(HWND owner)
+{
+    wchar_t self[MAX_PATH];
+
+    GetModuleFileNameW(NULL, self, MAX_PATH);
+    return (INT_PTR)ShellExecuteW(owner, L"open", self, L"--setup", g_root, SW_SHOWNORMAL) > 32;
+}
+
 static DWORD WINAPI latest_thread(void *unused)
 {
-    wchar_t setup[MAX_PATH];
+    wchar_t self[MAX_PATH];
     char *text;
 
     (void)unused;
-    path(setup, L"%lssetup.exe", g_root);
-    if (!exists(setup) || !(text = output_of(setup, L"--latest", 30000)))
+    GetModuleFileNameW(NULL, self, MAX_PATH);
+    if (!(text = output_of(self, L"--latest", 30000)))
         return 0;
     text[strcspn(text, "\r\n")] = 0;
     if (text[0]) {
@@ -1524,7 +1531,7 @@ static void create_controls(void)
     /* Graphics: the game's Basic settings, in its groups. */
     y = page.top + S(8);
     if (!g_rows)
-        control(L"STATIC", L"Could not load the settings. Run setup.exe to repair the game.",
+        control(L"STATIC", L"Could not load the settings. Choose Repair or update under Help.",
                 SS_NOPREFIX, PAGE_GRAPHICS, 0, x, y, S(450), S(40));
     for (i = 0; i < g_rows; i++) {
         wchar_t label[96];
@@ -1660,7 +1667,8 @@ static void create_controls(void)
             { ID_REPORT, L"Copy problem report", L"Copies the setup and game logs, to paste into a bug report." },
             { ID_LOGS, L"Open logs folder", L"Setup and game logs." },
             { ID_README, L"Open README", L"Requirements, installation and updates." },
-            { ID_CACHE, L"Clear shader cache", L"Try this if the game used to work and no longer launches." } };
+            { ID_CACHE, L"Clear shader cache", L"Try this if the game used to work and no longer launches." },
+            { ID_REPAIR, L"Repair or update\u2026", L"Opens setup, which builds the game again or installs a newer version." } };
         y = page.top + S(8);
         for (i = 0; i < (int)(sizeof kHelp / sizeof *kHelp); i++) {
             control(L"BUTTON", kHelp[i].button, WS_TABSTOP | BS_PUSHBUTTON, PAGE_HELP, kHelp[i].id, x, y,
@@ -1669,8 +1677,6 @@ static void create_controls(void)
                     w - S(212), S(28));
             y += S(38);
         }
-        control(L"STATIC", L"To update or repair the game, run setup.exe in the game's folder.",
-                SS_NOPREFIX, PAGE_HELP, 0, x, y + S(8), w, S(20));
     }
 
     g_status = control(L"STATIC", L"", SS_NOPREFIX | SS_CENTERIMAGE, -1, 0, M, H - S(42), W - 2 * M - S(240),
@@ -1706,15 +1712,11 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
             if (may_close())
                 DestroyWindow(h);
             break;
-        case ID_UPDATE: {
-            wchar_t setup[MAX_PATH];
-            if (!may_close())
-                break;
-            path(setup, L"%lssetup.exe", g_root);
-            if ((INT_PTR)ShellExecuteW(h, L"open", setup, NULL, g_root, SW_SHOWNORMAL) > 32)
+        case ID_UPDATE:
+        case ID_REPAIR:
+            if (may_close() && open_setup(h))
                 DestroyWindow(h);
             break;
-        }
         case ID_DEFAULTS: {
             graphics_write(-1);
             graphics_read();
@@ -1899,16 +1901,21 @@ static BOOL built(void)
     return same;
 }
 
-static int open_setup(void)
+/* Whether the first argument is one of setup's (tools/setup/setup.c), or this is
+ * named setup.exe, as older versions' updates want it. */
+static BOOL setup_asked(const wchar_t *rest)
 {
-    wchar_t setup[MAX_PATH];
+    static const wchar_t *const kSetup[] = { L"--setup", L"--prepare", L"--latest", L"--updated" };
+    wchar_t self[MAX_PATH], *name;
+    size_t i, n = wcscspn(rest, L" \t");
 
-    path(setup, L"%lssetup.exe", g_root);
-    if ((INT_PTR)ShellExecuteW(NULL, L"open", setup, NULL, g_root, SW_SHOWNORMAL) > 32)
-        return 0;
-    MessageBoxW(NULL, L"Could not start setup.exe. Unpack the whole zip to a folder of its own, "
-                      L"then start setup.exe there.", g_name, MB_OK | MB_ICONERROR);
-    return 1;
+    for (i = 0; i < sizeof kSetup / sizeof *kSetup; i++)
+        if (n == wcslen(kSetup[i]) && !wcsncmp(rest, kSetup[i], n))
+            return TRUE;
+    GetModuleFileNameW(NULL, self, MAX_PATH);
+    self[MAX_PATH - 1] = 0;
+    name = wcsrchr(self, L'\\');
+    return name && !_wcsicmp(name + 1, L"setup.exe");
 }
 
 /* In SteamOS's gaming mode, whose compositor enlarges a window to the screen: a small
@@ -1947,10 +1954,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
         g_texexe[0] = 0;
     read_folder();
 
-    /* Arguments: the game at once, as before the launcher had a window. */
-    if (!built())
-        return open_setup();
     rest = arguments(GetCommandLineW());
+    if (setup_asked(rest) || !built())
+        return setup_main(instance, show);
+    /* Arguments: the game at once, as before the launcher had a window. */
     if (*rest) {
         DWORD code = 0;
         BOOL wait = GetEnvironmentVariableW(L"RECOMPLAUNCHER", NULL, 0) != 0;

@@ -1,4 +1,5 @@
-/* File helpers setup.exe and the game's launcher (src/xr_launcher.c) share. */
+/* What the two parts of a release's program share: setup (setup.c) and the game
+ * window (src/xr_launcher.c). */
 #ifndef XR_FILES_H
 #define XR_FILES_H
 
@@ -15,6 +16,9 @@
 /* Told of each file copied in full: the drive has no sparse files (exFAT, FAT32),
  * or the sparse copy failed with this error. May be NULL. */
 typedef void (*full_copy_note)(const wchar_t *name, DWORD error);
+
+/* Setup, for the whole run of the program; its exit code. */
+int setup_main(HINSTANCE instance, int show);
 
 BOOL exists(const wchar_t *path);
 /* A folder and all in it; TRUE if it is gone, or was never there. */

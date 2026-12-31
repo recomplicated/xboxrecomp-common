@@ -3,7 +3,7 @@
 Run from the game repository's root:
 
     release.py tag 0.1        tags what is checked out, in all three repositories
-    release.py build 0.1      makes dist/<release>-0.1.zip from those tags
+    release.py build 0.1      makes dist/<release>-0.1-windows-x64.zip from those tags
     release.py publish 0.1    pushes the tags and makes a draft GitHub release
     release.py settings       writes config/settings.txt from bin/<id>.exe
 
@@ -14,16 +14,19 @@ at the commit TOOLKIT_COMMIT names.
 build reads only the tags, never the files on disk, so the same tags always
 give the same zip. The third-party files are in tools/setup/third-party.txt,
 each with its hash. Only tracked files can get in: no game data. The programs
-in it are compiled from the tags: setup.exe from tools/setup/setup.c with the
-llvm-mingw that setup itself downloads (tools/setup/tools.json), kept unpacked
-in dist/cache, and the disassembler and translator, source/xbtools/*.exe, from
+in it are compiled from the tags: "<title>.exe", the one that players start, from
+tools/setup/*.c and src/xr_launcher.c with the llvm-mingw that setup itself
+downloads (tools/setup/tools.json), kept unpacked in dist/cache, and the disassembler and translator, source/xbtools/*.exe, from
 the toolkit's tools/recomp_rs with cargo (needs Rust and Visual Studio's C++
 tools; another Visual Studio version gives other bytes).
 
-A game whose config/setup.json has a "title" also gets, for RecompLauncher and
-Quiver, its launcher ready made ("<title>.exe", from src/xr_launcher.c) and a
-recomplauncher.json. That offers the settings in config/settings.txt, which tag
-checks against bin/<id>.exe, which it builds first.
+A game whose config/setup.json has a "title_id" also gets a recomplauncher.json,
+for RecompLauncher and Quiver. That offers the settings in config/settings.txt,
+which tag checks against bin/<id>.exe, which it builds first.
+
+With "setup_exe" there is a second zip, dist/<release>-0.1.zip: the same with that
+program as setup.exe too. The versions that had a setup.exe update from that name
+only, and only to a zip with one. Nobody else needs it.
 
 publish asks before it sends anything, refuses a version already published,
 and leaves the release a draft: publishing that is done on GitHub.
@@ -145,7 +148,7 @@ def make_tags(release):
     game = release.repos["game"][0]
     with open(os.path.join(game, "config", "setup.json"), encoding="utf-8") as f:
         about = json.load(f)
-    if "title" in about:
+    if "title_id" in about:
         try:
             with open(os.path.join(game, "config", "settings.txt"), encoding="utf-8", newline="") as f:
                 listed = f.read()
@@ -233,48 +236,33 @@ def unpacked_tool(tools_json, name, cache):
 SETUP = f"source/game/{COMMON}/tools/setup/"
 
 
-def build_exe(what, sources, rc, args, files, cache):
-    """A windowed program from these sources (name -> bytes), its resources in rc.
-    No time stamps and no symbols: the same sources give the same bytes."""
+def build_program(files, about, cache):
+    """"<title>.exe" from the tagged sources: setup and the game window in one. No
+    time stamps and no symbols: the same sources give the same bytes. Its icon is
+    setup's, since the game's own is game data (build.py's give_icon)."""
+    common = f"source/game/{COMMON}/"
+    sources = {n[len(SETUP):]: data for n, data in files.items() if n.startswith(SETUP) and "/" not in n[len(SETUP):]
+               and n.endswith((".c", ".h", ".ico"))}
+    for name in (common + "src/xr_launcher.c", common + "src/xr_launcher.rc", common + "src/xr_launcher.manifest",
+                 "source/xboxrecomp/src/platform/xr_ini.c", "source/xboxrecomp/src/platform/xr_ini.h"):
+        sources[name.rsplit("/", 1)[1]] = files[name]
+    # Every file is in one folder here.
+    sources["xr_launcher.c"] = sources["xr_launcher.c"].replace(b'"../tools/setup/files.h"', b'"files.h"')
     tools = os.path.join(unpacked_tool(files[SETUP + "tools.json"], "llvm-mingw", cache), "bin", "x86_64-w64-mingw32-")
     with tempfile.TemporaryDirectory() as tmp:
         for name, data in sources.items():
             with open(os.path.join(tmp, name), "wb") as f:
                 f.write(data)
-        for cmd in ([tools + "windres.exe", rc, "-O", "coff", "-o", "resources.o"],
-                    [tools + "clang.exe", "-O2", "-Wall", "-municode", "-mwindows", "-s",
-                     "-Wl,--no-insert-timestamp", "-o", "made.exe", *sorted(n for n in sources if n.endswith(".c")),
-                     "resources.o", *args]):
+        for cmd in ([tools + "windres.exe", "xr_launcher.rc", "-O", "coff", "-o", "resources.o"],
+                    [tools + "clang.exe", "-O2", "-Wall", "-municode", "-mwindows", "-s", "-DUNICODE", "-D_UNICODE",
+                     f'-DXR_GAME_EXE="{about["id"]}.exe"', "-Wl,--no-insert-timestamp", "-o", "made.exe",
+                     *sorted(n for n in sources if n.endswith(".c")), "resources.o",
+                     *("-l" + lib for lib in ("comctl32", "comdlg32", "shell32", "ole32", "uuid", "winhttp", "bcrypt"))]):
             r = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True)
             if r.returncode or r.stderr.strip():
-                fail(f"building {what}, {os.path.basename(cmd[0])}:\n{r.stdout}{r.stderr}")
+                fail(f"building {about['title']}.exe, {os.path.basename(cmd[0])}:\n{r.stdout}{r.stderr}")
         with open(os.path.join(tmp, "made.exe"), "rb") as f:
             return f.read()
-
-
-def build_setup(files, cache):
-    """setup.exe from the tagged sources."""
-    sources = {n[len(SETUP):]: data for n, data in files.items() if n.startswith(SETUP) and "/" not in n[len(SETUP):]
-               and n.endswith((".c", ".h", ".rc", ".ico", ".manifest"))}
-    return build_exe("setup.exe", sources, "setup.rc",
-                     ["-lcomctl32", "-lcomdlg32", "-lshell32", "-lole32", "-luuid", "-lwinhttp", "-lbcrypt"],
-                     files, cache)
-
-
-def build_launcher(files, about, cache):
-    """The game's launcher as cmake/recomp-game.cmake builds it on the player's PC,
-    except for its icon: the game's own is game data, so it has setup's."""
-    common = f"source/game/{COMMON}/"
-    sources = {"icon.rc": b'#include "xr_launcher.rc"\n1 ICON "setup.ico"\n'}
-    for name in (common + "src/xr_launcher.c", common + "src/xr_launcher.rc", common + "src/xr_launcher.manifest",
-                 SETUP + "files.c", SETUP + "files.h", SETUP + "setup.ico",
-                 "source/xboxrecomp/src/platform/xr_ini.c", "source/xboxrecomp/src/platform/xr_ini.h"):
-        sources[name.rsplit("/", 1)[1]] = files[name]
-    # Every file is in one folder here.
-    sources["xr_launcher.c"] = sources["xr_launcher.c"].replace(b'"../tools/setup/files.h"', b'"files.h"')
-    return build_exe(about["title"] + ".exe", sources, "icon.rc",
-                     ["-DUNICODE", "-D_UNICODE", f'-DXR_GAME_EXE="{about["id"]}.exe"',
-                      "-lcomctl32", "-lshell32", "-lole32", "-luuid"], files, cache)
 
 
 def launcher_settings(text):
@@ -317,7 +305,7 @@ def launcher_file(about, repo, settings_text):
             "formats": [{"type": "file", "extensions": ["iso", "xiso"]}],
             "check": {"xdvdfs": "default.xbe"}}],
         "prepare": {
-            "program": ["setup.exe"],
+            "program": [about["title"] + ".exe"],
             "args": ["--prepare", "--game={input:game}"],
             "label": "Building the game from your disc",
             "done": [f"{{install}}/bin/{about['id']}.exe", "{install}/bin/VERSION"],
@@ -463,13 +451,15 @@ def make_zip(release):
         files["source/realesrgan/upscale.bin"] = build_network(files, os.path.join(game, "dist", "cache"))
     else:
         files = {name: data for name, data in files.items() if not name.startswith("source/realesrgan/")}
-    files["setup.exe"] = build_setup(files, os.path.join(game, "dist", "cache"))
+    if not re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]*[^<>:"/\\|?*\x00-\x1f .]', about.get("title", "")):
+        fail("config/setup.json has no title that can name a file")
+    program = about["title"] + ".exe"
+    files[program] = build_program(files, about, os.path.join(game, "dist", "cache"))
     files.update(build_programs(files))
-    if "title" in about:
+    if "title_id" in about:
         settings = files.get("source/game/config/settings.txt")
         if settings is None:
             fail("the game's tag has no config/settings.txt: run 'release.py settings'")
-        files[about["title"] + ".exe"] = build_launcher(files, about, os.path.join(game, "dist", "cache"))
         files["recomplauncher.json"] = (json.dumps(
             launcher_file(about, release.repos["game"][2], settings.decode()), indent=2, ensure_ascii=False)
             + "\n").encode()
@@ -477,7 +467,8 @@ def make_zip(release):
     readme = readme.replace("{textures}", "" if "source/realesrgan/upscale.bin" not in files else (
         "  Its Textures tab can create upscaled textures (experimental), and says how long\n"
         "  that takes and how much disk space it needs.\n"))
-    for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"])):
+    for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"]),
+                       ("program", program)):
         readme = readme.replace("{" + key + "}", value)
     files["README.txt"] = readme.replace("\r\n", "\n").replace("\n", "\r\n").encode()
     files["setup-linux.sh"] = files[setup + "setup-linux.sh"]
@@ -491,6 +482,14 @@ def make_zip(release):
     # One date for every file: a day before the game's commit. A zip has no time
     # zone, and Ninja never finishes configuring with files from the future.
     when = time.gmtime(int(git(game, "log", "-1", "--format=%ct", commits["game"])) - 86400)[:6]
+    name = f"{about['release']}-{release.version}"
+    zips = {name + "-windows-x64.zip": zipped(files, when)}
+    if about.get("setup_exe"):
+        zips[name + ".zip"] = zipped({**files, "setup.exe": files[program]}, when)
+    return about, zips, files["VERSION"].decode()
+
+
+def zipped(files, when):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
         for name in sorted(files):
@@ -499,29 +498,33 @@ def make_zip(release):
             info.create_system = 3      # Unix, or the modes are not looked at
             info.external_attr = (0o755 if name == "setup-linux.sh" else 0o644) << 16
             z.writestr(info, files[name], compresslevel=9)
-    return about, f"{about['release']}-{release.version}.zip", out.getvalue(), files["VERSION"].decode()
+    return out.getvalue()
 
 
 def build(release):
-    _, name, data, version = make_zip(release)
+    _, zips, version = make_zip(release)
     dist = os.path.join(release.repos["game"][0], "dist")
     os.makedirs(dist, exist_ok=True)
-    path = os.path.join(dist, name)
-    with open(path, "wb") as f:
-        f.write(data)
-    print(f"{version}\n{path}\n{len(data) / 1e6:.1f} MB, SHA-256 {hashlib.sha256(data).hexdigest()}")
+    print(version)
+    for name, data in zips.items():
+        path = os.path.join(dist, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        print(f"{path}\n{len(data) / 1e6:.1f} MB, SHA-256 {hashlib.sha256(data).hexdigest()}")
 
 
 def publish(release):
-    about, name, data, version = make_zip(release)
-    path = os.path.join(release.repos["game"][0], "dist", name)
-    try:
-        with open(path, "rb") as f:
-            same = f.read() == data
-    except OSError:
-        fail(f"there is no {path}: build and try it first")
-    if not same:
-        fail(f"{path} is not what the tags give: build and try it again")
+    about, zips, version = make_zip(release)
+    paths = [os.path.join(release.repos["game"][0], "dist", name) for name in zips]
+    for path, data in zip(paths, zips.values()):
+        try:
+            with open(path, "rb") as f:
+                same = f.read() == data
+        except OSError:
+            fail(f"there is no {path}: build and try it first")
+        if not same:
+            fail(f"{path} is not what the tags give: build and try it again")
+    name, data = next(iter(zips.items()))
     target, tag = release.repos["game"][2], release.repos["game"][3]
     seen = subprocess.run(["gh", "release", "view", tag, "--repo", target], capture_output=True, text=True)
     if seen.returncode == 0:
@@ -535,8 +538,9 @@ def publish(release):
     for part in order:
         repo, remote, where, t = release.repos[part]
         print(f"  tag {t}, with the commits it needs, to {where}")
-    print(f"  {name} ({len(data) / 1e6:.1f} MB), to a draft release {tag} of {target}\n"
-          "No branch is pushed.")
+    for each, content in zips.items():
+        print(f"  {each} ({len(content) / 1e6:.1f} MB), to a draft release {tag} of {target}")
+    print("No branch is pushed.")
     if input(f"Type {release.version} to send it: ").strip() != release.version:
         fail("nothing sent")
     for part in order:
@@ -545,7 +549,9 @@ def publish(release):
         if subprocess.run(["git", "-C", repo, "push", remote, f"refs/tags/{t}"]).returncode:
             fail(f"could not push {t}; what came before it is already sent")
     notes = f"{about['name']}. Download {name}; its README.txt says how to install it.\n\nSHA-256: `{digest}`\n"
-    if subprocess.run(["gh", "release", "create", tag, path, "--repo", target, "--verify-tag", "--draft",
+    if len(zips) > 1:
+        notes += f"\n{list(zips)[1]} is only for the Update button of older versions.\n"
+    if subprocess.run(["gh", "release", "create", tag, *paths, "--repo", target, "--verify-tag", "--draft",
                        "--title", f"{about['release']} {release.version}", "--notes", notes]).returncode:
         fail("the tags are pushed, but the release was not made")
 

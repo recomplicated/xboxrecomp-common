@@ -1,9 +1,9 @@
 /*
- * Updates for setup.exe: asks GitHub for the game's latest release, and
+ * Setup's updates: asks GitHub for the game's latest release, and
  * installs a newer one over this folder. The zip is checked against the
  * SHA-256 GitHub gives for it, the saves are backed up, and the old
- * source\, setup.exe, README.txt and VERSION are swapped for the new ones;
- * the window then starts the new setup.exe, which rebuilds the game.
+ * source\, "<title>.exe", README.txt and VERSION are swapped for the new ones;
+ * the window then starts the new program, which rebuilds the game.
  * game-data\, bin\ (settings, shader cache) and saves\ stay.
  *
  * SETUP_LATEST_URL, for tests only: where to read the latest release's
@@ -320,10 +320,10 @@ DWORD WINAPI check_thread(void *unused)
         result = CHECK_LATEST;
         goto done;
     }
-    /* The asset <release>-<version>.zip, or with the system in its name: releases
-     * can move to that once players' setups know it. */
+    /* The one without the system in its name is for setups that know no other
+     * (tools/release.py). */
     for (n = 0; n < 2 && result != CHECK_NEWER; n++) {
-        _snwprintf(wanted, 256, L"/%ls-%ls%ls.zip", g_release_name, g_latest.version, n ? L"-windows-x64" : L"");
+        _snwprintf(wanted, 256, L"/%ls-%ls%ls.zip", g_release_name, g_latest.version, n ? L"" : L"-windows-x64");
         wanted[255] = 0;
         WideCharToMultiByte(CP_UTF8, 0, wanted, -1, wanted8, sizeof wanted8, NULL, NULL);
         if (find_asset(json, wanted8)) {
@@ -382,10 +382,10 @@ BOOL sha256_matches(const wchar_t *file, const char *hex)
     return !_stricmp(got, hex);
 }
 
-/* What a release puts at the folder's top, and so what an update replaces. */
-static const wchar_t *const kReleaseFiles[] = { L"source", L"setup.exe", L"README.txt", L"VERSION",
-                                               L"recomplauncher.json" };
-#define RELEASE_FILES (sizeof kReleaseFiles / sizeof *kReleaseFiles)
+/* What a release puts at the folder's top, and so what an update replaces; the
+ * first is this program's name. */
+static const wchar_t *g_files[] = { NULL, L"source", L"README.txt", L"VERSION", L"recomplauncher.json" };
+#define RELEASE_FILES (sizeof g_files / sizeof *g_files)
 
 /* The old release files to old\, the new ones from fresh\; undone if a move fails. */
 static BOOL swap(const wchar_t *fresh, const wchar_t *old)
@@ -397,26 +397,26 @@ static BOOL swap(const wchar_t *fresh, const wchar_t *old)
     if (!CreateDirectoryW(old, NULL))
         return FALSE;
     for (i = 0; i < RELEASE_FILES; i++) {
-        path(a, L"%ls%ls", g_root, kReleaseFiles[i]);
-        path(b, L"%ls\\%ls", old, kReleaseFiles[i]);
+        path(a, L"%ls%ls", g_root, g_files[i]);
+        path(b, L"%ls\\%ls", old, g_files[i]);
         if (exists(a) && !(moved_old[i] = MoveFileExW(a, b, 0)))
             goto undo;
     }
     for (i = 0; i < RELEASE_FILES; i++) {
-        path(a, L"%ls\\%ls", fresh, kReleaseFiles[i]);
-        path(b, L"%ls%ls", g_root, kReleaseFiles[i]);
+        path(a, L"%ls\\%ls", fresh, g_files[i]);
+        path(b, L"%ls%ls", g_root, g_files[i]);
         if (exists(a) && !(moved_new[i] = MoveFileExW(a, b, 0)))
             goto undo;
     }
     return TRUE;
 undo:
-    say(L"Setup stopped: could not replace %ls (error %lu). The old version stays.\n", kReleaseFiles[i], GetLastError());
+    say(L"Setup stopped: could not replace %ls (error %lu). The old version stays.\n", g_files[i], GetLastError());
     for (i = 0; i < RELEASE_FILES; i++) {
-        path(a, L"%ls\\%ls", fresh, kReleaseFiles[i]);
-        path(b, L"%ls%ls", g_root, kReleaseFiles[i]);
+        path(a, L"%ls\\%ls", fresh, g_files[i]);
+        path(b, L"%ls%ls", g_root, g_files[i]);
         if (moved_new[i])
             MoveFileExW(b, a, 0);
-        path(a, L"%ls\\%ls", old, kReleaseFiles[i]);
+        path(a, L"%ls\\%ls", old, g_files[i]);
         if (moved_old[i])
             MoveFileExW(a, b, 0);
     }
@@ -455,14 +455,15 @@ DWORD WINAPI update_thread(void *unused)
     }
     say(L"==> unpacking it\n");
     path(fresh, L"%ls\\new", work);
-    path(check, L"%ls\\setup.exe", fresh);
+    g_files[0] = wcsrchr(g_launcher, L'\\') + 1;
+    path(check, L"%ls\\%ls", fresh, g_files[0]);
     if (!unzip(zip, fresh)) {
         say(L"Setup stopped: could not unpack %ls.\n", name);
         goto done;
     }
     if (!exists(check)) {
-        say(L"Setup stopped: %ls has no setup.exe, so it cannot update this folder. "
-            L"Update by hand instead, as README.txt says. Nothing was changed.\n", name);
+        say(L"Setup stopped: %ls has no %ls, so it cannot update this folder. "
+            L"Update by hand instead, as README.txt says. Nothing was changed.\n", name, g_files[0]);
         goto done;
     }
 

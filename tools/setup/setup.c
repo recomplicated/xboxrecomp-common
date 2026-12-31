@@ -1,19 +1,27 @@
 /*
- * setup.exe, the release folder's setup window: the same program for every
- * game. Its steps (steps.c) download the build tools and run build.py, with
- * no console window, and it shows what they print. The game's name comes from
+ * Setup, the part of the release folder's "<title>.exe" that builds the game: the
+ * program's other part, src/xr_launcher.c, comes here until this version is built,
+ * and when asked to. Its steps (steps.c) download the build tools and run build.py,
+ * with no console window, and it shows what they print. The game's name comes from
  * source\game\config\setup.json.
  * It also updates the folder to the game's latest release (update.c).
- * tools/release.py builds it with the llvm-mingw that setup downloads.
+ * tools/release.py builds the program with the llvm-mingw that setup downloads.
  *
- *   setup.exe [disc image or unpacked folder]    (dragging one onto it works too)
- *   setup.exe --updated <old setup's process id> <old version>
+ *   <title>.exe [disc image or unpacked folder]    until the game is built
+ *                        (dragging one onto it works too)
+ *   <title>.exe --setup  the window, also once it is built: repairs and updates
+ *   <title>.exe --latest the newer version's number, if there is one
+ *   <title>.exe --updated <old setup's process id> <old version>
  *                        the new version, started by the old one after an update
- *   setup.exe --prepare [--game=<disc image or unpacked folder>]
+ *   <title>.exe --prepare [--game=<disc image or unpacked folder>]
  *                        the same steps with no window, for a game launcher
  *                        (recomplauncher.json, tools/release.py): all it says goes to
  *                        stdout, with "progress <0 to 1> <text>" lines, the reason last
  *                        if it fails. Without a disc it builds from game-data\.
+ *
+ * Until 2026-12-31 setup was a program of its own, setup.exe, and the updates of
+ * those versions need one in the zip: named so, this puts itself in place as
+ * "<title>.exe" and starts that (hand_over).
  */
 #include "setup.h"
 #include <commctrl.h>
@@ -44,7 +52,7 @@ static HWND g_install, g_play, g_close;
 static HFONT g_font, g_mono;
 static UINT g_dpi = 96;
 static wchar_t g_script[MAX_PATH];
-static wchar_t g_launcher[MAX_PATH];    /* "<title>.exe", once built */
+wchar_t g_launcher[MAX_PATH];           /* "<title>.exe", this program */
 static wchar_t g_name[256] = L"the game";
 static wchar_t g_id[64];                /* bin\<id>.exe is the game */
 HANDLE g_job;
@@ -305,33 +313,6 @@ static void start(const wchar_t *disc)
     set_status(L"Working: this takes several minutes.");
 }
 
-/* The release folder's "<title>.exe" that build.py made: the exe beside this one. */
-static BOOL find_launcher(void)
-{
-    wchar_t pattern[MAX_PATH], self[MAX_PATH], *own;
-    WIN32_FIND_DATAW f;
-    FILETIME newest = { 0 };
-    HANDLE h;
-
-    GetModuleFileNameW(NULL, self, MAX_PATH);
-    own = wcsrchr(self, L'\\') ? wcsrchr(self, L'\\') + 1 : self;
-    _snwprintf(pattern, MAX_PATH, L"%ls*.exe", g_root);
-    pattern[MAX_PATH - 1] = 0;
-    g_launcher[0] = 0;
-    if ((h = FindFirstFileW(pattern, &f)) == INVALID_HANDLE_VALUE)
-        return FALSE;
-    do {
-        if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && _wcsicmp(f.cFileName, own) &&
-            CompareFileTime(&f.ftLastWriteTime, &newest) > 0) {
-            newest = f.ftLastWriteTime;
-            _snwprintf(g_launcher, MAX_PATH, L"%ls%ls", g_root, f.cFileName);
-            g_launcher[MAX_PATH - 1] = 0;
-        }
-    } while (FindNextFileW(h, &f));
-    FindClose(h);
-    return g_launcher[0] != 0;
-}
-
 /* setup-linux.sh started this: it adds the game to Steam once setup has closed,
  * and Steam starts it from then on. Not named XR_*: Proton drops those. */
 static BOOL from_linux_script(void)
@@ -395,7 +376,7 @@ static void finished(DWORD code)
 
     g_running = FALSE;
     FlashWindowEx(&flash);
-    if (code == 0 && find_launcher()) {
+    if (code == 0) {
         g_ready = TRUE;
         if (SendMessageW(g_shortcut, BM_GETCHECK, 0, 0) == BST_CHECKED &&
             !(from_linux_script() ? ask_for_steam() : make_shortcut())) {
@@ -481,28 +462,26 @@ static void update(void)
     CloseHandle(CreateThread(NULL, 0, update_thread, NULL, 0, NULL));
 }
 
-/* The new setup.exe, which carries on: it rebuilds the game. */
+/* The new version of this program, which carries on: it rebuilds the game. */
 static void updated(BOOL ok)
 {
-    wchar_t exe[MAX_PATH], line[2 * MAX_PATH];
+    wchar_t line[2 * MAX_PATH];
     STARTUPINFOW si = { sizeof si };
     PROCESS_INFORMATION pi;
 
     g_updating = FALSE;
     if (ok) {
-        _snwprintf(exe, MAX_PATH, L"%lssetup.exe", g_root);
-        exe[MAX_PATH - 1] = 0;
-        _snwprintf(line, 2 * MAX_PATH, L"\"%ls\" --updated %lu %ls", exe, GetCurrentProcessId(), g_version);
+        _snwprintf(line, 2 * MAX_PATH, L"\"%ls\" --updated %lu %ls", g_launcher, GetCurrentProcessId(), g_version);
         line[2 * MAX_PATH - 1] = 0;
-        if (CreateProcessW(exe, line, NULL, NULL, FALSE, 0, NULL, g_root, &si, &pi)) {
+        if (CreateProcessW(g_launcher, line, NULL, NULL, FALSE, 0, NULL, g_root, &si, &pi)) {
             AllowSetForegroundWindow(pi.dwProcessId);
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
             DestroyWindow(g_win);
             return;
         }
-        say(L"The new version is in place, but setup.exe did not start (error %lu): start it yourself.\n",
-            GetLastError());
+        say(L"The new version is in place, but %ls did not start (error %lu): start it yourself.\n",
+            wcsrchr(g_launcher, L'\\') + 1, GetLastError());
     }
     set_status(L"The update stopped: see above.");
     enable_choice(TRUE);
@@ -545,7 +524,7 @@ static void play(void)
         DestroyWindow(g_win);
         return;
     }
-    /* The launcher's window, where the settings can be chosen before the first start
+    /* The game window, where the settings can be chosen before the first start
      * prepares the shaders for them. */
     if ((INT_PTR)ShellExecuteW(g_win, NULL, g_launcher, NULL, g_root, SW_SHOWNORMAL) > 32)
         DestroyWindow(g_win);
@@ -682,7 +661,7 @@ static LRESULT CALLBACK window(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(w, msg, wp, lp);
 }
 
-/* After an update: the old setup.exe has exited; its leftovers go, and the
+/* After an update: the old version has exited; its leftovers go, and the
  * game is rebuilt from the new sources. */
 static void carry_on(DWORD old_process, const wchar_t *old_version)
 {
@@ -729,7 +708,7 @@ static BOOL already_built(void)
 
     path(file, L"%lsgame-data\\default.xbe", g_root);
     path(exe, L"%lsbin\\%ls.exe", g_root, g_id);
-    if (!exists(file) || !exists(exe) || !find_launcher())
+    if (!exists(file) || !exists(exe))
         return FALSE;
     path(file, L"%lsVERSION", g_root);
     now = read_file(file);
@@ -762,11 +741,51 @@ static int prepare_only(const wchar_t *disc)
     return (int)code;
 }
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show)
+/* This, as setup.exe, into the folder as "<title>.exe", and that started with the
+ * same arguments. An older version's program there may take a moment to close. */
+static int hand_over(const wchar_t *self)
+{
+    static wchar_t line[32768];
+    const wchar_t *rest = GetCommandLineW();
+    STARTUPINFOW si = { sizeof si };
+    PROCESS_INFORMATION pi;
+    int tries;
+
+    for (tries = 0; !CopyFileW(self, g_launcher, FALSE); tries++) {
+        if (tries == 20)
+            fail(L"Could not write the game's program. Close the game and its window, then try again.");
+        Sleep(250);
+    }
+    rest = *rest == L'"' ? wcschr(rest + 1, L'"') : wcschr(rest, L' ');
+    _snwprintf(line, 32768, L"\"%ls\" %ls", g_launcher, rest && *rest ? rest + 1 : L"--setup");
+    line[32767] = 0;
+    if (!CreateProcessW(g_launcher, line, NULL, NULL, TRUE, 0, NULL, g_root, &si, &pi))
+        fail(L"Could not start the game's program: start it yourself.");
+    AllowSetForegroundWindow(pi.dwProcessId);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 0;
+}
+
+/* What older versions had beside this and an unpacked zip leaves behind:
+ * setup.cmd, and setup.exe, which may be about to end (hand_over). */
+static void remove_old_setup(void)
+{
+    wchar_t file[MAX_PATH];
+    int tries;
+
+    path(file, L"%lssetup.cmd", g_root);
+    DeleteFileW(file);
+    path(file, L"%lssetup.exe", g_root);
+    for (tries = 0; tries < 20 && !DeleteFileW(file) && GetLastError() == ERROR_ACCESS_DENIED; tries++)
+        Sleep(100);
+}
+
+int setup_main(HINSTANCE instance, int show)
 {
     WNDCLASSEXW wc = { sizeof wc };
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit = { 0 };
-    wchar_t path[MAX_PATH + 32], title[400], **argv;
+    wchar_t path[MAX_PATH + 32], self[MAX_PATH], title[400], **argv;
     char *text;
     int argc;
     RECT r;
@@ -774,10 +793,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     HMONITOR monitor;
     MONITORINFO mi = { sizeof mi };
 
-    (void)previous;
-    (void)args;
+    /* The program's manifest has the game window's, which never changes its size. */
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (!GetModuleFileNameW(NULL, g_root, MAX_PATH) || !wcsrchr(g_root, L'\\'))
         return 1;
+    wcscpy(self, g_root);
     wcsrchr(g_root, L'\\')[1] = 0;
     _snwprintf(g_script, MAX_PATH, L"%lssource\\game\\common\\tools\\setup\\build.py", g_root);
     g_script[MAX_PATH - 1] = 0;
@@ -786,6 +806,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     if ((text = read_file(path))) {
         json_text(text, "name", g_name, 256);
         json_text(text, "id", g_id, 64);
+        title[0] = 0;
+        json_text(text, "title", title, 256);
+        if (title[0])
+            _snwprintf(g_launcher, MAX_PATH, L"%ls%ls.exe", g_root, title);
+        g_launcher[MAX_PATH - 1] = 0;
         free(text);
     }
     _snwprintf(path, MAX_PATH, L"%lsVERSION", g_root);
@@ -800,7 +825,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
         }
         free(text);
     }
-    /* The launcher's question (src/xr_launcher.c): a newer version's number on
+    if (!g_launcher[0])         /* no setup.json: the check below says so */
+        _snwprintf(g_launcher, MAX_PATH, L"%ls", self);
+    if (!_wcsicmp(wcsrchr(self, L'\\') + 1, L"setup.exe") && _wcsicmp(self, g_launcher))
+        return hand_over(self);
+    /* The game window's question (src/xr_launcher.c): a newer version's number on
      * stdout, or nothing. No window. */
     argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     g_prepare = argv && argc > 1 && !wcscmp(argv[1], L"--prepare");
@@ -823,11 +852,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
         fail(L"This is not the release download: part of the code is missing here.\n\n"
              L"Get the release zip from the project's Releases page and unpack all of it. "
              L"The \"Source code\" archives that GitHub adds there do not work.");
-    /* Older versions ran setup from setup.cmd, in a console window: a new
-     * version unpacked over one leaves it behind. */
-    _snwprintf(path, MAX_PATH, L"%lssetup.cmd", g_root);
-    path[MAX_PATH - 1] = 0;
-    DeleteFileW(path);
+    remove_old_setup();
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     InitCommonControls();
@@ -874,7 +899,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     ShowWindow(g_win, show);
     if (argv && argc == 4 && !wcscmp(argv[1], L"--updated")) {
         carry_on((DWORD)wcstoul(argv[2], NULL, 10), argv[3]);
-    } else if (argv && argc > 1) {
+    } else if (argv && argc > 1 && wcsncmp(argv[1], L"--", 2)) {
         SetWindowTextW(g_disc, argv[1]);
     }
     LocalFree(argv);

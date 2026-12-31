@@ -26,8 +26,3 @@ def test_how_far_a_compile_is(tmp_path):
     assert build.compiled(str(log)) == 0
     log.write_text('[1/40] a\n[10/40] b [39/40]\nwarning: x\n')
     assert build.compiled(str(log)) == 0.25
-
-
-def test_the_launchers_name():
-    assert build.launcher_name({'name': 'A Game (Xbox)', 'title': 'A: Game'}) == 'A Game.exe'
-    assert build.launcher_name({'name': 'A Game (Xbox)'}) == 'A Game (Xbox).exe'

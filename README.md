@@ -47,8 +47,8 @@ workspace/
 
 `tools/release.py` makes a game's release zip from tags in the game, this
 repository and the toolkit (`tag`, `build`, then `publish`, which asks
-first). In it, `setup.exe` (`tools/setup/setup.c`, built by `release.py`)
-is a window that shows what its steps print, and updates the folder to the
+first). In it, `<title>.exe`, built by `release.py`, is the one program
+players start. Until the game is built it is setup (`tools/setup/setup.c`), a window that shows what its steps print, and updates the folder to the
 game's latest GitHub release (`update.c`: the zip checked against GitHub's
 SHA-256, the saves backed up first; `SETUP_LATEST_URL` points it at a test
 server). The steps (`steps.c`) build the game on a PC with no developer tools,
@@ -59,14 +59,13 @@ generates and compiles the code. A game needs a `config/setup.json` (its
 fields are in `build.py`), `<ID>_GEN_DIR` and `<ID>_BIN_DIR` in its CMake
 project, and `<ID>_SAVE_DIR` and `xr_installed()` in its `main.c`.
 
-The build also makes `<game name>.exe` in the folder (`src/xr_launcher.c`):
-a window with Play, the renderer's Basic settings, keyboard, sound and
+From then on it is the game's window (`src/xr_launcher.c`): a window with Play, the renderer's Basic settings, keyboard, sound and
 rumble switches, the saves and help. It asks the game for its settings
 (`bin\<id>.exe --settings`, answered in `xr_log_open()` from the toolkit's
 `nv2a_vk_settings_describe()`), and writes them and the switches to
 `bin\settings.ini`, which the game reads itself (the toolkit's
-`platform/xr_settings.h`), as its menu does. `setup.exe --latest` tells it about
-a newer release. With arguments it starts the game at once (`--play`:
+`platform/xr_settings.h`), as its menu does. Its Update button, and Repair or update under Help, open setup
+again (`--setup`). With arguments it starts the game at once (`--play`:
 none).
 
 ## Using it in a game

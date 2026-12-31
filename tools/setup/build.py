@@ -1,4 +1,4 @@
-"""Builds a released game from its disc with the portable tools setup.exe fetched.
+"""Builds a released game from its disc with the portable tools setup fetched.
 
     build.py --root <release folder> --game <its source/game>
              --work <root>/build [--disc <image or unpacked folder>]
@@ -8,14 +8,16 @@ Checks the disc, unpacks it to game-data/, generates the C, compiles it to
 bin/. Started from there, the game finds game-data/ and keeps its saves in
 saves/ and its log in logs/ (src/xr_host.c). Each step is skipped when its
 result is already there.
-With --progress it prints lines for a game launcher (setup.exe --prepare).
+With --progress it prints lines for a game launcher (setup's --prepare).
 The game repository describes itself in config/setup.json:
 
     name        shown to the user
-    title       the launcher's name without .exe; without it, the title in the
-                XBE. With it the release has that exe ready made, and a
-                recomplauncher.json (tools/release.py)
-    title_id    the XBE's, as the saves' folders are named: 4541005b
+    title       the name, without .exe, of the program players start: the XBE's
+                title, which older versions named it after
+    title_id    the XBE's, as the saves' folders are named: 4541005b. With it the
+                release has a recomplauncher.json (tools/release.py)
+    setup_exe   true if versions were published that had a setup.exe: a second
+                zip is made for their updates (tools/release.py)
     id          GAME_ID in regen.sh; the exe is <id>.exe, and CMake's
                 <ID>_GEN_DIR and <ID>_BIN_DIR say where the C and it go
     release     the release zip's name (tools/release.py)
@@ -288,22 +290,52 @@ def compile_jobs():
     return max(1, min((os.cpu_count() or 1) - 2, s.free >> 30))
 
 
-def xbe_title(xbe):
-    """The title name in the XBE's certificate, the one the dashboard shows."""
-    with open(xbe, "rb") as f:
-        head = f.read(0x10000)
-    base, cert = struct.unpack_from("<II", head, 0x104)[0], struct.unpack_from("<I", head, 0x118)[0]
-    at = cert - base + 0xC
-    if not 0 <= at <= len(head) - 80:
-        return ""
-    return head[at:at + 80].decode("utf-16-le", errors="replace").split("\0")[0].strip()
-
-
 def launcher_name(game):
-    """The release folder's "<title>.exe", which starts bin\\<id>.exe: setup.json's
-    title, else the one in its XBE, else setup.json's name."""
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", game.get("title") or "").strip(" .")
-    return (name or re.sub(r'[<>:"/\\|?*]', "", game["name"])) + ".exe"
+    """The release folder's "<title>.exe": setup and the game window, which starts bin\\<id>.exe."""
+    return game["title"] + ".exe"
+
+
+def give_icon(args, game, disc):
+    """The game's own icon, which is game data and so not in the release, into
+    "<title>.exe". That runs this script: it is moved away, and the new one put there."""
+    launcher = os.path.join(args.root, launcher_name(game))
+    ico, new, old = (os.path.join(args.work, name) for name in ("title.ico", "with-icon.exe", "without-icon.exe"))
+    xbe_icon = os.path.join(args.game, "common", "tools", "xbe_icon.py")
+    if subprocess.run([sys.executable, "-I", xbe_icon, os.path.join(disc, "default.xbe"), ico]).returncode:
+        return
+    with open(os.path.join(args.game, "common", "src", "xr_launcher.manifest"), "rb") as f:
+        manifest = f.read()
+    with open(ico, "rb") as f:
+        icon = f.read()
+    group = icon[:6]                                    # as in the file, but an entry ends in an id, not a place
+    resources = [(24, 1, manifest)]                     # RT_MANIFEST
+    for i in range(struct.unpack_from("<H", icon, 4)[0]):
+        size, at = struct.unpack_from("<II", icon, 6 + 16 * i + 8)
+        resources.append((3, i + 1, icon[at:at + size]))            # RT_ICON
+        group += icon[6 + 16 * i:6 + 16 * i + 12] + struct.pack("<H", i + 1)
+    resources.append((14, 1, group))                    # RT_GROUP_ICON
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.BeginUpdateResourceW.restype = ctypes.c_void_p
+    kernel32.UpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint16,
+                                         ctypes.c_char_p, ctypes.c_uint32]
+    kernel32.EndUpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    try:
+        shutil.copyfile(launcher, new)
+        update = kernel32.BeginUpdateResourceW(new, True)       # True: without those it has
+        done = [kernel32.UpdateResourceW(update, kind, name, 0x409, data, len(data)) for kind, name, data in resources]
+        if not kernel32.EndUpdateResourceW(update, not all(done)) or not all(done):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if os.path.isfile(old):
+            os.remove(old)
+        os.rename(launcher, old)
+        try:
+            os.rename(new, launcher)
+        except OSError:
+            os.rename(old, launcher)
+            raise
+    except OSError as e:                                # it works as well without
+        print(f"    {launcher_name(game)} keeps setup's icon: {e}")
 
 
 def compile_game(args, game, logs):
@@ -337,8 +369,6 @@ def compile_game(args, game, logs):
         define("XBOXRECOMP_DIR", args.toolkit),
         define(f"{gid}_GEN_DIR", os.path.join(args.work, "gen")),
         define(f"{gid}_BIN_DIR", os.path.join(args.root, "bin")),
-        define("XR_LAUNCHER_NAME", os.path.splitext(launcher_name(game))[0]),
-        define("XR_LAUNCHER_FOR", game["id"]),
         define("XR_VULKAN_INCLUDE_DIR", os.path.join(source, "vulkan", "include")),
         define("XBOXRECOMP_IMGUI", os.path.join(source, "imgui")),
         define("XR_UPSCALE_NETWORK", os.path.join(source, "realesrgan", "upscale.bin")),
@@ -398,7 +428,6 @@ def main():
         os.remove(built)
     remove_old_sources(os.path.abspath(os.path.join(args.game, "..")))
     disc = get_disc(args, game, logs)
-    game.setdefault("title", xbe_title(os.path.join(disc, "default.xbe")))
     generate(args, game, disc, logs)
     compile_game(args, game, logs)
 
@@ -414,11 +443,11 @@ def main():
     old = os.path.join(args.root, gid + ".cmd")
     if os.path.isfile(old):
         os.remove(old)
-    launcher = launcher_name(game)
-    if not os.path.isfile(os.path.join(args.root, launcher)):
-        fail(f"the build finished without making {launcher}")
+    # A game launcher keeps track of the release's files: there it stays as it came.
+    if not os.environ.get("RECOMPLAUNCHER"):
+        give_icon(args, game, disc)
     shutil.copyfile(args.version, built)
-    print(f"\n{game['name']} is ready. Start it with {launcher} in this folder.\n"
+    print(f"\n{game['name']} is ready. Start it with {launcher_name(game)} in this folder.\n"
           "The build folder is no longer needed: you can delete it.")
 
 

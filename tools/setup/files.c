@@ -1,5 +1,5 @@
 /*
- * File helpers setup.exe and the game's launcher share (files.h): a sparse copy
+ * File helpers setup and the game window share (files.h): a sparse copy
  * of a folder, as the saves need, and a folder deleted.
  */
 #include "files.h"

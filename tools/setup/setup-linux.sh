@@ -1,11 +1,11 @@
 #!/bin/bash
-# Installs the game on Linux: runs setup.exe, in this folder, with the Proton
-# that Steam has (or umu-launcher's), then adds the finished game to Steam.
-# setup.exe itself never has to be in the Steam library.
+# Installs the game on Linux: runs its program, in this folder, as setup with the
+# Proton that Steam has (or umu-launcher's), then adds the finished game to Steam.
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 mkdir -p logs
 log=$PWD/logs/setup-linux.log
-marker=$PWD/logs/add-to-steam          # setup.exe writes the game's file name here
+marker=$PWD/logs/add-to-steam          # setup writes the game's file name here
+program=$PWD/$(sed -n 's/^ *"title": *"\(.*\)".*/\1/p' source/game/config/setup.json).exe
 exec > >(tee "$log") 2>&1
 
 # Started with a double click, there is no terminal to read.
@@ -107,20 +107,20 @@ if [ -n "$proton" ]; then
     if [ "$steam" = "$flatpak" ]; then
         # Proton's usual way starts its steam.exe first, which needs ~/.steam: such a
         # Steam has none. The first command only makes the prefix.
-        with_proton getcompatpath "$PWD" && { scale_with runinprefix; with_proton runinprefix "$PWD/setup.exe"; }
+        with_proton getcompatpath "$PWD" && { scale_with runinprefix; with_proton runinprefix "$program" --setup; }
     else
         scale_with waitforexitandrun
-        with_proton waitforexitandrun "$PWD/setup.exe"
+        with_proton waitforexitandrun "$program" --setup
     fi
 elif command -v umu-run > /dev/null; then
     echo "with umu-run"
-    WINEPREFIX=$prefix GAMEID=umu-default umu-run "$PWD/setup.exe"
+    WINEPREFIX=$prefix GAMEID=umu-default umu-run "$program" --setup
 else
     tell "Setup needs Proton. In Steam, find Proton under Library, Tools and install it, then start this again."
     exit 1
 fi
 code=$?
-echo "setup.exe ended, exit $code"
+echo "setup ended, exit $code"
 
 if [ -s "$marker" ]; then
     exe=$(cat "$marker")

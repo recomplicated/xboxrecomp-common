@@ -134,28 +134,33 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   tools, and run setup from a disc image there.
 - `tools/setup/build.py` repeats `tools/regen.sh`'s commands without Bash and
   Git: change both together.
-- `setup.exe` is compiled by `release.py` from the tagged `tools/setup/*.c`
-  with `tools.json`'s llvm-mingw (unpacked once in the game's `dist/cache`).
+- A release has one program, `<title>.exe`: setup until the game is built, then the
+  window the game is started from. RecompLauncher asks for one program, and the
+  build never makes another. `release.py` compiles it from the tagged
+  `tools/setup/*.c` and `src/xr_launcher.c` with `tools.json`'s llvm-mingw (unpacked
+  once in the game's `dist/cache`). `build.py` only gives it the game's icon, and
+  not under a game launcher, which keeps track of the release's files.
   The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
   translator) are compiled there too, from the tagged toolkit with cargo,
   with their libraries' licences beside them.
-  Look at `setup.exe`'s window in your own test runs by capturing it with
+  Look at its window in your own test runs by capturing it with
   `PrintWindow`, never a desktop screenshot. A window opened without focus
   can come out half drawn with `PW_RENDERFULLCONTENT` (flag 2) though it
   has painted; capture it with flag 0, which has it draw itself.
-- For RecompLauncher and Quiver, a game's `config/setup.json` has `title` (the
-  launcher's name, the XBE's title) and `title_id`, and `release.py settings`
-  writes `config/settings.txt` (`tag` refuses an old one). The zip then has
-  the launcher ready made, with setup's icon since the game's is game data, and a
-  `recomplauncher.json`. Check that against their schema
+- For RecompLauncher and Quiver, a game's `config/setup.json` has `title_id`, and
+  `release.py settings` writes `config/settings.txt` (`tag` refuses an old one). The
+  zip then has a `recomplauncher.json`. Check that against their schema
   (github.com/elripalda/RecompLauncher, `docs/recomplauncher.schema.json`)
   after a change to it.
-- Those launchers run `setup.exe --prepare --game=<disc>`: no window, `progress`
+- Those launchers run `<title>.exe --prepare --game=<disc>`: no window, `progress`
   lines on stdout, `Already built` at once when `bin/VERSION` equals `VERSION`.
   Under them (`RECOMPLAUNCHER=1`) nothing of ours looks for updates.
-- The zip stays `<release>-<version>.zip`: setups up to Burnout 3's 0.4 and Burnout
-  Revenge's 0.8 update only from that name. Later ones also take
-  `-windows-x64.zip`.
+- The zip is `<release>-<version>-windows-x64.zip`. A game with versions out that had
+  a `setup.exe` (up to Burnout 3's 0.4 and Burnout Revenge's 0.8) sets `setup_exe` in
+  `config/setup.json`: their updates take only `<release>-<version>.zip`, and only
+  with a `setup.exe` in it, so `release.py` makes that zip too. Both go in the release.
+  Burnout Revenge from 0.6 on also left a `setup-linux.sh` that starts `setup.exe`,
+  and an update does not replace it: settle that when it gets this.
 - Setup has to run under Proton too: no program of Windows' own in its steps
   (PowerShell, `curl.exe` and `tar.exe` are missing or stubs there).
 
