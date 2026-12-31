@@ -24,8 +24,8 @@ build needs (KEEP below), so setup downloads nothing. They come from ../deps, wh
 tools/build.py has them.
 
 A game whose config/setup.json has a "title_id" also gets a recomplauncher.json,
-for RecompLauncher and Quiver. That offers the settings in config/settings.txt,
-which tag checks against bin/<id>.exe, which it builds first.
+for RecompLauncher and Quiver. That offers the mods in config/mods.ini and the
+settings in config/settings.txt,
 
 With "setup_exe" there is a second zip, dist/<release>-0.1.zip: the same with that
 program as setup.exe too. The versions that had a setup.exe update from that name
@@ -51,6 +51,8 @@ import tempfile
 import time
 import urllib.request
 import zipfile
+
+import mods
 
 COMMON = "common"
 PROGRAMS = ("xbdisasm", "xbabi_analysis", "xbrecomp")       # of tools/recomp_rs
@@ -353,11 +355,32 @@ def launcher_settings(text, textures):
     return settings, new
 
 
-def launcher_file(about, repo, settings_text):
+def launcher_mods(text):
+    """config/mods.ini as rows of recomplauncher.json's "settings": each mod Off or On, then
+    its numbers, greyed out while it is off. They are [mods] in settings.ini (docs/mods.md)."""
+    rows = []
+    for mod in mods.parse(text):
+        key = f"mods/{mod['id']}"
+        tip = mod["text"] + (" Changes what is saved." if mod["saves"] else "") + f"\nCredit: {mod['credit']}"
+        rows.append({"id": f"mod_{mod['id']}", "label": mod["name"], "help": tip, "group": "Mods",
+                     "choices": [{"label": says, "set": {key: says.lower()}} for says in ("Off", "On")],
+                     "defaults": {key: "on" if mod["default"] else "off"}})
+        for v in mod["values"]:
+            number = f"{key}.{v['name']}"
+            step = 1 if v["whole"] else 0.5 if v["highest"] - v["lowest"] >= 4 else 0.1
+            rows.append({"id": f"mod_{mod['id']}_{v['name']}", "label": v["label"], "help": v["help"],
+                         "group": "Mods", "when": {key: "on"},
+                         "slider": {"key": number, "min": v["lowest"], "max": v["highest"], "step": step},
+                         "defaults": {number: f"{v['mod']:g}"}})
+    return rows
+
+
+def launcher_file(about, repo, settings_text, mods_text=""):
     """recomplauncher.json, format 1: how RecompLauncher and Quiver set the game up
     and start it (github.com/elripalda/RecompLauncher, docs/DEVELOPERS.md)."""
     textures = about.get("textures")
     settings, new = launcher_settings(settings_text, textures)
+    settings += launcher_mods(mods_text)
     # Off at first: it takes a while, and the game does not need it.
     options = [] if not textures else [{
         "id": "textures", "label": "Upscaled textures (experimental)",
@@ -536,7 +559,8 @@ def make_zip(release):
         if settings is None:
             fail("the game's tag has no config/settings.txt: run 'release.py settings'")
         files["recomplauncher.json"] = (json.dumps(
-            launcher_file(about, release.repos["game"][2], settings.decode()), indent=2, ensure_ascii=False)
+            launcher_file(about, release.repos["game"][2], settings.decode(),
+                          files.get("source/game/config/mods.ini", b"").decode()), indent=2, ensure_ascii=False)
             + "\n").encode()
     readme = files[setup + "README.txt"].decode()
     readme = readme.replace("{textures}", "" if "source/realesrgan/upscale.bin" not in files else (

@@ -192,6 +192,27 @@ def test_a_title_must_name_a_file(game):
         release.make_zip(r)
 
 
+MODS = ('[detail]\nname = Detail\ntext = More of it.\ncredit = Someone.\nkind = code\n'
+        'value = distance float 1 3 1 10 | Distance | From the next race.\n'
+        'value = small float 0 0.5 0 1 | Small | At once.\n'
+        'value = count int 1 2 1 9 | Count | At once.\n'
+        '[wide]\nname = Wide\ntext = Wider.\ncredit = Someone.\nkind = code\ndefault = on\nsaves = yes\n')
+
+
+def test_mods_are_settings():
+    m = release.launcher_file(ABOUT, 'o/pun', SETTINGS, MODS)
+    detail, distance, small, count, wide = [s for s in m['settings'] if s['group'] == 'Mods']
+    assert [c['set'] for c in detail['choices']] == [{'mods/detail': 'off'}, {'mods/detail': 'on'}]
+    assert detail['defaults'] == {'mods/detail': 'off'} and wide['defaults'] == {'mods/wide': 'on'}
+    assert 'saved' in wide['help'] and 'saved' not in detail['help']
+    assert distance['slider'] == {'key': 'mods/detail.distance', 'min': 1, 'max': 10, 'step': 0.5}
+    assert distance['defaults'] == {'mods/detail.distance': '3'} and distance['when'] == {'mods/detail': 'on'}
+    assert small['slider']['step'] == 0.1 and count['slider']['step'] == 1
+    ids = [s['id'] for s in m['settings']]
+    assert len(set(ids)) == len(ids)
+    assert 'Mods' not in {s['group'] for s in release.launcher_file(ABOUT, 'o/pun', SETTINGS)['settings']}
+
+
 def test_upscaled_textures_are_a_choice():
     m = release.launcher_file({**ABOUT, 'textures': {'mb': 2000, 'time': 'about 1 minute'}}, 'o/pun', SETTINGS)
     [option] = m['prepare']['options']

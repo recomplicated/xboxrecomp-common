@@ -160,6 +160,8 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
 - Those launchers run `<title>.exe --prepare --game=<disc>`: no window, `progress`
   lines on stdout, `Already built` at once when `bin/VERSION` equals `VERSION`.
   Under them (`RECOMPLAUNCHER=1`) nothing of ours looks for updates.
+- The mods of `config/mods.ini` are options there too, by themselves: Off or On, and a
+  slider for each `value`, written to `[mods]` of `settings.ini`.
 - `"textures"` in `config/setup.json` also gives them a tick, off at first
   (`prepare.options`): `--prepare --textures` makes the upscaled textures once the game
   is built. A failure there is told, but never fails the setup.
