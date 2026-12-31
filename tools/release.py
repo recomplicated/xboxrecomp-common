@@ -25,7 +25,8 @@ tools/build.py has them.
 
 A game whose config/setup.json has a "title_id" also gets a recomplauncher.json,
 for RecompLauncher and Quiver. That offers the mods in config/mods.ini and the
-settings in config/settings.txt,
+settings in config/settings.txt, which tag checks against bin/<id>.exe, which it
+builds first.
 
 With "setup_exe" there is a second zip, dist/<release>-0.1.zip: the same with that
 program as setup.exe too. The versions that had a setup.exe update from that name
