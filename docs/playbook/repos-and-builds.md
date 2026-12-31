@@ -138,10 +138,13 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   window the game is started from. RecompLauncher asks for one program, and the
   build never makes another. `release.py` compiles it from the tagged
   `tools/setup/*.c` and `src/xr_launcher.c` with `tools.json`'s llvm-mingw, from
-  `../deps` as `tools/build.py`. `build.py` only gives it the game's icon, and
-  not under a game launcher, which keeps track of the release's files. Until then,
-  and there for good, it has the game's `config/icon.ico`: our own drawing
-  (`config/icon.svg`, `tools/svg_icon.py`).
+  `../deps` as `tools/build.py`. Its icon is the game's
+  `config/icon.ico`, our own drawing (`config/icon.svg`, `tools/svg_icon.py`); the game's
+  own exe and Steam's entry on Linux have the same one.
+  Setup and the launcher are one window (`tools/setup/window.c`): the same size and the
+  same header, over `config/banner.svg` (960 x 90) if the game has one.
+  Keep its left half dark, behind the header's white text, and its letters as shapes:
+  a font is only there on the PC that has it.
   The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
   translator) are compiled there too, from the tagged toolkit with cargo,
   with their libraries' licences beside them.

@@ -15,12 +15,22 @@ from PIL import Image
 SIZES = (256, 128, 96, 64, 48, 40, 32, 24, 20, 16)
 
 
+def draw(text, width, height):
+    return Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_string=text, width=width, height=height))))
+
+
+def bitmap(text, width, height):
+    """config/banner.svg as release.py compiles it in: a .bmp's bytes."""
+    out = io.BytesIO()
+    draw(text, width, height).convert("RGB").save(out, "BMP")
+    return out.getvalue()
+
+
 def main():
     svg, ico = sys.argv[1:]
     with open(svg, encoding="utf-8") as f:
         text = f.read()
-    drawn = [Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_string=text, width=n, height=n)))).convert("RGBA")
-             for n in SIZES]
+    drawn = [draw(text, n, n).convert("RGBA") for n in SIZES]
     drawn[0].save(ico, sizes=[(n, n) for n in SIZES], append_images=drawn[1:])
 
 

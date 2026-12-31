@@ -39,6 +39,7 @@
 #include <wchar.h>
 
 #include "../tools/setup/files.h"
+#include "../tools/setup/window.h"
 #include "xr_ini.h"            /* the toolkit's: settings.ini's text, as the game reads it */
 
 #define WIDEN2(s) L##s
@@ -556,13 +557,13 @@ static BOOL replace_saves(HWND owner, const wchar_t *from, const wchar_t *why)
 
 /* ---- the window ---- */
 
-static HWND g_win, g_tabs, g_about, g_update, g_status, g_play, g_tip, g_defaults;
+static HWND g_win, g_tabs, g_update, g_status, g_play, g_tip, g_defaults;
 static HWND g_keyboard, g_keylist, g_switch[SWITCHES], g_saves_text, g_backups, g_restore;
 static HWND g_modlist, g_mod_text, g_mods_off, g_mods_defaults, g_controls_text;
 static int g_tab_page[PAGES], g_tab_count;   /* the page of each tab shown */
 static HWND g_tex_state, g_tex_bar, g_tex_make, g_tex_delete, g_tex_use;
 static BOOL g_mods_filling;                 /* the list's checks set from the file, not clicked */
-static HFONT g_font, g_big;
+static HFONT g_font;
 static UINT g_dpi = 96;
 static BOOL g_running = -1;
 static wchar_t g_newer[64];
@@ -576,7 +577,9 @@ static int S(int v) { return MulDiv(v, (int)g_dpi, 96); }
 static HWND control(const wchar_t *cls, const wchar_t *text, DWORD style, int page, int id, int x, int y,
                     int w, int h)
 {
-    HWND c = CreateWindowExW(0, cls, text, WS_CHILD | style, x, y, w, h, g_win, (HMENU)(INT_PTR)id,
+    /* A border as the theme draws one: WS_BORDER alone is a black line. */
+    HWND c = CreateWindowExW(style & WS_BORDER ? WS_EX_CLIENTEDGE : 0, cls, text,
+                             WS_CHILD | (style & ~(DWORD)WS_BORDER), x, y, w, h, g_win, (HMENU)(INT_PTR)id,
                              GetModuleHandleW(NULL), NULL);
 
     SendMessageW(c, WM_SETFONT, (WPARAM)g_font, FALSE);
@@ -1469,7 +1472,7 @@ static void about_text(void)
     else
         _snwprintf(text, 256, L"Version %ls", g_version);
     text[255] = 0;
-    SetWindowTextW(g_about, text);
+    header_text(g_win, HEADER_VERSION, text);
     ShowWindow(g_update, g_newer[0] ? SW_SHOW : SW_HIDE);
 }
 
@@ -1482,29 +1485,15 @@ static void create_controls(void)
                                                   L"Saves", L"Help" };
     LVCOLUMNW col = { LVCF_TEXT | LVCF_WIDTH };
 
-    HICON icon;
-    int X;
-
     GetClientRect(g_win, &c);
     W = c.right;
     H = c.bottom;
     M = S(16);
 
-    /* The game's title image (icon 1, a release's), beside the header's lines. */
-    icon = (HICON)LoadImageW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1), IMAGE_ICON, S(64), S(64), 0);
-    X = M;
-    if (icon) {
-        SendMessageW(control(L"STATIC", L"", SS_ICON | SS_REALSIZECONTROL, -1, 0, M, S(16), S(64),
-                             S(64)), STM_SETICON, (WPARAM)icon, 0);
-        X = M + S(64) + S(14);
-    }
-    SendMessageW(control(L"STATIC", g_name, SS_NOPREFIX, -1, 0, X, S(12), W - M - X, S(30)),
-                 WM_SETFONT, (WPARAM)g_big, FALSE);
-    g_about = control(L"STATIC", L"", SS_NOPREFIX, -1, 0, X, S(48), W - M - X - S(130), S(20));
-    g_update = control(L"BUTTON", L"Update\u2026", WS_TABSTOP | BS_PUSHBUTTON, -1, ID_UPDATE,
-                       W - M - S(120), S(43), S(120), S(28));
-    control(L"STATIC", L"In game, press Esc or Back + Start to open the settings menu.",
-            SS_NOPREFIX, -1, 0, X, S(76), W - M - X, S(20));
+    g_update = control(L"BUTTON", L"Update\u2026", WS_TABSTOP | BS_PUSHBUTTON, -1, ID_UPDATE, 0, 0, 0, 0);
+    header_button(g_update);
+    header_text(g_win, HEADER_NAME, g_name);
+    header_text(g_win, HEADER_HINT, L"In game, press Esc or Back + Start to open the settings menu.");
 
     g_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, -1, ID_TABS, S(10), S(98),
                      W - S(20), H - S(98) - S(54));
@@ -1690,6 +1679,8 @@ static void create_controls(void)
 
 static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
 {
+    if (header_message(h, message, w))
+        return 0;
     switch (message) {
     case WM_COMMAND: {
         int id = LOWORD(w), code = HIWORD(w);
@@ -1918,27 +1909,12 @@ static BOOL setup_asked(const wchar_t *rest)
     return name && !_wcsicmp(name + 1, L"setup.exe");
 }
 
-/* In SteamOS's gaming mode, whose compositor enlarges a window to the screen: a small
- * one is blurred. */
-static BOOL gaming_mode(void)
-{
-    wchar_t desktop[64] = L"";
-
-    GetEnvironmentVariableW(L"XDG_CURRENT_DESKTOP", desktop, 64);
-    return GetEnvironmentVariableW(L"GAMESCOPE_WAYLAND_DISPLAY", NULL, 0) || !_wcsicmp(desktop, L"gamescope");
-}
-
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show)
 {
-    WNDCLASSEXW wc = { sizeof wc };
-    NONCLIENTMETRICSW m = { sizeof m };
     INITCOMMONCONTROLSEX icc = { sizeof icc, ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES
                                                 | ICC_PROGRESS_CLASS };
     wchar_t *rest, title[300];
-    RECT r;
     MSG msg;
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    BOOL whole;
     DWORD n = GetModuleFileNameW(NULL, g_root, MAX_PATH);
 
     (void)previous;
@@ -1970,39 +1946,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     describe();
     textures_version();
 
-    wc.lpfnWndProc = window;
-    wc.hInstance = instance;
-    wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
-    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
-    wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
-    wc.lpszClassName = L"xboxrecomp launcher";
-    RegisterClassExW(&wc);
-    g_dpi = GetDpiForSystem();
-    whole = gaming_mode();
-    if (whole) {                        /* as large as the screen, so that it is sharp */
-        int by_w = MulDiv(96, GetSystemMetrics(SM_CXSCREEN), 960);
-        int by_h = MulDiv(96, GetSystemMetrics(SM_CYSCREEN), 540);
-
-        g_dpi = (UINT)(by_w < by_h ? by_w : by_h);
-        style = WS_POPUP | WS_SYSMENU;
-    }
-    SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof m, &m, 0, g_dpi);
-    if (whole)                          /* message boxes take their size from this font */
-        SystemParametersInfoW(SPI_SETNONCLIENTMETRICS, sizeof m, &m, 0);
-    g_font = CreateFontIndirectW(&m.lfMessageFont);
-    m.lfMessageFont.lfHeight = m.lfMessageFont.lfHeight * 3 / 2;
-    m.lfMessageFont.lfWeight = FW_SEMIBOLD;
-    g_big = CreateFontIndirectW(&m.lfMessageFont);
-
-    r.left = r.top = 0;
-    r.right = S(960);                   /* 16:9 */
-    r.bottom = S(540);
-    AdjustWindowRectExForDpi(&r, style, FALSE, WS_EX_CONTROLPARENT, g_dpi);
     _snwprintf(title, 300, L"%ls %ls", g_name, g_version);
     title[299] = 0;
-    g_win = CreateWindowExW(WS_EX_CONTROLPARENT, wc.lpszClassName, title, style,
-                            whole ? (GetSystemMetrics(SM_CXSCREEN) - r.right) / 2 : CW_USEDEFAULT,
-                            whole ? (GetSystemMetrics(SM_CYSCREEN) - r.bottom) / 2 : CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, instance, NULL);
+    g_win = window_open(instance, window, L"xboxrecomp launcher", title, &g_dpi, &g_font);
     if (!g_win)
         return 1;
     create_controls();

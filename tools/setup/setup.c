@@ -26,6 +26,7 @@
  * "<title>.exe" and starts that (hand_over).
  */
 #include "setup.h"
+#include "window.h"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
@@ -39,7 +40,7 @@
 
 enum {
     ID_DISC = 100, ID_BROWSE, ID_SHORTCUT, ID_OUTPUT, ID_PLAY, ID_LABEL, ID_HINT, ID_STATUS,
-    ID_ABOUT, ID_UPDATE
+    ID_UPDATE
 };
 #define ID_INSTALL IDOK         /* Enter */
 #define ID_CLOSE IDCANCEL       /* Esc */
@@ -49,7 +50,7 @@ wchar_t g_root[MAX_PATH];
 wchar_t g_version[64];
 wchar_t g_release_name[64];
 wchar_t g_repo[256];
-static HWND g_about, g_update, g_label, g_disc, g_browse, g_hint, g_shortcut, g_output, g_status;
+static HWND g_update, g_label, g_disc, g_browse, g_hint, g_shortcut, g_output, g_status;
 static HWND g_install, g_play, g_close;
 static HFONT g_font, g_mono;
 static UINT g_dpi = 96;
@@ -168,18 +169,8 @@ static void json_text(const char *json, const char *key, wchar_t *out, int n)
 
 static void make_fonts(void)
 {
-    NONCLIENTMETRICSW m = { sizeof m };
     LOGFONTW mono = { 0 };
 
-    if (g_font)
-        DeleteObject(g_font);
-    if (g_mono)
-        DeleteObject(g_mono);
-    if (!SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof m, &m, 0, g_dpi)) {
-        m.lfMessageFont.lfHeight = -MulDiv(9, g_dpi, 72);
-        wcscpy(m.lfMessageFont.lfFaceName, L"Segoe UI");
-    }
-    g_font = CreateFontIndirectW(&m.lfMessageFont);
     mono.lfHeight = -MulDiv(9, g_dpi, 72);
     mono.lfQuality = CLEARTYPE_QUALITY;
     wcscpy(mono.lfFaceName, L"Consolas");
@@ -194,30 +185,24 @@ static BOOL CALLBACK set_font(HWND child, LPARAM font)
 
 static void layout(void)
 {
-    RECT r;
-    int m = scale(12), row = scale(25), button = scale(96), gap = scale(8), w, y, bottom;
+    const int m = scale(16), row = scale(26), button = scale(110), gap = scale(10);
+    const int right = scale(WINDOW_W) - m, w = right - m, bottom = scale(WINDOW_H - 42);
+    int y = scale(HEADER_H + 14);
 
-    GetClientRect(g_win, &r);
-    w = r.right - 2 * m;
-    y = m;
-    MoveWindow(g_about, m, y, w - scale(150) - gap, row, TRUE);
-    MoveWindow(g_update, r.right - m - scale(150), y, scale(150), row, TRUE);
-    y += row + scale(10);
+    header_button(g_update);
     MoveWindow(g_label, m, y, w, scale(18), TRUE);
     y += scale(22);
     MoveWindow(g_disc, m, y, w - button - gap, row, TRUE);
-    MoveWindow(g_browse, r.right - m - button, y, button, row, TRUE);
-    y += row + scale(4);
-    MoveWindow(g_hint, m, y, w, scale(18), TRUE);
-    y += scale(24);
-    MoveWindow(g_shortcut, m, y, w, scale(20), TRUE);
-    y += scale(28);
-    bottom = r.bottom - m - row;
-    MoveWindow(g_output, m, y, w, bottom - gap - y, TRUE);
-    MoveWindow(g_status, m, bottom, w - 2 * (button + gap), row, TRUE);
-    MoveWindow(g_install, r.right - m - 2 * button - gap, bottom, button, row, TRUE);
-    MoveWindow(g_play, r.right - m - 2 * button - gap, bottom, button, row, TRUE);
-    MoveWindow(g_close, r.right - m - button, bottom, button, row, TRUE);
+    MoveWindow(g_browse, right - button, y, button, row, TRUE);
+    y += row + scale(6);
+    MoveWindow(g_hint, m, y, w / 2, scale(20), TRUE);
+    MoveWindow(g_shortcut, m, y + scale(24), w, scale(20), TRUE);
+    y += scale(54);
+    MoveWindow(g_output, m, y, w, bottom - scale(12) - y, TRUE);
+    MoveWindow(g_status, m, bottom, w - 2 * (button + gap), scale(30), TRUE);
+    MoveWindow(g_install, right - 2 * button - gap, bottom, button, scale(30), TRUE);
+    MoveWindow(g_play, right - 2 * button - gap, bottom, button, scale(30), TRUE);
+    MoveWindow(g_close, right - button, bottom, button, scale(30), TRUE);
 }
 
 /* Appends text at the end of the output box. */
@@ -497,12 +482,9 @@ static void checked(enum checked result)
     wchar_t text[300];
 
     if (result == CHECK_NEWER) {
-        _snwprintf(text, 300, L"Version %ls. Version %ls is out.", g_version, g_latest.version);
+        _snwprintf(text, 300, L"Version %ls is available.", g_latest.version);
         text[299] = 0;
-        SetWindowTextW(g_about, text);
-        _snwprintf(text, 300, L"Update to %ls", g_latest.version);
-        text[299] = 0;
-        SetWindowTextW(g_update, text);
+        header_text(g_win, HEADER_VERSION, text);
         ShowWindow(g_update, SW_SHOW);
         EnableWindow(g_update, !g_running && !g_ready);
         if (!g_running && !g_ready && g_latest.notes) {
@@ -515,10 +497,10 @@ static void checked(enum checked result)
         }
         return;
     }
-    _snwprintf(text, 300, result == CHECK_LATEST ? L"Version %ls, the latest."
-                                                 : L"Version %ls. Could not check for a newer one.", g_version);
+    _snwprintf(text, 300, result == CHECK_LATEST ? L"Version %ls"
+                                                 : L"Version %ls. Could not check for updates.", g_version);
     text[299] = 0;
-    SetWindowTextW(g_about, text);
+    header_text(g_win, HEADER_VERSION, text);
 }
 
 static void play(void)
@@ -541,13 +523,12 @@ static HWND control(const wchar_t *cls, const wchar_t *text, DWORD style, DWORD 
 
 static void create_controls(void)
 {
-    wchar_t xbe[MAX_PATH], intro[1024];
+    wchar_t xbe[MAX_PATH];
     BOOL unpacked;
 
     _snwprintf(xbe, MAX_PATH, L"%lsgame-data\\default.xbe", g_root);
     xbe[MAX_PATH - 1] = 0;
     unpacked = exists(xbe);
-    g_about = control(L"STATIC", L"", SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, ID_ABOUT);
     g_update = control(L"BUTTON", L"Update", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_UPDATE);
     ShowWindow(g_update, SW_HIDE);
     g_label = control(L"STATIC", unpacked
@@ -569,35 +550,21 @@ static void create_controls(void)
     g_play = control(L"BUTTON", from_linux_script() ? L"Finish" : L"Continue", WS_TABSTOP | BS_DEFPUSHBUTTON, 0, ID_PLAY);
     ShowWindow(g_play, SW_HIDE);
     g_close = control(L"BUTTON", L"Close", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_CLOSE);
-    _snwprintf(intro, 1024,
-               L"Setup builds %ls %ls on this PC from your own disc, in this folder. It takes several "
-               L"minutes. Nothing is installed outside this "
-               L"folder, and your saves stay in its saves folder. Updates keep them, and back them up "
-               L"to saves-backup first.\r\n",
-               g_name, g_version);
-    intro[1023] = 0;
-    SetWindowTextW(g_output, intro);
+    SetWindowTextW(g_output, L"This takes several minutes. Nothing is installed outside this folder.\r\n\r\n"
+                             L"Your saves stay in its saves folder. Updates keep them, and back them up to "
+                             L"saves-backup first.\r\n");
+    header_text(g_win, HEADER_NAME, g_name);
+    header_text(g_win, HEADER_HINT, L"Setup builds the game on this PC from your own disc.");
 }
 
 static LRESULT CALLBACK window(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
+    if (header_message(w, msg, wp))
+        return 0;
     switch (msg) {
-    case WM_SIZE:
-        layout();
-        return 0;
-    case WM_GETMINMAXINFO:
-        ((MINMAXINFO *)lp)->ptMinTrackSize.x = scale(520);
-        ((MINMAXINFO *)lp)->ptMinTrackSize.y = scale(420);
-        return 0;
-    case WM_DPICHANGED: {
-        RECT *r = (RECT *)lp;
-        g_dpi = HIWORD(wp);
-        make_fonts();
-        EnumChildWindows(w, set_font, (LPARAM)g_font);
-        SetWindowPos(w, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
-        return 0;
-    }
     case WM_CTLCOLORSTATIC:
+        if ((HWND)lp == g_output)
+            break;
         SetBkColor((HDC)wp, GetSysColor(COLOR_WINDOW));
         return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
     case WM_DROPFILES: {
@@ -811,18 +778,12 @@ static void remove_old_setup(void)
 
 int setup_main(HINSTANCE instance, int show)
 {
-    WNDCLASSEXW wc = { sizeof wc };
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit = { 0 };
     wchar_t path[MAX_PATH + 32], self[MAX_PATH], title[400], **argv;
     char *text;
     int argc;
-    RECT r;
     MSG msg;
-    HMONITOR monitor;
-    MONITORINFO mi = { sizeof mi };
 
-    /* The program's manifest has the game window's, which never changes its size. */
-    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (!GetModuleFileNameW(NULL, g_root, MAX_PATH) || !wcsrchr(g_root, L'\\'))
         return 1;
     wcscpy(self, g_root);
@@ -902,35 +863,14 @@ int setup_main(HINSTANCE instance, int show)
     }
     LocalFree(argv);
 
-    wc.lpfnWndProc = window;
-    wc.hInstance = instance;
-    wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
-    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
-    wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
-    wc.lpszClassName = L"xboxrecomp setup";
-    RegisterClassExW(&wc);
-    _snwprintf(title, 400, L"%ls %ls setup", g_name, g_version);
+    _snwprintf(title, 400, L"%ls %ls - Setup", g_name, g_version);
     title[399] = 0;
-    g_win = CreateWindowExW(WS_EX_CONTROLPARENT, wc.lpszClassName, title, WS_OVERLAPPEDWINDOW,
-                            CW_USEDEFAULT, CW_USEDEFAULT, 640, 480, NULL, NULL, instance, NULL);
+    g_win = window_open(instance, window, L"xboxrecomp setup", title, &g_dpi, &g_font);
     if (!g_win)
         return 1;
-    g_dpi = GetDpiForWindow(g_win);
     make_fonts();
     create_controls();
     EnumChildWindows(g_win, set_font, (LPARAM)g_font);
-
-    /* 720 x 540 at 100 %, centred on its screen. */
-    r.left = r.top = 0;
-    r.right = scale(720);
-    r.bottom = scale(540);
-    AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_CONTROLPARENT, g_dpi);
-    monitor = MonitorFromWindow(g_win, MONITOR_DEFAULTTONEAREST);
-    GetMonitorInfoW(monitor, &mi);
-    SetWindowPos(g_win, NULL,
-                 mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - (r.right - r.left)) / 2,
-                 mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - (r.bottom - r.top)) / 2,
-                 r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
     layout();
 
     argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -942,13 +882,10 @@ int setup_main(HINSTANCE instance, int show)
         SetWindowTextW(g_disc, argv[1]);
     }
     LocalFree(argv);
-    if (from_launcher()) {
-        _snwprintf(title, 400, L"Version %ls.", g_version);
-        SetWindowTextW(g_about, title);
-    } else {
-        SetWindowTextW(g_about, L"Checking for a newer version\u2026");
+    _snwprintf(title, 400, from_launcher() ? L"Version %ls" : L"Version %ls. Checking for updates\u2026", g_version);
+    header_text(g_win, HEADER_VERSION, title);
+    if (!from_launcher())
         CloseHandle(CreateThread(NULL, 0, check_thread, NULL, 0, NULL));
-    }
 
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         if (!IsDialogMessageW(g_win, &msg)) {
