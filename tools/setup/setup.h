@@ -56,8 +56,6 @@ int compare_versions(const wchar_t *a, const wchar_t *b);
 /* A URL into a file, the progress shown; FALSE with the last error set, to the
  * HTTP status if that was not 200. */
 BOOL download(const wchar_t *url, const wchar_t *to);
-/* Where a download is among setup's steps (steps.c). */
-void download_progress(DWORD done, DWORD total);
 BOOL sha256_matches(const wchar_t *file, const char *hex);
 /* A zip into a folder; FALSE if any of it is damaged or could not be written. */
 BOOL unzip(const wchar_t *zip, const wchar_t *to);

@@ -48,13 +48,14 @@ workspace/
 `tools/release.py` makes a game's release zip from tags in the game, this
 repository and the toolkit (`tag`, `build`, then `publish`, which asks
 first). In it, `<title>.exe`, built by `release.py`, is the one program
-players start. Until the game is built it is setup (`tools/setup/setup.c`), a window that shows what its steps print, and updates the folder to the
-game's latest GitHub release (`update.c`: the zip checked against GitHub's
+players start. Until the game is built it is setup (`tools/setup/setup.c`), a
+window that shows what its steps print, and updates the folder to the game's latest GitHub release (`update.c`: the zip checked against GitHub's
 SHA-256, the saves backed up first; `SETUP_LATEST_URL` points it at a test
 server). The steps (`steps.c`) build the game on a PC with no developer tools,
-under Proton too, where `setup-linux.sh` starts it and adds the game to Steam: they download a portable compiler, CMake and Ninja
-(`tools/setup/tools.json`) into `build/`, with no program of Windows' own, and
-`tools/setup/build.py` checks the disc, unpacks it to `game-data/`, and
+under Proton too, where `setup-linux.sh` starts it and adds the game to Steam.
+They need no internet and no program of Windows' own: the compiler, CMake and Ninja
+(`tools/setup/tools.json`) are in the zip, trimmed to what a build needs (`KEEP`
+in `release.py`). `tools/setup/build.py` checks the disc, unpacks it to `game-data/`, and
 generates and compiles the code. A game needs a `config/setup.json` (its
 fields are in `build.py`), `<ID>_GEN_DIR` and `<ID>_BIN_DIR` in its CMake
 project, and `<ID>_SAVE_DIR` and `xr_installed()` in its `main.c`.

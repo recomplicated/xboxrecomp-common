@@ -1,8 +1,8 @@
 /*
- * Setup's work, on a thread of its own: checks the PC and the folder,
- * downloads the portable build tools (tools.json) into build\tools, and runs
- * build.py with the Python among them. It needs no program of Windows' own:
- * Proton (Wine) has no PowerShell, curl or tar.
+ * Setup's work, on a thread of its own: checks the PC and the folder, and runs
+ * build.py with the Python among the build tools in source\tools (tools/release.py
+ * puts them there). It needs no program of Windows' own: Proton (Wine) has no
+ * PowerShell, curl or tar.
  *
  * Everything shown also goes to logs\setup.log, after what earlier runs left
  * there, without the user's folder name. build.py writes its own part.
@@ -240,8 +240,8 @@ static BOOL place_ok(void)
     return TRUE;
 }
 
-/* disk_gb is on NTFS. Setup writes about 20,000 files, mostly the tools, and
- * each takes a whole cluster: 256 KB on a large exFAT drive. */
+/* disk_gb is on NTFS. Setup writes up to 5,000 files, and each takes a whole
+ * cluster: 256 KB on a large exFAT drive. */
 static BOOL room_ok(const char *about)
 {
     DWORD sectors = 0, bytes = 0, unused, cluster;
@@ -253,118 +253,10 @@ static BOOL room_ok(const char *about)
     GetDiskFreeSpaceW(g_root, &sectors, &bytes, &unused, &unused);
     cluster = sectors * bytes;
     if (cluster > 4096)
-        need += 20000.0 * (cluster - 4096) / (1 << 30);
+        need += 5000.0 * (cluster - 4096) / (1 << 30);
     if (have < need)
         return stop(L"this needs about %.0f GB free on drive %.2ls, which has %.1f GB.", need + 0.49, g_root, have);
     return TRUE;
-}
-
-/* ---- the tools ---- */
-
-/* The one folder at the top of `folder`, if there is nothing beside it. */
-static BOOL single_folder(const wchar_t *folder, wchar_t *top)
-{
-    wchar_t pattern[MAX_PATH];
-    WIN32_FIND_DATAW f;
-    int files = 0;
-    BOOL is_folder = FALSE;
-    HANDLE h;
-
-    path(pattern, L"%ls\\*", folder);
-    if ((h = FindFirstFileW(pattern, &f)) == INVALID_HANDLE_VALUE)
-        return FALSE;
-    do {
-        if (!wcscmp(f.cFileName, L".") || !wcscmp(f.cFileName, L".."))
-            continue;
-        files++;
-        is_folder = (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        path(top, L"%ls\\%ls", folder, f.cFileName);
-    } while (FindNextFileW(h, &f));
-    FindClose(h);
-    return files == 1 && is_folder;
-}
-
-/* With --prepare: the tools are the steps from 0.02 to 0.29, each an equal part of that. */
-static const wchar_t *g_tool = L"";
-static double g_tool_at = 0.02;
-#define TOOL_PART 0.09
-
-void download_progress(DWORD done, DWORD total)
-{
-    progress(g_tool_at + TOOL_PART * 0.7 * done / total, L"Downloading %ls, %lu of %lu MB", g_tool, done >> 20, total >> 20);
-}
-
-/* build\tools\<name>, from its zip without the zip's single top folder. It
- * appears only once complete, so an interrupted run starts that tool again. */
-static BOOL get_tool(const wchar_t *name, const wchar_t *file, const wchar_t *url, const char *sha256, const char *about)
-{
-    wchar_t to[MAX_PATH], zip[MAX_PATH], part[MAX_PATH], top[MAX_PATH], expected[64];
-    char key[64];
-    int tries;
-
-    path(to, L"%lsbuild\\tools\\%ls", g_root, name);
-    if (exists(to))
-        return TRUE;
-    path(zip, L"%lsbuild\\downloads\\%ls", g_root, file);
-    if (!exists(zip)) {
-        path(part, L"%ls.part", zip);
-        report(L"==> downloading %ls\n", name);
-        for (tries = 1; !download(url, part); tries++) {
-            DWORD error = GetLastError();
-
-            note(L"    try %d: error %lu\n", tries, error);
-            if (tries == 4)
-                return stop(L"could not download %ls (error %lu).\nDownload %ls in your browser, save it in "
-                            L"%lsbuild\\downloads as %ls, then run setup again.", name, error, url, g_root, file);
-            Sleep(1000u << (tries - 1));
-        }
-        if (!MoveFileExW(part, zip, MOVEFILE_REPLACE_EXISTING))
-            return stop(L"could not rename %ls (error %lu)", part, GetLastError());
-    }
-    if (!sha256_matches(zip, sha256)) {
-        DeleteFileW(zip);
-        return stop(L"%ls is not the expected file (wrong SHA-256). Run setup again to download it afresh.", file);
-    }
-    WideCharToMultiByte(CP_UTF8, 0, name, -1, key, sizeof key, NULL, NULL);
-    if (json_wide(about, key, expected, 64, NULL))
-        report(L"==> unpacking %ls (about %ls)\n", name, expected);
-    else
-        report(L"==> unpacking %ls\n", name);
-    progress(g_tool_at + TOOL_PART * 0.7, L"Unpacking %ls", name);
-    path(part, L"%ls.part", to);
-    if (!delete_tree(part) || !unzip(zip, part))
-        return stop(L"could not unpack %ls (error %lu)", file, GetLastError());
-    if (!MoveFileExW(single_folder(part, top) ? top : part, to, 0))
-        return stop(L"could not rename %ls (error %lu)", part, GetLastError());
-    delete_tree(part);
-    DeleteFileW(zip);
-    return TRUE;
-}
-
-static BOOL get_tools(const char *about)
-{
-    wchar_t file[MAX_PATH], name[64], zip[128], url[1024];
-    char *tools, *sha256;
-    const char *at;
-    BOOL ok = TRUE;
-
-    path(file, L"%lssource\\game\\common\\tools\\setup\\tools.json", g_root);
-    if (!(tools = read_file(file)))
-        return stop(L"cannot read %ls", file);
-    for (at = tools; ok && json_wide(at, "name", name, 64, &at);) {
-        ok = json_wide(at, "file", zip, 128, &at) && json_wide(at, "url", url, 1024, &at)
-             && (sha256 = json_string(at, "sha256", &at));
-        if (!ok) {
-            stop(L"%ls is damaged", file);
-            break;
-        }
-        g_tool = name;
-        ok = get_tool(name, zip, url, sha256, about);
-        g_tool_at += TOOL_PART;
-        free(sha256);
-    }
-    free(tools);
-    return ok;
 }
 
 /* ---- build.py ---- */
@@ -448,7 +340,7 @@ static DWORD build(const wchar_t *disc)
     wchar_t python[MAX_PATH], root[MAX_PATH], share[32] = L"";
     size_t end;
 
-    path(python, L"%lsbuild\\tools\\llvm-mingw\\python\\bin\\python3.exe", g_root);
+    path(python, L"%lssource\\tools\\llvm-mingw\\python\\bin\\python3.exe", g_root);
     path(root, L"%ls", g_root);
     if ((end = wcslen(root)) > 3)
         root[end - 1] = 0;
@@ -466,7 +358,7 @@ static DWORD build(const wchar_t *disc)
     return run(python, line, g_root, show);
 }
 
-/* Whether a file is an Xbox disc image, before anything is downloaded for it:
+/* Whether a file is an Xbox disc image, before anything is done with it:
  * the places the toolkit's tools/xiso/xdvdfs.py looks for the disc's mark. */
 static BOOL disc_image(const wchar_t *file)
 {
@@ -523,14 +415,14 @@ static BOOL prepare(const wchar_t *disc)
     ok = exists(file) || room_ok(about);
     if (ok) {
         if (json_wide(about, "pc", pc, 256, NULL) && json_wide(about, "total", total, 64, NULL))
-            report(L"This takes about %ls on a %ls, plus the downloads. The times below are from that PC.\n", total, pc);
+            report(L"This takes about %ls on a %ls. The times below are from that PC.\n", total, pc);
         path(file, L"%lsbuild", g_root);
         CreateDirectoryW(file, NULL);
-        path(file, L"%lsbuild\\downloads", g_root);
-        CreateDirectoryW(file, NULL);
+        /* Where versions before the tools were in source\tools kept them: over 1 GB. */
         path(file, L"%lsbuild\\tools", g_root);
-        CreateDirectoryW(file, NULL);
-        ok = get_tools(about);
+        delete_tree(file);
+        path(file, L"%lsbuild\\downloads", g_root);
+        delete_tree(file);
     }
     free(about);
     return ok;

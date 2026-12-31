@@ -10,7 +10,6 @@ You need
     an AMD RX 400 or newer. Older Intel built-in graphics do not work
   - an image (.iso) of your own disc, or its unpacked folder
   - an SSD with about 5 GB free
-  - an internet connection: setup downloads about 240 MB of build tools
 
 Install
   1. Unpack this zip to a folder of its own.
@@ -54,9 +53,10 @@ Folders
                  saves from another install, on its Saves tab
   saves-backup\  copies of saves\ from before each update, copy or restore
   logs\          what setup and the last run of the game printed
-  build\         tools and intermediate files: safe to delete once the game runs
-  source\        all the code, the licences included, and in xbtools\
-                 the programs that turn the game's code into C, ready built
+  build\         intermediate files: safe to delete once the game runs
+  source\        all the code, the licences included, and the programs that
+                 build it: a compiler, CMake and Ninja in tools\, and in
+                 xbtools\ those that turn the game's code into C
 
 If setup fails
   Send logs\setup.log with your report. It has everything setup printed and

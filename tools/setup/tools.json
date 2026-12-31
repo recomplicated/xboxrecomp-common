@@ -1,5 +1,5 @@
 {
-    "_": "The build tools setup downloads, each checked against its SHA-256. The compiler's zip has the Python that runs setup's own steps; tools/release.py also builds setup.exe with it.",
+    "_": "The build tools, each checked against its SHA-256: tools/build.py builds with them, and tools/release.py puts what a game needs of them in the release. The compiler's zip has the Python that runs setup's own steps.",
     "tools": [
         {"name": "llvm-mingw", "file": "llvm-mingw-20260922-ucrt-x86_64.zip",
          "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20260922/llvm-mingw-20260922-ucrt-x86_64.zip",

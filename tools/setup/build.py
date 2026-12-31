@@ -1,4 +1,4 @@
-"""Builds a released game from its disc with the portable tools setup fetched.
+"""Builds a released game from its disc with the portable tools in source/tools.
 
     build.py --root <release folder> --game <its source/game>
              --work <root>/build [--disc <image or unpacked folder>]
@@ -27,7 +27,7 @@ The game repository describes itself in config/setup.json:
                 launcher says of them: "mb" (millions of bytes) on the disk, "time" to make them, in
                 that order
     reference   rough times on one PC, so a player knows what to expect: the
-                PC, the total without the downloads, and the longer steps (by
+                PC, the total, and the longer steps (by
                 a tool's name or a log's). Round them up.
 
 The generate step runs the same commands as tools/regen.sh, which needs Bash
@@ -83,9 +83,9 @@ def sha256(path):
 
 reference = {}      # config/setup.json's rough times, by the step's log name
 show_progress = 0.0
-# Where each step starts, for --progress; setup's downloads come before.
-STARTS = {"disc": 0.30, "unpack": 0.31, "xbe_parser": 0.42, "disasm": 0.43, "func_id": 0.46,
-          "abi_analysis": 0.49, "recomp": 0.50, "effects": 0.55, "configure": 0.56, "compile": 0.58}
+# Where each step starts, for --progress.
+STARTS = {"disc": 0.01, "unpack": 0.02, "xbe_parser": 0.18, "disasm": 0.19, "func_id": 0.23,
+          "abi_analysis": 0.27, "recomp": 0.29, "effects": 0.36, "configure": 0.37, "compile": 0.40}
 
 
 def progress(done, text):
@@ -339,10 +339,10 @@ def give_icon(args, game, disc):
 
 
 def compile_game(args, game, logs):
-    tools = os.path.join(args.work, "tools")
-    llvm = os.path.join(tools, "llvm-mingw", "bin")
     build = os.path.join(args.work, "cmake")
-    source = os.path.join(args.game, "..")
+    source = os.path.abspath(os.path.join(args.game, ".."))
+    tools = os.path.join(source, "tools")
+    llvm = os.path.join(tools, "llvm-mingw", "bin")
     gid = game["id"].upper()
 
     # Another version starts afresh: a zip's files keep their old dates, which

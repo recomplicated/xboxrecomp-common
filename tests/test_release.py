@@ -49,6 +49,7 @@ def game(tmp_path, monkeypatch):
     # The compiler is a 170 MB download: the tagged setup.c stands for the exe.
     monkeypatch.setattr(release, 'build_program', lambda files, about, cache: b'exe of ' + files['source/game/common/tools/setup/setup.c'])
     monkeypatch.setattr(release, 'build_programs', lambda files: {})        # needs cargo and the toolkit
+    monkeypatch.setattr(release, 'build_tools', lambda tools_json, cache: {})
     return game
 
 
@@ -101,6 +102,28 @@ def test_build_refuses_missing_and_mismatched_tags(game):
     git(game / 'common', 'tag', '-f', 'pun-v0.1')
     with pytest.raises(SystemExit, match="game's tag needs"):
         release.make_zip(r)
+
+
+def test_the_tools_are_trimmed(tmp_path):
+    tools = json.dumps({'tools': [{'name': 'llvm-mingw', 'sha256': 'a' * 64}, {'name': 'ninja', 'sha256': 'b' * 64}]})
+    for name in ('llvm-mingw-aaaaaaaaaaaa/bin/clang-23.exe', 'llvm-mingw-aaaaaaaaaaaa/bin/clang-tidy.exe',
+                 'llvm-mingw-aaaaaaaaaaaa/bin/mingw32-common.cfg',
+                 'llvm-mingw-aaaaaaaaaaaa/include/sys/types.h', 'llvm-mingw-aaaaaaaaaaaa/include/unknwn.idl',
+                 'llvm-mingw-aaaaaaaaaaaa/lib/clang/23/include/immintrin.h',
+                 'llvm-mingw-aaaaaaaaaaaa/lib/clang/23/include/arm_neon.h',
+                 'llvm-mingw-aaaaaaaaaaaa/aarch64-w64-mingw32/lib/libm.a',
+                 'llvm-mingw-aaaaaaaaaaaa/x86_64-w64-mingw32/lib/libm.a',
+                 'llvm-mingw-aaaaaaaaaaaa/python/lib/python3.14/json/decoder.py',
+                 'llvm-mingw-aaaaaaaaaaaa/python/lib/python3.14/test/a.py',
+                 'llvm-mingw-aaaaaaaaaaaa/python/lib/python3.14/__pycache__/os.pyc', 'ninja-bbbbbbbbbbbb/ninja.exe'):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(name)
+    files = release.build_tools(tools, str(tmp_path))
+    llvm = 'source/tools/llvm-mingw/'
+    assert set(files) == {
+        llvm + 'bin/clang-23.exe', llvm + 'bin/mingw32-common.cfg', llvm + 'include/sys/types.h', llvm + 'lib/clang/23/include/immintrin.h',
+        llvm + 'x86_64-w64-mingw32/lib/libm.a', llvm + 'python/lib/python3.14/json/decoder.py',
+        'source/tools/ninja/ninja.exe'}
 
 
 def test_third_party_file_must_match_its_hash(tmp_path):

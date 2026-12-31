@@ -137,8 +137,8 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
 - A release has one program, `<title>.exe`: setup until the game is built, then the
   window the game is started from. RecompLauncher asks for one program, and the
   build never makes another. `release.py` compiles it from the tagged
-  `tools/setup/*.c` and `src/xr_launcher.c` with `tools.json`'s llvm-mingw (unpacked
-  once in the game's `dist/cache`). `build.py` only gives it the game's icon, and
+  `tools/setup/*.c` and `src/xr_launcher.c` with `tools.json`'s llvm-mingw, from
+  `../deps` as `tools/build.py`. `build.py` only gives it the game's icon, and
   not under a game launcher, which keeps track of the release's files.
   The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
   translator) are compiled there too, from the tagged toolkit with cargo,
@@ -147,6 +147,11 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   `PrintWindow`, never a desktop screenshot. A window opened without focus
   can come out half drawn with `PW_RENDERFULLCONTENT` (flag 2) though it
   has painted; capture it with flag 0, which has it draw itself.
+- The zip has the build tools too, `source/tools/`, trimmed by `KEEP` in
+  `release.py` (user's call, 2026-12-31: setup downloads nothing). The trim is one for
+  every game and by rule: all headers and libraries for 64-bit Windows stay. After a
+  change of `KEEP` or of `tools.json`, build a game from the zip with no other
+  compiler on the `PATH`, and compare its code with `tools/build.py`'s.
 - For RecompLauncher and Quiver, a game's `config/setup.json` has `title_id`, and
   `release.py settings` writes `config/settings.txt` (`tag` refuses an old one). The
   zip then has a `recomplauncher.json`. Check that against their schema

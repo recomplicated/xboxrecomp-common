@@ -1,11 +1,11 @@
 /*
  * Setup, the part of the release folder's "<title>.exe" that builds the game: the
  * program's other part, src/xr_launcher.c, comes here until this version is built,
- * and when asked to. Its steps (steps.c) download the build tools and run build.py,
- * with no console window, and it shows what they print. The game's name comes from
+ * and when asked to. Its steps (steps.c) run build.py with the build tools in
+ * source\tools, with no console window, and it shows what they print. The game's name comes from
  * source\game\config\setup.json.
  * It also updates the folder to the game's latest release (update.c).
- * tools/release.py builds the program with the llvm-mingw that setup downloads.
+ * tools/release.py builds the program with the same llvm-mingw.
  *
  *   <title>.exe [disc image or unpacked folder]    until the game is built
  *                        (dragging one onto it works too)
@@ -571,7 +571,7 @@ static void create_controls(void)
     g_close = control(L"BUTTON", L"Close", WS_TABSTOP | BS_PUSHBUTTON, 0, ID_CLOSE);
     _snwprintf(intro, 1024,
                L"Setup builds %ls %ls on this PC from your own disc, in this folder. It takes several "
-               L"minutes and downloads about 240 MB of build tools. Nothing is installed outside this "
+               L"minutes. Nothing is installed outside this "
                L"folder, and your saves stay in its saves folder. Updates keep them, and back them up "
                L"to saves-backup first.\r\n",
                g_name, g_version);

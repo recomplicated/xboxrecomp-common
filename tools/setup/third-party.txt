@@ -41,3 +41,7 @@ a1757ed3f5305304ff62e6530e539deeb47a554f imgui_tables.cpp
 ad089213096115f070b52e0a3e554f3cbcd30f2d imstb_rectpack.h
 583508f0b603d310eed047572df5dfac61351787 imstb_textedit.h
 ec4d42c7dc55ce71aac39fe20d61dcf724855dfd imstb_truetype.h
+
+# With ninja.exe, whose own zip has no licence in it.
+tools/ninja ninja-build/ninja 3441b633c2fe2c494e958780ba0f4227b1327634     # v1.13.2
+131cb1da46d238a296d448fd79acf37160817cf6 COPYING

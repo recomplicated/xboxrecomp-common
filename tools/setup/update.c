@@ -206,10 +206,7 @@ static BOOL http_get(const wchar_t *url, char **body, HANDLE file)
                 goto done;
             if (length && (DWORD)((total + got) * 100.0 / length) != shown) {
                 shown = (DWORD)((total + got) * 100.0 / length);
-                if (g_prepare)
-                    download_progress(total + got, length);
-                else
-                    say(L"\r    %lu of %lu MB, %lu%%", (total + got) >> 20, length >> 20, shown);
+                say(L"\r    %lu of %lu MB, %lu%%", (total + got) >> 20, length >> 20, shown);
             }
         } else {
             char *more = realloc(data, total + got + 1);

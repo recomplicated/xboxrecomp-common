@@ -15,10 +15,13 @@ build reads only the tags, never the files on disk, so the same tags always
 give the same zip. The third-party files are in tools/setup/third-party.txt,
 each with its hash. Only tracked files can get in: no game data. The programs
 in it are compiled from the tags: "<title>.exe", the one that players start, from
-tools/setup/*.c and src/xr_launcher.c with the llvm-mingw that setup itself
-downloads (tools/setup/tools.json), kept unpacked in dist/cache, and the disassembler and translator, source/xbtools/*.exe, from
-the toolkit's tools/recomp_rs with cargo (needs Rust and Visual Studio's C++
+tools/setup/*.c and src/xr_launcher.c with the llvm-mingw of tools/setup/tools.json,
+and the disassembler and translator, source/xbtools/*.exe, from the toolkit's tools/recomp_rs with cargo (needs Rust and Visual Studio's C++
 tools; another Visual Studio version gives other bytes).
+
+The tools in tools.json are in the zip too, source/tools/, without what no game's
+build needs (KEEP below), so setup downloads nothing. They come from ../deps, where
+tools/build.py has them.
 
 A game whose config/setup.json has a "title_id" also gets a recomplauncher.json,
 for RecompLauncher and Quiver. That offers the settings in config/settings.txt,
@@ -33,6 +36,7 @@ and leaves the release a draft: publishing that is done on GitHub.
 """
 
 import argparse
+import fnmatch
 import glob
 import hashlib
 import io
@@ -206,7 +210,7 @@ def tool_folder(tool, cache):
 
 
 def unpacked_tool(tools_json, name, cache):
-    """A tool setup downloads, unpacked once into the cache."""
+    """A tool of tools.json, whole, downloaded and unpacked once into the cache."""
     tool = next(t for t in json.loads(tools_json)["tools"] if t["name"] == name)
     folder = tool_folder(tool, cache)
     if os.path.isdir(folder):
@@ -231,6 +235,60 @@ def unpacked_tool(tools_json, name, cache):
     shutil.rmtree(part, ignore_errors=True)
     os.remove(archive)
     return folder
+
+
+# What the release has of each tool: the files matching a pattern and none of those
+# with a "!". By rule, not what one game's build was seen to use: every header and
+# library for 64-bit Windows stays, for any game.
+KEEP = {
+    "llvm-mingw": """
+        LICENSE.TXT
+        bin/*.cfg
+        bin/clang.exe bin/clang-[0-9]*.exe bin/clang-target-wrapper.exe bin/ld.lld.exe bin/llvm-wrapper.exe
+        bin/llvm-ar.exe bin/llvm-ranlib.exe bin/llvm-nm.exe bin/llvm-lib.exe bin/llvm-dlltool.exe
+        bin/llvm-rc.exe bin/llvm-cvtres.exe bin/llvm-windres.exe
+        bin/libLLVM-*.dll bin/libclang-cpp.dll bin/libc++.dll bin/libunwind.dll bin/libwinpthread-1.dll
+        bin/x86_64-w64-mingw32-clang.exe bin/x86_64-w64-mingw32-clang++.exe bin/x86_64-w64-mingw32-windres.exe
+        bin/x86_64-w64-mingw32-ar.exe bin/x86_64-w64-mingw32-ranlib.exe bin/x86_64-w64-mingw32-nm.exe
+        bin/x86_64-w64-mingw32-dlltool.exe
+        include/* !*.idl !*.modulemap
+        lib/clang/*/include/* lib/clang/*/lib/windows/libclang_rt.builtins-x86_64.a
+        x86_64-w64-mingw32/lib/* x86_64-w64-mingw32/share/*
+        python/LICENSE.txt python/share/libffi/* python/bin/*.exe python/bin/*.dll python/lib/python3*
+        !python/*.a !*.pyc !*/config-3.* !*/site-packages/*
+        !python/lib/python3*/test/* !*/idlelib/* !*/tkinter/* !*/turtledemo/* !*/ensurepip/* !*/pydoc_data/*
+        !*/sqlite3/* !python/lib/python3*/venv/*
+        """ + " ".join(f"!lib/clang/*/include/{other}*" for other in (     # other processors' and GPUs'
+            "altivec", "amdgpu", "andes", "arm", "cuda", "hexagon", "hlsl", "hvx", "larch", "lasx", "lsx", "msa",
+            "nvptx", "opencl", "openmp", "ppc_wrappers", "riscv", "s390", "sifive", "vecintrin", "velintrin")),
+    "cmake": """
+        bin/cmake.exe share/cmake-*/Modules/* share/cmake-*/Templates/* share/cmake-*/Licenses/*
+        doc/cmake/LICENSE.rst doc/cmake/cm*/*
+        """,
+    "ninja": "ninja.exe"}
+
+
+def kept(name, patterns):
+    """Whether KEEP's patterns have a file. A * matches a / too."""
+    def match(words):
+        return any(fnmatch.fnmatchcase(name, word) for word in words)
+    words = patterns.split()
+    return match(w for w in words if w[0] != "!") and not match(w[1:] for w in words if w[0] == "!")
+
+
+def build_tools(tools_json, cache):
+    """source/tools/: what setup builds with."""
+    files = {}
+    for tool in json.loads(tools_json)["tools"]:
+        folder = unpacked_tool(tools_json, tool["name"], cache)
+        for at, _, names in os.walk(folder):
+            for name in names:
+                path = os.path.join(at, name)
+                inside = os.path.relpath(path, folder).replace("\\", "/")
+                if kept(inside, KEEP[tool["name"]]):
+                    with open(path, "rb") as f:
+                        files[f"source/tools/{tool['name']}/{inside}"] = f.read()
+    return files
 
 
 SETUP = f"source/game/{COMMON}/tools/setup/"
@@ -315,8 +373,7 @@ def launcher_file(about, repo, settings_text):
         "inputs": [{
             "id": "game",
             "label": f"Your disc image (.iso) of {about['name']}",
-            "help": "The game is built from it on this PC. That takes several minutes, and downloads "
-                    "about 240 MB of build tools.",
+            "help": "The game is built from it on this PC. That takes several minutes.",
             "formats": [{"type": "file", "extensions": ["iso", "xiso"]}],
             "check": {"xdvdfs": "default.xbe"}}],
         "prepare": {
@@ -470,7 +527,9 @@ def make_zip(release):
     if not re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]*[^<>:"/\\|?*\x00-\x1f .]', about.get("title", "")):
         fail("config/setup.json has no title that can name a file")
     program = about["title"] + ".exe"
-    files[program] = build_program(files, about, os.path.join(game, "dist", "cache"))
+    deps = os.path.join(game, "..", "deps")
+    files.update(build_tools(files[setup + "tools.json"], deps))
+    files[program] = build_program(files, about, deps)
     files.update(build_programs(files))
     if "title_id" in about:
         settings = files.get("source/game/config/settings.txt")

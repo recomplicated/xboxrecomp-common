@@ -7,7 +7,7 @@ Run from the game repository's root:
     build.py -DXR_ABI_CHECK=ON    sets a CMake option, and builds
     build.py --get-tools          downloads the compiler, CMake and Ninja
 
-The tools are the ones setup downloads (setup/tools.json), unpacked in deps/
+The tools are the ones a release is built with (setup/tools.json), unpacked in deps/
 beside the game, and no others: what is tried here is built as players build
 it. A build/ made with others is configured again. XBOXRECOMP_DIR says which
 toolkit a new build/ uses (default ../xboxrecomp); an existing one keeps its own.
