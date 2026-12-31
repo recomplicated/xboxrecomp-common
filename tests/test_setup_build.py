@@ -1,6 +1,7 @@
 """tools/setup/build.py, which builds a release on the player's PC."""
 import importlib.util
 import os
+import struct
 import types
 
 
@@ -52,3 +53,16 @@ def test_how_far_a_compile_is(tmp_path):
     assert build.compiled(str(log)) == 0
     log.write_text('[1/40] a\n[10/40] b [39/40]\nwarning: x\n')
     assert build.compiled(str(log)) == 0.25
+
+
+def test_steam_gets_the_largest_picture_of_the_games_icon(tmp_path):
+    pictures = [b'small', b'the large one']
+    ico, at = struct.pack('<HHH', 0, 1, len(pictures)), 6 + 16 * len(pictures)
+    for data in pictures:
+        ico += struct.pack('<4B2H2I', 0, 0, 0, 0, 1, 32, len(data), at)
+        at += len(data)
+    (tmp_path / 'config').mkdir()
+    (tmp_path / 'bin').mkdir()
+    (tmp_path / 'config' / 'icon.ico').write_bytes(ico + b''.join(pictures))
+    build.steam_icon(types.SimpleNamespace(game=str(tmp_path), root=str(tmp_path)), '')
+    assert (tmp_path / 'bin' / 'icon.png').read_bytes() == pictures[-1]

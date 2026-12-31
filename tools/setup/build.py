@@ -295,47 +295,18 @@ def launcher_name(game):
     return game["title"] + ".exe"
 
 
-def give_icon(args, game, disc):
-    """The game's own icon, which is game data and so not in the release, into
-    "<title>.exe". That runs this script: it is moved away, and the new one put there."""
-    launcher = os.path.join(args.root, launcher_name(game))
-    ico, new, old = (os.path.join(args.work, name) for name in ("title.ico", "with-icon.exe", "without-icon.exe"))
-    xbe_icon = os.path.join(args.game, "common", "tools", "xbe_icon.py")
-    if subprocess.run([sys.executable, "-I", xbe_icon, os.path.join(disc, "default.xbe"), ico]).returncode:
+def steam_icon(args, disc):
+    """bin/icon.png, for setup-linux.sh: Steam there takes no icon out of an exe."""
+    ico, png = os.path.join(args.game, "config", "icon.ico"), os.path.join(args.root, "bin", "icon.png")
+    if os.path.isfile(ico):                 # PNG pictures, the largest last (svg_icon.py)
+        with open(ico, "rb") as f:
+            data = f.read()
+        size, at = struct.unpack_from("<II", data, 6 + 16 * (struct.unpack_from("<H", data, 4)[0] - 1) + 8)
+        with open(png, "wb") as f:
+            f.write(data[at:at + size])
         return
-    with open(os.path.join(args.game, "common", "src", "xr_launcher.manifest"), "rb") as f:
-        manifest = f.read()
-    with open(ico, "rb") as f:
-        icon = f.read()
-    group = icon[:6]                                    # as in the file, but an entry ends in an id, not a place
-    resources = [(24, 1, manifest)]                     # RT_MANIFEST
-    for i in range(struct.unpack_from("<H", icon, 4)[0]):
-        size, at = struct.unpack_from("<II", icon, 6 + 16 * i + 8)
-        resources.append((3, i + 1, icon[at:at + size]))            # RT_ICON
-        group += icon[6 + 16 * i:6 + 16 * i + 12] + struct.pack("<H", i + 1)
-    resources.append((14, 1, group))                    # RT_GROUP_ICON
-
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.BeginUpdateResourceW.restype = ctypes.c_void_p
-    kernel32.UpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint16,
-                                         ctypes.c_char_p, ctypes.c_uint32]
-    kernel32.EndUpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_int]
-    try:
-        shutil.copyfile(launcher, new)
-        update = kernel32.BeginUpdateResourceW(new, True)       # True: without those it has
-        done = [kernel32.UpdateResourceW(update, kind, name, 0x409, data, len(data)) for kind, name, data in resources]
-        if not kernel32.EndUpdateResourceW(update, not all(done)) or not all(done):
-            raise ctypes.WinError(ctypes.get_last_error())
-        if os.path.isfile(old):
-            os.remove(old)
-        os.rename(launcher, old)
-        try:
-            os.rename(new, launcher)
-        except OSError:
-            os.rename(old, launcher)
-            raise
-    except OSError as e:                                # it works as well without
-        print(f"    {launcher_name(game)} keeps setup's icon: {e}")
+    subprocess.run([sys.executable, os.path.join(args.game, "common", "tools", "xbe_icon.py"),
+                    os.path.join(disc, "default.xbe"), png])
 
 
 def compile_game(args, game, logs):
@@ -435,18 +406,14 @@ def main():
     gid = game["id"]
     if not os.path.isfile(os.path.join(args.root, "bin", gid + ".exe")):
         fail(f"the build finished without making bin\\{gid}.exe")
-    if os.environ.get("SETUP_FROM_LINUX"):      # Steam there takes no icon out of an exe
-        subprocess.run([sys.executable, os.path.join(args.game, "common", "tools", "xbe_icon.py"),
-                        os.path.join(disc, "default.xbe"), os.path.join(args.root, "bin", "icon.png")])
+    if os.environ.get("SETUP_FROM_LINUX"):
+        steam_icon(args, disc)
     for folder in ("logs", "saves"):
         os.makedirs(os.path.join(args.root, folder), exist_ok=True)
     # Versions 0.1 and 0.2 wrote this to start the game, in a console window.
     old = os.path.join(args.root, gid + ".cmd")
     if os.path.isfile(old):
         os.remove(old)
-    # A game launcher keeps track of the release's files: there it stays as it came.
-    if not os.environ.get("RECOMPLAUNCHER"):
-        give_icon(args, game, disc)
     shutil.copyfile(args.version, built)
     print(f"\n{game['name']} is ready. Start it with {launcher_name(game)} in this folder.\n"
           "The build folder is no longer needed: you can delete it.")

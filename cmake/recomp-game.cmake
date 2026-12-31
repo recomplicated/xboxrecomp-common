@@ -159,17 +159,26 @@ if(MSVC)
     endforeach()
 endif()
 
-# ── The exe's icon: the XBE's title image, the one the dashboard shows ──
-# Every game gets it from xr_windowed(), with nothing to ask for. The XBE is
-# the release's game-data\ (two folders above source\game), else
-# XR_EXTRACTED_DIR/<target>: a game's target is named as its extracted
-# folder. Converted at build time into the build folder (game data never
-# enters a repository) and linked as icon resource 1, which Explorer shows
+# ── The exe's icon ─────────────────────────────────────────────
+# Every game gets it from xr_windowed(), with nothing to ask for: its config/icon.ico, our
+# own drawing, the one its release's program has (tools/svg_icon.py). A game without one
+# gets the XBE's title image, the one the dashboard shows. That XBE is the release's
+# game-data\ (two folders above source\game), else XR_EXTRACTED_DIR/<target>: a game's
+# target is named as its extracted folder. It is converted at build time into the build
+# folder (game data never enters a repository). Icon resource 1 is what Explorer shows
 # and the window class loads.
 find_package(Python3 QUIET COMPONENTS Interpreter)
 set(_XR_ICON_TOOL "${CMAKE_CURRENT_LIST_DIR}/../tools/xbe_icon.py")
 function(_xr_title_icon target)
     if(NOT WIN32)
+        return()
+    endif()
+    set(_own "${CMAKE_SOURCE_DIR}/config/icon.ico")
+    if(EXISTS "${_own}")
+        set(_rc "${CMAKE_BINARY_DIR}/${target}_icon.rc")
+        file(WRITE "${_rc}" "1 ICON \"${_own}\"\n")
+        set_source_files_properties("${_rc}" PROPERTIES OBJECT_DEPENDS "${_own}")
+        target_sources(${target} PRIVATE "${_rc}")
         return()
     endif()
     set(xbe "${CMAKE_SOURCE_DIR}/../../game-data/default.xbe")
@@ -229,7 +238,7 @@ endfunction()
 
 # ── A windowed program: Windows opens no console for it ────────
 # main() stays the entry point; it calls xr_log_open() (src/xr_host.h) first,
-# or everything printed is lost. The game's exe: it also gets the title icon.
+# or everything printed is lost. The game's exe: it also gets the icon.
 function(xr_windowed target)
     if(NOT WIN32)
         return()
