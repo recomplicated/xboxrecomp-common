@@ -8,6 +8,7 @@
  * there, without the user's folder name. build.py writes its own part.
  */
 #include "setup.h"
+#include "xr_ini.h"            /* the toolkit's: settings.ini's text, as the game reads it */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -386,32 +387,24 @@ static void clean_environment(void)
     SetEnvironmentVariableW(L"PYTHONUNBUFFERED", L"1");     /* to the box as it is printed */
 }
 
-/* Runs build.py in the job, its output to the box; its exit code. */
-static DWORD build(const wchar_t *disc)
+/* What a program prints, as it comes; FALSE ends the program. */
+typedef BOOL (*output)(const char *text, DWORD size);
+
+static BOOL show(const char *text, DWORD size)
 {
-    static wchar_t line[8 * MAX_PATH];
-    wchar_t python[MAX_PATH], root[MAX_PATH];
+    say_bytes(text, size);
+    return TRUE;
+}
+
+/* Runs a program in the job, with no window; its exit code. */
+static DWORD run(const wchar_t *program, wchar_t *line, const wchar_t *folder, output out)
+{
     SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
     STARTUPINFOW si = { sizeof si };
     PROCESS_INFORMATION pi;
     HANDLE rd, wr, nul;
     char buffer[4096];
     DWORD n, code = 1;
-    size_t end;
-
-    path(python, L"%lsbuild\\tools\\llvm-mingw\\python\\bin\\python3.exe", g_root);
-    path(root, L"%ls", g_root);
-    if ((end = wcslen(root)) > 3)
-        root[end - 1] = 0;
-    else
-        wcscat(root, L".");
-    /* A path ending in \ would escape its closing quote: E:\ becomes E:\. */
-    _snwprintf(line, sizeof line / sizeof *line,
-               L"\"%ls\" \"%lssource\\game\\common\\tools\\setup\\build.py\" --root \"%ls\" --game \"%lssource\\game\" "
-               L"--work \"%lsbuild\" --log \"%ls\"%ls%ls%ls%ls%ls",
-               python, g_root, root, g_root, g_root, g_log, g_prepare ? L" --progress" : L"", *disc ? L" --disc \"" : L"", disc,
-               *disc && disc[wcslen(disc) - 1] == L'\\' ? L"." : L"", *disc ? L"\"" : L"");
-    line[sizeof line / sizeof *line - 1] = 0;
 
     if (!CreatePipe(&rd, &wr, &sa, 0)) {
         stop(L"no pipe (error %lu)", GetLastError());
@@ -422,8 +415,8 @@ static DWORD build(const wchar_t *disc)
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdInput = nul;
     si.hStdOutput = si.hStdError = wr;
-    if (!CreateProcessW(python, line, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, g_root, &si, &pi)) {
-        stop(L"could not start %ls (error %lu)", python, GetLastError());
+    if (!CreateProcessW(program, line, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, folder, &si, &pi)) {
+        stop(L"could not start %ls (error %lu)", program, GetLastError());
         CloseHandle(rd);
         CloseHandle(wr);
         CloseHandle(nul);
@@ -435,13 +428,42 @@ static DWORD build(const wchar_t *disc)
     CloseHandle(pi.hThread);
     CloseHandle(wr);
     CloseHandle(nul);
-    while (ReadFile(rd, buffer, sizeof buffer, &n, NULL) && n)
-        say_bytes(buffer, n);
+    while (ReadFile(rd, buffer, sizeof buffer, &n, NULL) && n) {
+        if (!out(buffer, n)) {
+            TerminateProcess(pi.hProcess, 1);
+            break;
+        }
+    }
     CloseHandle(rd);
     WaitForSingleObject(pi.hProcess, INFINITE);
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hProcess);
     return code;
+}
+
+/* build.py; its exit code. */
+static DWORD build(const wchar_t *disc)
+{
+    static wchar_t line[8 * MAX_PATH];
+    wchar_t python[MAX_PATH], root[MAX_PATH], share[32] = L"";
+    size_t end;
+
+    path(python, L"%lsbuild\\tools\\llvm-mingw\\python\\bin\\python3.exe", g_root);
+    path(root, L"%ls", g_root);
+    if ((end = wcslen(root)) > 3)
+        root[end - 1] = 0;
+    else
+        wcscat(root, L".");
+    if (g_prepare)
+        _snwprintf(share, 32, L" --progress %.2f", g_share);
+    /* A path ending in \ would escape its closing quote: E:\ becomes E:\. */
+    _snwprintf(line, sizeof line / sizeof *line,
+               L"\"%ls\" \"%lssource\\game\\common\\tools\\setup\\build.py\" --root \"%ls\" --game \"%lssource\\game\" "
+               L"--work \"%lsbuild\" --log \"%ls\"%ls%ls%ls%ls%ls",
+               python, g_root, root, g_root, g_root, g_log, share, *disc ? L" --disc \"" : L"", disc,
+               *disc && disc[wcslen(disc) - 1] == L'\\' ? L"." : L"", *disc ? L"\"" : L"");
+    line[sizeof line / sizeof *line - 1] = 0;
+    return run(python, line, g_root, show);
 }
 
 /* Whether a file is an Xbox disc image, before anything is downloaded for it:
@@ -542,4 +564,157 @@ DWORD WINAPI steps_thread(void *chosen)
     free(chosen);
     PostMessageW(g_win, WM_APP_DONE, code, 0);
     return 0;
+}
+
+/* ---- the upscaled textures ---- */
+
+/* bin\\<id>-textures.exe as its lines come (the toolkit's tools/texture_upscale/prebuild.h). */
+static struct {
+    double from;                /* where they start in the progress */
+    unsigned total, kept;       /* the game's, and those there before */
+    double mb;                  /* a whole set's size, 0: not known */
+    char line[600];
+    size_t n;
+    wchar_t last[600];          /* what it said last: why it stopped, if it did */
+} g_tex;
+
+static BOOL texture_line(void)
+{
+    unsigned a, b;
+    const wchar_t *left;
+
+    widen(g_tex.line, g_tex.last, 600);
+    if (swscanf(g_tex.last, L"%u of %u textures", &a, &b) == 2) {
+        left = wcschr(g_tex.last, L',');
+        progress(g_tex.from + (0.99 - g_tex.from) * (g_tex.kept + a) / (g_tex.total ? g_tex.total : 1),
+                 L"Upscaling the textures, %u of %u%ls", g_tex.kept + a, g_tex.total, left ? left : L"");
+        return TRUE;
+    }
+    report(L"    %ls\n", g_tex.last);
+    if (swscanf(g_tex.last, L"%u textures, %u of them", &a, &b) == 2 && a) {
+        const double need = (g_tex.mb * (a - b) / a + 200) / 1024;
+
+        g_tex.total = a;
+        g_tex.kept = b;
+        if (b < a && gb_free() < need) {
+            _snwprintf(g_tex.last, 600, L"they need %.1f GB free, and %.1f GB is", need, gb_free());
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static BOOL texture_output(const char *text, DWORD size)
+{
+    BOOL on = TRUE;
+
+    for (; on && size; text++, size--) {
+        if (*text != '\n') {
+            if (*text != '\r' && g_tex.n < sizeof g_tex.line - 1)
+                g_tex.line[g_tex.n++] = *text;
+            continue;
+        }
+        g_tex.line[g_tex.n] = 0;
+        if (g_tex.n)
+            on = texture_line();
+        g_tex.n = 0;
+    }
+    return on;
+}
+
+/* The game draws them. A file that is not there yet starts with what the game writes in
+ * a new one: the settings marked "first" in config\\settings.txt. */
+static BOOL textures_on(void)
+{
+    wchar_t file[MAX_PATH], part[MAX_PATH], from[MAX_PATH];
+    char *text, *listed, *line, *next;
+    BOOL ok = FALSE;
+    XrIni ini;
+    FILE *f;
+
+    path(file, L"%lsbin\\settings.ini", g_root);
+    path(part, L"%ls.new", file);
+    path(from, L"%lssource\\game\\config\\settings.txt", g_root);
+    text = read_file(file);
+    xr_ini_parse(&ini, text);
+    if (!xr_ini_has(&ini, "video") && (listed = read_file(from))) {
+        for (line = listed; line; line = next) {
+            char name[64], value[64], first[16];
+
+            if ((next = strchr(line, '\n')))
+                *next++ = 0;
+            if (sscanf(line, "setting\t%63[^\t]\t%*[^\t]\t%63[^\t]\t%15[^\t]", name, value, first) == 3 &&
+                !strcmp(first, "first"))
+                xr_ini_set(&ini, "video", name, value);
+        }
+        free(listed);
+    }
+    free(text);
+    xr_ini_set(&ini, "video", "texture_upscale", "on");
+    text = xr_ini_text(&ini);
+    xr_ini_free(&ini);
+    if (text && (f = _wfopen(part, L"wb"))) {
+        ok = fputs(text, f) >= 0;
+        ok = !fclose(f) && ok && MoveFileExW(part, file, MOVEFILE_REPLACE_EXISTING);
+    }
+    free(text);
+    return ok;
+}
+
+/* Whether the player has the setting off: then a set made again leaves it so. */
+static BOOL textures_kept_off(void)
+{
+    wchar_t file[MAX_PATH];
+    const char *value;
+    char *text;
+    BOOL off;
+    XrIni ini;
+
+    path(file, L"%lsbin\\upscaled\\set.txt", g_root);
+    if (!exists(file))
+        return FALSE;           /* the first set */
+    path(file, L"%lsbin\\settings.ini", g_root);
+    text = read_file(file);
+    xr_ini_parse(&ini, text);
+    free(text);
+    value = xr_ini_get(&ini, "video", "texture_upscale");
+    off = value && strcmp(value, "on");
+    xr_ini_free(&ini);
+    return off;
+}
+
+enum textures make_textures(double from, wchar_t *why, int n)
+{
+    static wchar_t line[4 * MAX_PATH];
+    wchar_t exe[MAX_PATH], file[MAX_PATH];
+    const BOOL off = textures_kept_off();
+    const char *value = NULL, *part;
+    char *about;
+    DWORD code;
+
+    log_open();
+    memset(&g_tex, 0, sizeof g_tex);
+    g_tex.from = from;
+    path(file, L"%lssource\\game\\config\\setup.json", g_root);
+    if ((about = read_file(file))) {
+        if ((part = strstr(about, "\"textures\"")))
+            json_string(part, "mb", &value);
+        g_tex.mb = value ? atof(value) : 0;
+        free(about);
+    }
+    path(exe, L"%lsbin\\%ls-textures.exe", g_root, g_id);
+    path(file, L"%lsbin", g_root);
+    _snwprintf(line, 4 * MAX_PATH, L"\"%ls\" \"%lsgame-data\" --to \"%lsbin\\upscaled\"", exe, g_root, g_root);
+    line[4 * MAX_PATH - 1] = 0;
+    report(L"==> upscaling the textures\n");
+    code = run(exe, line, file, texture_output);
+    note(L"===== textures ended, exit %lu\n", code);
+    if (code) {
+        _snwprintf(why, n, L"%ls", g_tex.last[0] ? g_tex.last : L"their program did not start");
+        why[n - 1] = 0;
+        return TEXTURES_FAILED;
+    }
+    if (!off && !textures_on())
+        report(L"    Turn them on in the settings: bin\\settings.ini could not be written.\n");
+    return g_tex.total && g_tex.kept == g_tex.total ? TEXTURES_THERE : TEXTURES_MADE;
 }

@@ -265,7 +265,7 @@ def build_program(files, about, cache):
             return f.read()
 
 
-def launcher_settings(text):
+def launcher_settings(text, textures):
     """config/settings.txt as recomplauncher.json's "settings", and what a new
     settings.ini starts with: the settings the game writes itself when it makes one."""
     settings, new = [], {}
@@ -278,6 +278,14 @@ def launcher_settings(text):
                          "defaults": {key: default}})
         if first == "first":
             new[key] = default
+    if textures:
+        settings.append({"id": "texture_upscale", "label": "Upscaled textures", "group": "Graphics",
+                         "help": "Experimental. Uses sharper, 2x versions of the game's textures. To create them, "
+                                 "set the game up again with Upscaled textures ticked.\n"
+                                 "Uses up to 1 GB of video memory. Shortcut: F7.",
+                         "choices": [{"label": says, "set": {"video/texture_upscale": says.lower()}}
+                                     for says in ("Off", "On")],
+                         "defaults": {"video/texture_upscale": "off"}})
     # As src/xr_launcher.c's kSwitch has them.
     for key, label, choices in (("sound/output", "Sound", (("stereo", "Stereo"), ("5.1", "5.1 surround"))),
                                 ("input/rumble", "Rumble", (("on", "On"), ("console", "Original Xbox"), ("off", "Off")))):
@@ -290,7 +298,14 @@ def launcher_settings(text):
 def launcher_file(about, repo, settings_text):
     """recomplauncher.json, format 1: how RecompLauncher and Quiver set the game up
     and start it (github.com/elripalda/RecompLauncher, docs/DEVELOPERS.md)."""
-    settings, new = launcher_settings(settings_text)
+    textures = about.get("textures")
+    settings, new = launcher_settings(settings_text, textures)
+    # Off at first: it takes a while, and the game does not need it.
+    options = [] if not textures else [{
+        "id": "textures", "label": "Upscaled textures (experimental)",
+        "note": f"Sharper, 2x versions of the game's textures. Needs {textures['mb'] / 1000:.1f} GB more disk space, "
+                f"and takes {textures['time']}.",
+        "args": ["--textures"], "default": False}]
     saves = [f"{{install}}/saves/{part}/{about['title_id']}" for part in ("UDATA", "TDATA")]
     return {
         "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
@@ -309,7 +324,8 @@ def launcher_file(about, repo, settings_text):
             "args": ["--prepare", "--game={input:game}"],
             "label": "Building the game from your disc",
             "done": [f"{{install}}/bin/{about['id']}.exe", "{install}/bin/VERSION"],
-            "keeps_copy": True},
+            "keeps_copy": True,
+            **({"options": options} if options else {})},
         "start": {"program": [about["title"] + ".exe"], "args": ["--play"], "opens": "game"},
         "config": [{"id": "main", "format": "ini", "file": [{"path": "{install}/bin/settings.ini"}], "new": new}],
         "settings": settings,

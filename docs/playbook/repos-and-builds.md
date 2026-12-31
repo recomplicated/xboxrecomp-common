@@ -155,6 +155,9 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
 - Those launchers run `<title>.exe --prepare --game=<disc>`: no window, `progress`
   lines on stdout, `Already built` at once when `bin/VERSION` equals `VERSION`.
   Under them (`RECOMPLAUNCHER=1`) nothing of ours looks for updates.
+- `"textures"` in `config/setup.json` also gives them a tick, off at first
+  (`prepare.options`): `--prepare --textures` makes the upscaled textures once the game
+  is built. A failure there is told, but never fails the setup.
 - The zip is `<release>-<version>-windows-x64.zip`. A game with versions out that had
   a `setup.exe` (up to Burnout 3's 0.4 and Burnout Revenge's 0.8) sets `setup_exe` in
   `config/setup.json`: their updates take only `<release>-<version>.zip`, and only

@@ -2,7 +2,7 @@
 
     build.py --root <release folder> --game <its source/game>
              --work <root>/build [--disc <image or unpacked folder>]
-             [--log <file that also gets everything printed>] [--progress]
+             [--log <file that also gets everything printed>] [--progress <its part, up to 1>]
 
 Checks the disc, unpacks it to game-data/, generates the C, compiles it to
 bin/. Started from there, the game finds game-data/ and keeps its saves in
@@ -82,15 +82,15 @@ def sha256(path):
 
 
 reference = {}      # config/setup.json's rough times, by the step's log name
-show_progress = False
-# Where each step starts, for --progress; setup.exe's downloads come before.
+show_progress = 0.0
+# Where each step starts, for --progress; setup's downloads come before.
 STARTS = {"disc": 0.30, "unpack": 0.31, "xbe_parser": 0.42, "disasm": 0.43, "func_id": 0.46,
           "abi_analysis": 0.49, "recomp": 0.50, "effects": 0.55, "configure": 0.56, "compile": 0.58}
 
 
 def progress(done, text):
     if show_progress:
-        print(f"progress {done:.3f} {text[:1].upper()}{text[1:]}", flush=True)
+        print(f"progress {done * show_progress:.3f} {text[:1].upper()}{text[1:]}", flush=True)
 
 
 def duration(seconds):
@@ -402,7 +402,7 @@ def main():
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--disc")
     parser.add_argument("--log")
-    parser.add_argument("--progress", action="store_true")
+    parser.add_argument("--progress", type=float, default=0.0)
     args = parser.parse_args()
     show_progress = args.progress
     if args.log:

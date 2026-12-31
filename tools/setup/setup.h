@@ -29,11 +29,13 @@ extern HWND g_win;
 extern HANDLE g_job;                    /* what steps.c starts ends with setup */
 extern wchar_t g_root[MAX_PATH];        /* the release folder, ending in \ */
 extern wchar_t g_launcher[MAX_PATH];    /* "<title>.exe", this program */
+extern wchar_t g_id[64];                /* bin\<id>.exe is the game */
 extern wchar_t g_version[64];
 extern wchar_t g_release_name[64];      /* the zip's name before -<version> */
 extern wchar_t g_repo[256];             /* owner/name on GitHub */
 extern struct release g_latest;
 extern BOOL g_prepare;                  /* --prepare: no window, everything to stdout */
+extern double g_share;                  /* the build's part of its progress, up to 1 */
 
 /* Text for the output box, from any thread: \r starts the line over. */
 void say(const wchar_t *format, ...);
@@ -64,6 +66,12 @@ BOOL unzip(const wchar_t *zip, const wchar_t *to);
 const char *wine_version(void);
 
 DWORD run_steps(const wchar_t *disc);           /* the disc or ""; 0 once the game is built */
+
+/* With --prepare, once the game is built: its textures drawn larger, and the setting
+ * that uses them on. from: where that starts in the progress; why: what went wrong. */
+enum textures { TEXTURES_THERE, TEXTURES_MADE, TEXTURES_FAILED };
+enum textures make_textures(double from, wchar_t *why, int n);
+
 DWORD WINAPI steps_thread(void *disc);          /* the same, on a thread; malloc'd */
 DWORD WINAPI check_thread(void *unused);
 DWORD WINAPI update_thread(void *unused);

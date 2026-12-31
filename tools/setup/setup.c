@@ -13,11 +13,13 @@
  *   <title>.exe --latest the newer version's number, if there is one
  *   <title>.exe --updated <old setup's process id> <old version>
  *                        the new version, started by the old one after an update
- *   <title>.exe --prepare [--game=<disc image or unpacked folder>]
+ *   <title>.exe --prepare [--game=<disc image or unpacked folder>] [--textures]
  *                        the same steps with no window, for a game launcher
  *                        (recomplauncher.json, tools/release.py): all it says goes to
  *                        stdout, with "progress <0 to 1> <text>" lines, the reason last
  *                        if it fails. Without a disc it builds from game-data\.
+ *                        --textures also makes the upscaled textures. If that fails,
+ *                        it says so and ends well: the game plays without them.
  *
  * Until 2026-12-31 setup was a program of its own, setup.exe, and the updates of
  * those versions need one in the zip: named so, this puts itself in place as
@@ -54,9 +56,10 @@ static UINT g_dpi = 96;
 static wchar_t g_script[MAX_PATH];
 wchar_t g_launcher[MAX_PATH];           /* "<title>.exe", this program */
 static wchar_t g_name[256] = L"the game";
-static wchar_t g_id[64];                /* bin\<id>.exe is the game */
+wchar_t g_id[64];                       /* bin\<id>.exe is the game */
 HANDLE g_job;
 BOOL g_prepare;
+double g_share = 1;
 static BOOL g_running, g_ready, g_updating;
 /* The output: UTF-8 bytes of a character not yet whole, where the last line
  * starts, and a \r seen (the next text overwrites that line: download progress). */
@@ -110,7 +113,7 @@ void progress(double done, const wchar_t *format, ...)
     _vsnwprintf(text, 256, format, args);
     va_end(args);
     text[255] = 0;
-    say(L"progress %.3f %ls\n", done, text);
+    say(L"progress %.3f %ls\n", done * g_share, text);
 }
 
 BOOL from_launcher(void) { return GetEnvironmentVariableW(L"RECOMPLAUNCHER", NULL, 0) != 0; }
@@ -721,13 +724,15 @@ static BOOL already_built(void)
 }
 
 /* --prepare: its exit code. */
-static int prepare_only(const wchar_t *disc)
+static int prepare_only(const wchar_t *disc, BOOL textures)
 {
+    const BOOL there = already_built();
+    wchar_t why[600];
     DWORD code;
 
     /* One number while it only checks: the launcher opens its window at a second one. */
     progress(0.01, L"Checking the game");
-    if (already_built()) {
+    if (there && !textures) {
         progress(1, L"Already built");
         return 0;
     }
@@ -735,10 +740,29 @@ static int prepare_only(const wchar_t *disc)
         say(L"Close the game first: it cannot be rebuilt while it runs.\n");
         return 1;
     }
-    code = run_steps(disc);
-    if (!code)
+    if (!there) {
+        g_share = textures ? 0.6 : 1;
+        if ((code = run_steps(disc)))
+            return (int)code;
+        g_share = 1;
+    }
+    if (!textures) {
         progress(1, L"Ready");
-    return (int)code;
+        return 0;
+    }
+    switch (make_textures(there ? 0.01 : 0.6, why, 600)) {
+    case TEXTURES_THERE:
+        progress(1, there ? L"Already built" : L"Ready");
+        break;
+    case TEXTURES_MADE:
+        progress(1, L"Ready");
+        break;
+    case TEXTURES_FAILED:
+        say(L"The game is ready, without upscaled textures: %ls\n", why);
+        progress(1, L"Ready, without upscaled textures");
+        break;
+    }
+    return 0;
 }
 
 /* This, as setup.exe, into the folder as "<title>.exe", and that started with the
@@ -859,8 +883,19 @@ int setup_main(HINSTANCE instance, int show)
     g_job = CreateJobObjectW(NULL, NULL);
     limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &limit, sizeof limit);
-    if (g_prepare)
-        return prepare_only(argc > 2 && !wcsncmp(argv[2], L"--game=", 7) ? argv[2] + 7 : L"");
+    if (g_prepare) {
+        const wchar_t *disc = L"";
+        BOOL textures = FALSE;
+        int i;
+
+        for (i = 2; i < argc; i++) {
+            if (!wcsncmp(argv[i], L"--game=", 7))
+                disc = argv[i] + 7;
+            else if (!wcscmp(argv[i], L"--textures"))
+                textures = TRUE;
+        }
+        return prepare_only(disc, textures);
+    }
     LocalFree(argv);
 
     wc.lpfnWndProc = window;

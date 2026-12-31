@@ -167,3 +167,15 @@ def test_a_title_must_name_a_file(game):
     release.make_tags(r)
     with pytest.raises(SystemExit, match='no title'):
         release.make_zip(r)
+
+
+def test_upscaled_textures_are_a_choice():
+    m = release.launcher_file({**ABOUT, 'textures': {'mb': 2000, 'time': 'about 1 minute'}}, 'o/pun', SETTINGS)
+    [option] = m['prepare']['options']
+    assert option['args'] == ['--textures'] and option['default'] is False
+    assert '2.0 GB' in option['note'] and 'about 1 minute' in option['note']
+    [row] = [s for s in m['settings'] if s['id'] == 'texture_upscale']
+    assert row['defaults'] == {'video/texture_upscale': 'off'}
+    without = release.launcher_file(ABOUT, 'o/pun', SETTINGS)
+    assert 'options' not in without['prepare']
+    assert not [s for s in without['settings'] if s['id'] == 'texture_upscale']
