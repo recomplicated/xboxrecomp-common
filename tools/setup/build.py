@@ -346,13 +346,13 @@ def compile_game(args, game, logs):
     gid = game["id"].upper()
 
     # Another version starts afresh: a zip's files keep their old dates, which
-    # Ninja would take for unchanged.
+    # Ninja would take for unchanged. So does a try after CMake failed, which
+    # remembers half its settings: the game came out without optimization.
     marker = os.path.join(build, ".setup-version")
     version = sha256(args.version)
     if read_marker(marker) != version:
         shutil.rmtree(build, ignore_errors=True)
         os.makedirs(build, exist_ok=True)
-        write_marker(marker, version)
 
     def define(name, value):
         return f"-D{name}=" + value.replace("\\", "/")
@@ -373,6 +373,7 @@ def compile_game(args, game, logs):
         define("XBOXRECOMP_IMGUI", os.path.join(source, "imgui")),
         define("XR_UPSCALE_NETWORK", os.path.join(source, "realesrgan", "upscale.bin")),
     ], os.path.join(logs, "configure.log"))
+    write_marker(marker, version)
     jobs = compile_jobs()
     run(f"compiling, {jobs} files at a time",
         [cmake, "--build", build, "--parallel", str(jobs)], os.path.join(logs, "compile.log"))
