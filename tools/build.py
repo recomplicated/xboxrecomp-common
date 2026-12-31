@@ -1,4 +1,4 @@
-"""Builds a game with the compiler its releases use.
+"""Builds a game with the tools its releases use.
 
 Run from the game repository's root:
 
@@ -8,8 +8,8 @@ Run from the game repository's root:
     build.py --get-tools          downloads the compiler, CMake and Ninja
 
 The tools are the ones setup downloads (setup/tools.json), unpacked in deps/
-beside the game. A CMake and Ninja already on this PC, on PATH or Visual
-Studio's, do too; the compiler is always that one. XBOXRECOMP_DIR says which
+beside the game, and no others: what is tried here is built as players build
+it. A build/ made with others is configured again. XBOXRECOMP_DIR says which
 toolkit a new build/ uses (default ../xboxrecomp); an existing one keeps its own.
 
 Every logical processor, at below-normal priority. Ends with the build's own
@@ -18,10 +18,9 @@ exit status.
 
 import argparse
 import ctypes
-import glob
 import json
 import os
-import shutil
+import re
 import subprocess
 import sys
 
@@ -30,7 +29,6 @@ sys.path.insert(0, HERE)
 import release                                              # noqa: E402
 
 DEPS = os.path.join("..", "deps")
-VISUAL_STUDIO = r"C:\Program Files*\Microsoft Visual Studio\*\*\Common7\IDE\CommonExtensions\Microsoft\CMake"
 
 
 def tools_json():
@@ -39,16 +37,11 @@ def tools_json():
 
 
 def find(name, program):
-    """A tool's program: in deps/, else (not the compiler) on this PC."""
+    """A tool's program, in deps/."""
     tool = next(t for t in json.loads(tools_json())["tools"] if t["name"] == name)
     ours = os.path.join(release.tool_folder(tool, DEPS), program)
     if os.path.isfile(ours):
         return os.path.abspath(ours)
-    if name != "llvm-mingw":
-        exe = os.path.basename(program)
-        found = shutil.which(exe) or next(iter(glob.glob(os.path.join(VISUAL_STUDIO, "**", exe), recursive=True)), None)
-        if found:
-            return found
     sys.exit(f"build: no {name}: run this with --get-tools to download it into {os.path.abspath(DEPS)}")
 
 
@@ -68,6 +61,14 @@ def configure(options):
     # Afresh: a folder configured for another generator or compiler starts again.
     return [find("cmake", "bin/cmake.exe"), "--fresh", "-S", ".", "-B", "build", "-G", "Ninja",
             *[f"-D{name}=" + value.replace("\\", "/") for name, value in settings.items()], *options]
+
+
+def made_with(programs):
+    """Whether build/ was configured by these: CMakeCache.txt's names, and paths."""
+    with open(os.path.join("build", "CMakeCache.txt"), encoding="utf-8") as f:
+        cache = dict(re.findall(r"^(\w+):\w+=(.*)$", f.read(), re.M))
+    return all(os.path.normcase(os.path.normpath(cache.get(name, ""))) == os.path.normcase(path)
+               for name, path in programs.items())
 
 
 def main():
@@ -93,8 +94,12 @@ def main():
     commands = []
     if not os.path.isfile(os.path.join("build", "build.ninja")):
         commands.append(configure(options))
-    elif options:
-        commands.append([cmake, "build", *options])
+    else:
+        ninja = find("ninja", "ninja.exe")
+        if not made_with({"CMAKE_COMMAND": cmake, "CMAKE_MAKE_PROGRAM": ninja}):
+            options.append("-DCMAKE_MAKE_PROGRAM=" + ninja.replace("\\", "/"))
+        if options:
+            commands.append([cmake, "-S", ".", "-B", "build", *options])
     commands.append([cmake, "--build", "build", "--parallel", str(os.cpu_count()),
                      *(["--target", args.target] if args.target else [])])
     for command in commands:
