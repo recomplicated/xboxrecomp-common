@@ -142,8 +142,10 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   `config/icon.ico`, our own drawing (`config/icon.svg`, `tools/svg_icon.py`); the game's
   own exe and Steam's entry on Linux have the same one. `release.py` also makes the
   pictures for Steam's library from it (`tools/steam_art.py`), which `setup-linux.sh` adds.
-  Setup and the launcher are one window (`tools/setup/window.c`): the same size and the
-  same header.
+  Setup and the launcher are one window (`tools/setup/window.c`): the same shape and the
+  same header. It opens no larger than the free part of the screen and can be resized: a new
+  control says what it does then (`follows()` in the launcher, `layout()` in setup). Try it
+  under KDE too, where a control not repainted loses its border.
   The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
   translator) are compiled there too, from the tagged toolkit with cargo,
   with their libraries' licences beside them.

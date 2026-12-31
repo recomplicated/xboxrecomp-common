@@ -186,9 +186,13 @@ static BOOL CALLBACK set_font(HWND child, LPARAM font)
 static void layout(void)
 {
     const int m = scale(16), row = scale(26), button = scale(110), gap = scale(10);
-    const int right = scale(WINDOW_W) - m, w = right - m, bottom = scale(WINDOW_H - 42);
-    int y = scale(HEADER_H + 14);
+    int right, w, bottom, y = scale(HEADER_H + 14);
+    RECT c;
 
+    GetClientRect(g_win, &c);
+    right = c.right - m;
+    w = right - m;
+    bottom = c.bottom - scale(42);
     header_button(g_update);
     MoveWindow(g_label, m, y, w, scale(18), TRUE);
     y += scale(22);
@@ -559,9 +563,15 @@ static void create_controls(void)
 
 static LRESULT CALLBACK window(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
-    if (header_message(w, msg, wp))
+    if (header_message(w, msg, wp, lp))
         return 0;
     switch (msg) {
+    case WM_SIZE:
+        if (g_close && wp != SIZE_MINIMIZED) {
+            layout();
+            RedrawWindow(w, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+        }
+        return 0;
     case WM_CTLCOLORSTATIC:
         if ((HWND)lp == g_output)
             break;
