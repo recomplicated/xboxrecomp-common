@@ -556,6 +556,10 @@ def make_zip(release):
     files.update(build_tools(files[setup + "tools.json"], deps))
     files[program] = build_program(files, about, deps)
     files.update(build_programs(files))
+    if "source/game/config/icon.svg" in files:      # for setup-linux.sh
+        import steam_art
+        art = steam_art.pictures(files["source/game/config/icon.svg"].decode(), about["title"])
+        files.update({f"source/steam/library{end}.png": data for end, data in art.items()})
     if "title_id" in about:
         settings = files.get("source/game/config/settings.txt")
         if settings is None:

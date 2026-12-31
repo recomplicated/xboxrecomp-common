@@ -65,9 +65,34 @@ $PWD/$1
 These steps are also in $log"
 }
 
+hex() { od -An -v -tx1 | tr -d ' \n'; }
+
+# The pictures for Steam's library (tools/steam_art.py), under the number Steam gave the
+# game: in shortcuts.vdf, "appid" and four bytes come before the game's path. One that is
+# there already may be the player's own, and stays.
+add_pictures() {
+    for list in "$steam"/userdata/*/config/shortcuts.vdf; do
+        before=$(hex 2> /dev/null < "$list")
+        path=$(printf %s "$game" | hex)
+        case $before in *02617070696400*"$path"*) ;; *) continue ;; esac
+        before=${before%%"$path"*}
+        id=${before##*02617070696400}
+        id=$((16#${id:6:2}${id:4:2}${id:2:2}${id:0:2}))
+        grid=${list%/*}/grid
+        mkdir -p "$grid"
+        for end in p "" _hero _logo; do
+            compgen -G "$grid/$id$end.*" > /dev/null || cp "source/steam/library$end.png" "$grid/$id$end.png"
+        done
+        echo "pictures for Steam's library: $grid/$id*"
+    done
+}
+
+in_steam() { grep -qsF "$game" "$steam"/userdata/*/config/shortcuts.vdf; }
+
 add_to_steam() {
     game=$PWD/$1
-    if grep -qsF "$game" "$steam"/userdata/*/config/shortcuts.vdf; then
+    if in_steam; then
+        add_pictures
         tell "${1%.exe} is ready, and already in your Steam library. Start it from there."
         return
     fi
@@ -82,6 +107,8 @@ add_to_steam() {
     url=$(printf %s "$entry" | od -An -v -tx1 | tr -d '\n' | tr ' ' %)
     touch /tmp/addnonsteamgamefile      # Steam takes the address below only with this file there
     setsid steam "steam://addnonsteamgame/$url" > /dev/null 2>&1 &
+    for _ in {1..60}; do in_steam && break; sleep 1; done       # Steam may have to start first
+    add_pictures
     tell "${1%.exe} is now in your Steam library. Start it from there."
 }
 

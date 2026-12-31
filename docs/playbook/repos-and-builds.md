@@ -140,7 +140,8 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   `tools/setup/*.c` and `src/xr_launcher.c` with `tools.json`'s llvm-mingw, from
   `../deps` as `tools/build.py`. Its icon is the game's
   `config/icon.ico`, our own drawing (`config/icon.svg`, `tools/svg_icon.py`); the game's
-  own exe and Steam's entry on Linux have the same one.
+  own exe and Steam's entry on Linux have the same one. `release.py` also makes the
+  pictures for Steam's library from it (`tools/steam_art.py`), which `setup-linux.sh` adds.
   Setup and the launcher are one window (`tools/setup/window.c`): the same size and the
   same header.
   The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
