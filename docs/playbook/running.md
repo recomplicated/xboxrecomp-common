@@ -42,6 +42,12 @@ Part of the [recompilation playbook](README.md).
   cannot open the cache files (`ERROR_SHARING_VIOLATION` on
   `z:\cache00N.map`) and shows a black screen at a high frame rate. Check
   for another running copy (another session's tests) before blaming a build.
+- Under Proton, a run started while another still uses the same prefix joins
+  its wineserver. Ending the first run's systemd unit kills that server, and
+  the second game hangs with nothing more in its log, or only `[CPU] thread N
+  has been ready for 1 s; the CPU is with nobody`. The sign: its log has no
+  `ntsync: up and running`. One prefix per run at a time; wait for the last
+  unit to be gone first (2026-12-30, taken for a freeze of the game).
 - Never run two replays of one game, or start that game during one:
   `route.py` takes every new process with the exe's name for its own and ends
   it with the replay.
