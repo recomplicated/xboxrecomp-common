@@ -100,6 +100,7 @@ add_to_steam() {
         flatpak_steps "$1"
         return
     fi
+    chmod +x "$game"        # or Steam cannot read the entry, and adds that file as the game
     # Given the exe alone, Steam shows no icon and "<name>.exe" as the title.
     entry=$PWD/bin/steam.desktop
     printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nPath=%s\nIcon=%s\n' \
@@ -108,6 +109,11 @@ add_to_steam() {
     touch /tmp/addnonsteamgamefile      # Steam takes the address below only with this file there
     setsid steam "steam://addnonsteamgame/$url" > /dev/null 2>&1 &
     for _ in {1..60}; do in_steam && break; sleep 1; done       # Steam may have to start first
+    if ! in_steam; then
+        tell "${1%.exe} is ready, but Steam did not add it. In Steam, choose Games, Add a Non-Steam Game, and add:
+$game"
+        return
+    fi
     add_pictures
     tell "${1%.exe} is now in your Steam library. Start it from there."
 }
