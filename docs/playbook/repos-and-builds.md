@@ -139,8 +139,9 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   build never makes another. `release.py` compiles it from the tagged
   `tools/setup/*.c` and `src/xr_launcher.c` with `tools.json`'s llvm-mingw, from
   `../deps` as `tools/build.py`. `build.py` only gives it the game's icon, and
-  not under a game launcher, which keeps track of the release's files. Until then, and there for good, it has the
-  game's `config/icon.ico`: our own drawing (`config/icon.svg`, `tools/svg_icon.py`).
+  not under a game launcher, which keeps track of the release's files. Until then,
+  and there for good, it has the game's `config/icon.ico`: our own drawing
+  (`config/icon.svg`, `tools/svg_icon.py`).
   The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
   translator) are compiled there too, from the tagged toolkit with cargo,
   with their libraries' licences beside them.
@@ -148,6 +149,11 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   `PrintWindow`, never a desktop screenshot. A window opened without focus
   can come out half drawn with `PW_RENDERFULLCONTENT` (flag 2) though it
   has painted; capture it with flag 0, which has it draw itself.
+- Every game's icon is a knock-off of its title image: keep the one thing people
+  remember (a colour, a shape, a pose), draw all else ourselves, and use the
+  repository's pun where it gives the better joke. No traced lettering, no game title,
+  no copied character, nothing of the title image in the file. Look at the title image
+  with `tools/xbe_icon.py`, and check the drawing at 16 pixels on dark and light.
 - The zip has the build tools too, `source/tools/`, trimmed by `KEEP` in
   `release.py` (user's call, 2026-12-31: setup downloads nothing). The trim is one for
   every game and by rule: all headers and libraries for 64-bit Windows stay. After a
