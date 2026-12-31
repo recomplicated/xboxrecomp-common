@@ -1496,7 +1496,7 @@ static void create_controls(void)
     g_about = control(L"STATIC", L"", SS_NOPREFIX, -1, 0, X, S(48), W - M - X - S(130), S(20));
     g_update = control(L"BUTTON", L"Update\u2026", WS_TABSTOP | BS_PUSHBUTTON, -1, ID_UPDATE,
                        W - M - S(120), S(43), S(120), S(28));
-    control(L"STATIC", L"In game, press Esc or hold Back / View to open the settings menu.",
+    control(L"STATIC", L"In game, press Esc or Back + Start to open the settings menu.",
             SS_NOPREFIX, -1, 0, X, S(76), W - M - X, S(20));
 
     g_tabs = control(WC_TABCONTROLW, L"", WS_TABSTOP | WS_CLIPSIBLINGS, -1, ID_TABS, S(10), S(98),
