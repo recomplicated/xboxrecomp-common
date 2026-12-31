@@ -139,7 +139,8 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   build never makes another. `release.py` compiles it from the tagged
   `tools/setup/*.c` and `src/xr_launcher.c` with `tools.json`'s llvm-mingw, from
   `../deps` as `tools/build.py`. `build.py` only gives it the game's icon, and
-  not under a game launcher, which keeps track of the release's files.
+  not under a game launcher, which keeps track of the release's files. Until then, and there for good, it has the
+  game's `config/icon.ico`: our own drawing (`config/icon.svg`, `tools/svg_icon.py`).
   The programs in `source/xbtools/` (the disassembler, the ABI analysis, the
   translator) are compiled there too, from the tagged toolkit with cargo,
   with their libraries' licences beside them.

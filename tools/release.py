@@ -300,13 +300,15 @@ SETUP = f"source/game/{COMMON}/tools/setup/"
 def build_program(files, about, cache):
     """"<title>.exe" from the tagged sources: setup and the game window in one. No
     time stamps and no symbols: the same sources give the same bytes. Its icon is
-    setup's, since the game's own is game data (build.py's give_icon)."""
+    config/icon.ico, a drawing of ours (svg_icon.py), or else setup's: the game's own is
+    game data, and build.py's give_icon puts it in on the player's PC."""
     common = f"source/game/{COMMON}/"
     sources = {n[len(SETUP):]: data for n, data in files.items() if n.startswith(SETUP) and "/" not in n[len(SETUP):]
                and n.endswith((".c", ".h", ".ico"))}
     for name in (common + "src/xr_launcher.c", common + "src/xr_launcher.rc", common + "src/xr_launcher.manifest",
                  "source/xboxrecomp/src/platform/xr_ini.c", "source/xboxrecomp/src/platform/xr_ini.h"):
         sources[name.rsplit("/", 1)[1]] = files[name]
+    sources["setup.ico"] = files.get("source/game/config/icon.ico", sources["setup.ico"])
     # Every file is in one folder here.
     sources["xr_launcher.c"] = sources["xr_launcher.c"].replace(b'"../tools/setup/files.h"', b'"files.h"')
     tools = os.path.join(unpacked_tool(files[SETUP + "tools.json"], "llvm-mingw", cache), "bin", "x86_64-w64-mingw32-")
