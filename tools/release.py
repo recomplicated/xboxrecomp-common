@@ -371,7 +371,7 @@ def launcher_mods(text):
     rows = []
     for mod in mods.parse(text):
         key = f"mods/{mod['id']}"
-        tip = mod["text"] + (" Changes what is saved." if mod["saves"] else "") + f"\nCredit: {mod['credit']}"
+        tip = mod["text"] + (" Changes what is saved." if mod["saves"] else "")
         rows.append({"id": f"mod_{mod['id']}", "label": mod["name"], "help": tip, "group": "Mods",
                      "choices": [{"label": says, "set": {key: says.lower()}} for says in ("Off", "On")],
                      "defaults": {key: "on" if mod["default"] else "off"}})

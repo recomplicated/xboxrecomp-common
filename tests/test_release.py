@@ -214,6 +214,7 @@ def test_mods_are_settings():
     assert [c['set'] for c in detail['choices']] == [{'mods/detail': 'off'}, {'mods/detail': 'on'}]
     assert detail['defaults'] == {'mods/detail': 'off'} and wide['defaults'] == {'mods/wide': 'on'}
     assert 'saved' in wide['help'] and 'saved' not in detail['help']
+    assert detail['help'] == 'More of it.'
     assert distance['slider'] == {'key': 'mods/detail.distance', 'min': 1, 'max': 10, 'step': 0.5}
     assert distance['defaults'] == {'mods/detail.distance': '3'} and distance['when'] == {'mods/detail': 'on'}
     assert small['slider']['step'] == 0.1 and count['slider']['step'] == 1
