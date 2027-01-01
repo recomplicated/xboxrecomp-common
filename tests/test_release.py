@@ -157,6 +157,15 @@ def test_launcher_file():
     assert '{install}/saves/UDATA/4541005b' in m['saves']
 
 
+def test_transparency_antialiasing_is_gray_without_antialiasing():
+    text = ('setting\tantialiasing\t-\toff\t-\tAntialiasing\tEdges.\toff=Off\tmsaa2=MSAA 2x\n'
+            'setting\talpha_test_aa\t-\tsharp\t-\tTransparency\tLeaves.\tpixel=Off\tsharp=Sharp\n')
+    aa, leaves = release.launcher_settings(text, None)[0][:2]
+    on = 'video/antialiasing_on'
+    assert [c['set'][on] for c in aa['choices']] == ['off', 'on'] and aa['defaults'][on] == 'off'
+    assert leaves['when'] == {on: 'on'} and 'when' not in aa
+
+
 def test_a_game_with_a_title_id_gets_its_launcher_file(game, monkeypatch):
     monkeypatch.setattr(release, 'settings_of', lambda game, about: SETTINGS)
     commit(game, {'config/setup.json': json.dumps(ABOUT)})

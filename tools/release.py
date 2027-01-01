@@ -340,6 +340,14 @@ def launcher_settings(text, textures):
                          "defaults": {key: default}})
         if first == "first":
             new[key] = default
+        # "when" takes one word of a key, and this needs any antialiasing: the game keeps
+        # video/antialiasing_on beside it (nv2a_vk_settings.c).
+        if name == "antialiasing":
+            for choice in settings[-1]["choices"]:
+                choice["set"][f"{key}_on"] = "off" if choice["set"][key] == "off" else "on"
+            settings[-1]["defaults"][f"{key}_on"] = "off"
+        elif name == "alpha_test_aa":
+            settings[-1]["when"] = {"video/antialiasing_on": "on"}
     if textures:
         settings.append({"id": "texture_upscale", "label": "Upscaled textures", "group": "Graphics",
                          "help": "Uses sharper, 2x versions of the game's textures. To create them, "

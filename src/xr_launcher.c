@@ -677,6 +677,26 @@ static void show_page(int page)
         ShowWindow(g_page_of[i].h, g_page_of[i].page == page ? SW_SHOW : SW_HIDE);
 }
 
+/* Which rows can be changed: none while the game runs or with its variable set, and
+ * transparency antialiasing only with some antialiasing. */
+static void graphics_enable(void)
+{
+    BOOL aa = TRUE;
+    int i;
+
+    for (i = 0; i < g_rows; i++)
+        if (!strcmp(g_row[i].name, "antialiasing")) {
+            LRESULT v = SendMessageW(g_row[i].combo, CB_GETCURSEL, 0, 0);
+            aa = v < 0 || v >= g_row[i].values || strcmp(g_row[i].word[v], "off");
+        }
+    for (i = 0; i < g_rows; i++) {
+        BOOL can = aa || strcmp(g_row[i].name, "alpha_test_aa");
+
+        EnableWindow(g_row[i].combo, !g_running && !g_row[i].forced[0] && can);
+        EnableWindow(g_row[i].title, can);
+    }
+}
+
 /* The rows' values from [video], or their defaults. */
 static void graphics_read(void)
 {
@@ -694,6 +714,7 @@ static void graphics_read(void)
         SendMessageW(g_row[i].combo, CB_SETCURSEL, chosen, 0);
     }
     xr_ini_free(&s.ini);
+    graphics_enable();
 }
 
 /* One row's choice into [video], or (row -1) every row back to its default, as the
@@ -1208,8 +1229,7 @@ static void running_is(BOOL running)
     if (running == g_running)
         return;
     g_running = running;
-    for (i = 0; i < g_rows; i++)
-        EnableWindow(g_row[i].combo, !running && !g_row[i].forced[0]);
+    graphics_enable();
     EnableWindow(g_defaults, !running && g_rows);
     EnableWindow(g_keyboard, !running);
     for (i = 0; i < SWITCHES; i++)
@@ -1763,7 +1783,7 @@ static LRESULT CALLBACK window(HWND h, UINT message, WPARAM w, LPARAM l)
             if (code == CBN_SETFOCUS)
                 tip_of(id - ID_ROW);
             else if (code == CBN_SELCHANGE)
-                graphics_write(id - ID_ROW);
+                graphics_write(id - ID_ROW), graphics_enable();
             return 0;
         }
         switch (id) {
