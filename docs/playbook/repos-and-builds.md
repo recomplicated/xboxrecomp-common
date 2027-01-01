@@ -180,8 +180,8 @@ that zip, then `publish 0.1`, which asks before it sends and makes a draft.
   a `setup.exe` (up to Burnout 3's 0.4 and Burnout Revenge's 0.8) sets `setup_exe` in
   `config/setup.json`: their updates take only `<release>-<version>.zip`, and only
   with a `setup.exe` in it, so `release.py` makes that zip too. Both go in the release.
-  Burnout Revenge from 0.6 on also left a `setup-linux.sh` that starts `setup.exe`,
-  and an update does not replace it: settle that when it gets this.
+  Updates do not bring `setup-linux.sh`: the new version puts its own there when it
+  first starts (`place_linux_script()`), also over Burnout Revenge's that starts `setup.exe`.
 - Setup has to run under Proton too: no program of Windows' own in its steps
   (PowerShell, `curl.exe` and `tar.exe` are missing or stubs there).
 

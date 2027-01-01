@@ -786,6 +786,32 @@ static void remove_old_setup(void)
         Sleep(100);
 }
 
+/* This version's setup-linux.sh beside this: updates do not bring it. Bash may still be
+ * reading the old one, so that is replaced, not written over. */
+static void place_linux_script(void)
+{
+    wchar_t from[MAX_PATH], to[MAX_PATH], part[MAX_PATH], line[] = L"chmod +x setup-linux.sh";
+    STARTUPINFOW si = { sizeof si };
+    PROCESS_INFORMATION pi;
+    char *new, *old;
+
+    path(from, L"%lssource\\game\\common\\tools\\setup\\setup-linux.sh", g_root);
+    path(to, L"%lssetup-linux.sh", g_root);
+    path(part, L"%ls.new", to);
+    new = read_file(from);
+    old = read_file(to);
+    if (new && (!old || strcmp(new, old)) && CopyFileW(from, part, FALSE)) {
+        if (!MoveFileExW(part, to, MOVEFILE_REPLACE_EXISTING)) {
+            DeleteFileW(part);
+        } else if (wine_version() && CreateProcessW(L"Z:\\bin\\chmod", line, NULL, NULL, FALSE, 0, NULL, g_root, &si, &pi)) {
+            CloseHandle(pi.hThread);    /* the system's own program: Wine cannot wait for it */
+            CloseHandle(pi.hProcess);
+        }
+    }
+    free(new);
+    free(old);
+}
+
 int setup_main(HINSTANCE instance, int show)
 {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit = { 0 };
@@ -852,6 +878,7 @@ int setup_main(HINSTANCE instance, int show)
              L"Get the release zip from the project's Releases page and unpack all of it. "
              L"The \"Source code\" archives that GitHub adds there do not work.");
     remove_old_setup();
+    place_linux_script();
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     InitCommonControls();
