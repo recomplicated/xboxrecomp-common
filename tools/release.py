@@ -342,7 +342,7 @@ def launcher_settings(text, textures):
             new[key] = default
     if textures:
         settings.append({"id": "texture_upscale", "label": "Upscaled textures", "group": "Graphics",
-                         "help": "Experimental. Uses sharper, 2x versions of the game's textures. To create them, "
+                         "help": "Uses sharper, 2x versions of the game's textures. To create them, "
                                  "set the game up again with Upscaled textures ticked.\n"
                                  "Uses up to 1 GB of video memory. Shortcut: F7.",
                          "choices": [{"label": says, "set": {"video/texture_upscale": says.lower()}}
@@ -385,7 +385,7 @@ def launcher_file(about, repo, settings_text, mods_text=""):
     settings += launcher_mods(mods_text)
     # Off at first: it takes a while, and the game does not need it.
     options = [] if not textures else [{
-        "id": "textures", "label": "Upscaled textures (experimental)",
+        "id": "textures", "label": "Upscaled textures",
         "note": f"Sharper, 2x versions of the game's textures. Needs {textures['mb'] / 1000:.1f} GB more disk space, "
                 f"and takes {textures['time']}.",
         "args": ["--textures"], "default": False}]
@@ -570,7 +570,7 @@ def make_zip(release):
             + "\n").encode()
     readme = files[setup + "README.txt"].decode()
     readme = readme.replace("{textures}", "" if "source/realesrgan/upscale.bin" not in files else (
-        "  Its Textures tab can create upscaled textures (experimental), and says how long\n"
+        "  Its Textures tab can create upscaled textures, and says how long\n"
         "  that takes and how much disk space it needs.\n"))
     for key, value in (("name", about["name"]), ("version", release.version), ("id", about["id"]),
                        ("program", program)):

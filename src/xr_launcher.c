@@ -1582,7 +1582,7 @@ static void create_controls(void)
         wchar_t text[700];
 
         y = page.top + S(8);
-        follows(control(L"STATIC", L"Upscaled textures (experimental)\n\n"
+        follows(control(L"STATIC", L"Upscaled textures\n\n"
                            L"Sharper, 2x versions of the game's textures, created on this PC from your copy of "
                            L"the game.",
                 SS_NOPREFIX, PAGE_TEXTURES, 0, x, y, w, S(56)), WIDER);
