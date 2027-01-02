@@ -21,7 +21,7 @@ mod's id (letters, digits, '_'), with:
             scale float 1 3 1 10 | Distances times | From the next race.
     saves   yes when the mod changes what is written to saves; no by default
     default on for a mod that is on until the player turns it off (a fix most
-            players want, such as a widescreen view); off by default
+            players want); off by default
 
 Lines starting with ';' or '#' are comments. The out file is rewritten only when
 its text changes, so an unchanged list rebuilds nothing. Design: docs/mods.md.

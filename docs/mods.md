@@ -5,8 +5,8 @@ proof of concept in Fourth Degree Burns (below).
 
 A mod changes how a game plays: a tuning value, a rule, a mode. Players turn
 mods on and off in the launcher. Mods are off by default; a few, chosen one by
-one, are on by default because nearly every player wants them (MechAssault's
-widescreen view, for one). A game with no mods on is the original. Mods never
+one, are on by default because nearly every player wants them. A game with no
+mods on is the original. Widescreen is a setting, not a mod. Mods never
 change a file on disk.
 
 ## Proof of concept
@@ -89,8 +89,8 @@ saves  = no
 - `saves = yes` when a mod changes what is written to saves (scores,
   unlocks); the launcher says so.
 - `default = on` for a mod that is on until the player turns it off: decided
-  mod by mod, for fixes nearly every player wants (MechAssault's widescreen
-  view, which today is its own switch, would become one). Off when left out.
+  mod by mod, for fixes nearly every player wants. Off when left out. Widescreen
+  is never a mod: it follows the Widescreen setting.
 - The build turns the list into a table compiled into the exe (common's
   CMake), so the exe alone answers the launcher and nothing reads the list at
   run time.

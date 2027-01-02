@@ -22,10 +22,8 @@ widens what that frame shows, and the renderer shows the frame 16:9
      the class's table, so the hook is a `recomp_lookup_manual` override of
      the allocator (`sub_000113A0`) that sets the float on the new object.
 2. **Tell the renderer.** `nv2a_vk_aspect(NV2A_VK_ASPECT_16_9)` (the
-   toolkit's `nv2a_vk/nv2a_vk.h`) shows the frame 16:9. Call it only while
-   `nv2a_vk_aspect_is()` is `NV2A_VK_ASPECT_AUTO`, so an aspect the player
-   chose in the settings menu (Esc) or `settings.ini` stays. The whole frame is stretched:
-   the HUD, menus and text with the picture.
+   toolkit's `nv2a_vk/nv2a_vk.h`) shows the frame 16:9. The whole frame is
+   stretched: the HUD, menus and text with the picture.
 3. **Remove what was there for 4:3.** Halo's cutscene letterbox bars: its
    rectangle fill is skipped when it returns to the two bar calls (it
    checks the return address; every other caller of the fill is left
@@ -33,11 +31,13 @@ widens what that frame shows, and the renderer shows the frame 16:9
 4. **Fix the exceptions one by one,** found in play. Each needs a capture
    and a small hook; see below.
 
-Switch it on from the console setting that titles read at boot
-(`RECOMP_VIDEO_WIDESCREEN=on`, or the renderer's widescreen setting), with a game variable to turn it off
-(`HALO_WIDESCREEN=0`, `SC_WIDESCREEN=0`). A title with its own widescreen
-mode needs none of this: with the aspect on auto the renderer shows 16:9
-when the title sets a widescreen display mode.
+There is one switch: the player's Widescreen setting (settings menu, launcher;
+on unless turned off), which is the console setting titles read at boot. The
+patch goes by `xbox_VideoWidescreen()` (the toolkit's `kernel.h`) and nothing
+else: no variable, mod or option of its own (user's call, 2027-01-02).
+`RECOMP_VIDEO=4:3` or `=widescreen` overrides the setting for one run. A title
+with its own widescreen mode needs none of this: the renderer shows 16:9 when
+the title sets a widescreen display mode.
 
 ## Exceptions found in Halo
 
@@ -61,4 +61,5 @@ when the title sets a widescreen display mode.
 
 - The user checks it in play.
 - Routes replay with the settings they were recorded with: one recorded in
-  4:3 gets stuck with `RECOMP_VIDEO_WIDESCREEN=on`.
+  4:3 gets stuck in widescreen, which is on by default. Replay it with
+  `RECOMP_VIDEO=4:3`.

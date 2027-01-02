@@ -73,8 +73,8 @@ window. `xr_defaults_common()` sets these, plus `RECOMP_ACK_SLEEP=1` and
 | `XR_FREEZE_DUMP=1` | Every thread's stack and the APU's voices when no flip comes for 3 s, so a 1-in-N hang in play leaves its cause in the log. Costs a 500 ms poll of one counter. | all |
 | `RECOMP_ASYNC_IO=1` | A read on a handle opened for asynchronous I/O reports pending and completes later, as on the console. Without it MechAssault's cache streamer read zeros (an empty menu); Burnout 2 needs it for its streamed files. | MechAssault, Burnout 2; the others boot-checked as they move to it |
 
-Not set yet: `RECOMP_VIDEO` += `p`, 480p in the console's video settings
-(add the letter to the value); not yet run on our titles. The keyboard pad
+Not set yet: `RECOMP_VIDEO=480p`, 480p in the console's video settings;
+not yet run on our titles. The keyboard pad
 stays off (`RECOMP_KEYBOARD=on` turns it on).
 
 A switch only one XDK or title needs is set in that game's `main.c`, with
