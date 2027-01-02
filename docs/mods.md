@@ -189,7 +189,7 @@ only on/off mods as pull requests.
 
 | Piece | Repository |
 |---|---|
-| File-layer patching, its tests | toolkit `integration` (one commit, test-all, re-pin all games) |
+| File-layer patching, its tests | toolkit `main` (one commit, test-all, re-pin all games) |
 | `config/mods.ini` to compiled table, `xr_mod_on()`, `[mods]`, `RECOMP_MODS`, `--settings` lines, `[MODS]` log | common |
 | Mods tab, problem report | common (`xr_launcher.c`) |
 | The mods themselves | each game |

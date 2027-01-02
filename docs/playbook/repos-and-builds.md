@@ -8,20 +8,17 @@ Part of the [recompilation playbook](README.md).
   `common` (this one). Commit inside the submodule first,
   then the new pointer in the game; push the submodule first.
 - `TOOLKIT_COMMIT` pins the toolkit; `regen.sh` refuses another commit and
-  CMake warns. Toolkit fixes go on the toolkit fork's `integration` branch:
-  upstream `main` plus our commits, with `FORK.md` (each commit's status)
-  always last; work in flight branches from `integration^`.
-  `tools/fork/rebuild-integration.sh` rebases it after upstream merges.
+  CMake warns. Toolkit fixes go on the toolkit fork's `main` branch
+  (called `integration` until 2027-01-01): upstream v0.18.0, chosen later
+  upstream commits, and ours. Work in flight branches from `main`.
   Order: commit the toolkit fix, write its hash to
   `TOOLKIT_COMMIT`, run `./regen.sh` (it stops at once unless the
   translator changed, see below), build, commit the game. Push the toolkit
   branch before the game commit that pins it, or a clone cannot find the
   pinned commit.
-- Pin `integration^` (the last code commit), never the `FORK.md` commit.
-  `FORK.md` is amended and replayed on top at every change, so its hash
-  never lasts; the commits under it stay in the branch's history until an
-  upstream rebuild (which tags the old tip). A `FORK.md` edit then needs
-  no re-pin.
+- Pin the last code commit on `main`. `FORK.md` (each commit's status) is
+  updated in an ordinary commit after the commits it lists, never amended;
+  a commit that changes only `FORK.md` needs no re-pin.
 - Runtime definitions a toolkit library must also see (`RECOMP_ABI_CHECK`)
   go in `cmake/recomp-game.cmake` with `add_compile_definitions`, before
   `add_subdirectory`.
