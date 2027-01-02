@@ -329,7 +329,7 @@ else
     st=$?
     [ $st -ne 0 ] && failed recomp $st "$OUT/recomp.log"
 fi
-grep -aE "unresolved|functions \(|Complete" "$OUT/recomp.log" || true
+grep -aE "unresolved|functions \(|Complete|unimplemented, emitted|condition\(s\) LOST" "$OUT/recomp.log" || true
 
 # A report only: a failure here leaves the generated C good.
 echo "==> missing functions"
