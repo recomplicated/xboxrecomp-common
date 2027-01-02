@@ -3,6 +3,15 @@
 Part of the [recompilation playbook](README.md). Seeds, function starts and
 what the translator reports.
 
+- A branch the translator got wrong crashes nothing and logs nothing when it
+  runs: a game only plays wrong (Sink or Swim always loaded a place's morning).
+  Two things show it. `condition(s) LOST` at the end of a regen, with the
+  functions in `build/xr/recomp.log`: branches whose flags were lost, never
+  taken. Many at once in a function full of `UNIMPL` is data read as code. And
+  the toolkit's `python -m tools.conformance.xbe_all`, which runs every function
+  that can be called alone in the original machine code and in our C, and names
+  those that differ. Run it on all the games after a change of the translator
+  (its `docs/technical/conformance-testing.md`).
 - A new seed can be dropped silently: read `disasm.log` for "Rejected ...
   seed" and grep `recomp_dispatch.c` for the address. A seed inside an
   instruction the sweep decoded needs `"observed": true` (the game called

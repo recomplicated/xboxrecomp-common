@@ -40,7 +40,7 @@ Part of the [recompilation playbook](README.md).
    (250,000 in Fable) to catch truncated functions and clobbered registers,
    which slows every build; turn it on only to chase an `[ABI]`-type bug,
    then off again.
-9. After the first regen, grep `build/xr/recomp.log` for `UNIMPL` and
+9. After the first regen, grep `build/xr/recomp.log` for `unimplemented`, `LOST` and
    `unresolved`. Add the clear finds of `build/xr/missing-functions.txt` to the
    seeds (`tools/missing_functions.py ... --write`) and regenerate until it
    lists none.
